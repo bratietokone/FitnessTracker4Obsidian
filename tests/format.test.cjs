@@ -5,10 +5,10 @@ const esbuild = require('esbuild');
 const Module = require('node:module');
 function getModule(path) {
   const bundled = esbuild.buildSync({entryPoints:[path],bundle:true,write:false,format:'cjs',platform:'node',target:'node22'});
-  const module = new Module(path,module.parent);
-  module.filename=path;module.paths=Module._nodeModulePaths(process.cwd());
-  module._compile(bundled.outputFiles[0].text,path);
-  return module.exports;
+  const loadedModule = new Module(path,module);
+  loadedModule.filename=path;loadedModule.paths=Module._nodeModulePaths(process.cwd());
+  loadedModule._compile(bundled.outputFiles[0].text,path);
+  return loadedModule.exports;
 }
 const {validateProgram,parseProgramJson}=getModule('src/domain/validation.ts');
 const {isValidVaultFolder}=getModule('src/storage/paths.ts');

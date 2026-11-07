@@ -1,5 +1,5 @@
 import type { TFile } from 'obsidian';
-import { loadProgramMarkdown, programToMarkdown } from '../domain/markdown';
+import { loadProgramMarkdown, programToAiExchange } from '../domain/markdown';
 import type { AiContext, TrainingProgram } from '../domain/types';
 import type { UiLocale } from '../locales';
 export type ImportedPreview = { program: TrainingProgram; existing?: { program: TrainingProgram; file: TFile }; countExercises: number };
@@ -9,10 +9,10 @@ export function importAiPreview(source: string, existing: {program:TrainingProgr
   return {program,existing:existing.find(p=>p.program.id===program.id),countExercises};
 }
 const MESSAGES: Record<UiLocale,{title:string;instructions:string;warning:string;goal:string;answer:string}> = {
-en:{title:'Create a safe and practical workout program',instructions:'Discuss the user goals and constraints first. Return exactly one Markdown file using the example fitness-plan fenced JSON structure. Keep ASCII identifiers, format fitness-plan and schemaVersion 1. Ask for clarification if important information is missing. Do not invent measurements or medical advice.',warning:'The plugin validates the response before import. Do not execute code.',goal:'Optional user information',answer:'Answer in English'},
-ru:{title:'Составь безопасную и реалистичную программу тренировок',instructions:'Сначала обсуди цели, оборудование, расписание и ограничения. Верни один Markdown-файл со структурированным JSON-блоком fitness-plan по примеру. Идентификаторы ASCII, format fitness-plan, schemaVersion 1. Уточни недостающие сведения. Не выдумывай замеры и не ставь диагнозов.',warning:'Плагин проверит структуру перед импортом. Не включай исполняемый код.',goal:'Необязательные сведения пользователя',answer:'Отвечай на русском языке'},
-es:{title:'Crear un programa de entrenamiento seguro y realista',instructions:'Habla primero de objetivos, equipo, horario y limitaciones. Devuelve un solo archivo Markdown con el bloque JSON fitness-plan del ejemplo. Identificadores ASCII, format fitness-plan y schemaVersion 1. Pregunta si faltan datos importantes. No inventes mediciones ni diagnósticos.',warning:'El plugin validará el formato antes de importarlo. No incluyas código ejecutable.',goal:'Información opcional del usuario',answer:'Responde en español'},
-'zh-CN':{title:'创建安全且合理的训练计划',instructions:'先讨论训练目标、器材、日程和限制。按示例的 fitness-plan JSON 代码块返回一个 Markdown 文件。使用 ASCII 标识符、format fitness-plan 和 schemaVersion 1。缺少重要信息时先提问。不要编造测量数据或医学诊断。',warning:'插件会在导入前验证结构。不要包含可执行代码。',goal:'可选用户信息',answer:'请用简体中文回答'}
+en:{title:'Create a safe and practical workout program',instructions:'Discuss the user goals and constraints first. Return exactly one Markdown file using the example fitness-plan YAML structure. Keep ASCII identifiers, format fitness-plan and schemaVersion 1. Ask for clarification if important information is missing. Do not invent measurements or medical advice.',warning:'The plugin validates the response before import. Do not execute code.',goal:'Optional user information',answer:'Answer in English'},
+ru:{title:'Составь безопасную и реалистичную программу тренировок',instructions:'Сначала обсуди цели, оборудование, расписание и ограничения. Верни один Markdown-файл с YAML-блоком fitness-plan по примеру. Идентификаторы ASCII, format fitness-plan, schemaVersion 1. Уточни недостающие сведения. Не выдумывай замеры и не ставь диагнозов.',warning:'Плагин проверит структуру перед импортом. Не включай исполняемый код.',goal:'Необязательные сведения пользователя',answer:'Отвечай на русском языке'},
+es:{title:'Crear un programa de entrenamiento seguro y realista',instructions:'Habla primero de objetivos, equipo, horario y limitaciones. Devuelve un solo archivo Markdown con el bloque YAML fitness-plan del ejemplo. Identificadores ASCII, format fitness-plan y schemaVersion 1. Pregunta si faltan datos importantes. No inventes mediciones ni diagnósticos.',warning:'El plugin validará el formato antes de importarlo. No incluyas código ejecutable.',goal:'Información opcional del usuario',answer:'Responde en español'},
+'zh-CN':{title:'创建安全且合理的训练计划',instructions:'先讨论训练目标、器材、日程和限制。按示例的 fitness-plan YAML 代码块返回一个 Markdown 文件。使用 ASCII 标识符、format fitness-plan 和 schemaVersion 1。缺少重要信息时先提问。不要编造测量数据或医学诊断。',warning:'插件会在导入前验证结构。不要包含可执行代码。',goal:'可选用户信息',answer:'请用简体中文回答'}
 };
 function sectionForProfile(profile:AiContext,includeHealth:boolean,language:UiLocale):string {
   const entries=[['goal',profile.goal],['experience',profile.experience],['equipment',profile.equipment],
@@ -52,9 +52,9 @@ export async function exportAiPackage(language:UiLocale, mode:'create'|'update',
     days:[{id:'day-1',title:'Day 1',blocks:[{id:'main',title:'Main',required:true,
       exercises:[{id:'push-ups',name:'Push-ups',sets:2,reps:'4-8'}]}]}]};
   const files=[{name:'ai-request.md',text:prompt},{name:'format-spec.md',
-    text:'# fitness-plan v1\n\nReturn one Markdown file with a JSON fenced block named fitness-plan. Required: format, schemaVersion, id, version, title, days. Each day has id, title, blocks. Each block has id, title, required, exercises. Each exercise has id, name and optional sets, reps, durationMinutes, details.\n\n'+msg.answer},
-    {name:'example-program.md',text:programToMarkdown(example)}];
-  if(mode==='update'&&program)files.push({name:'current-program.md',text:programToMarkdown(program)});
+    text:'# fitness-plan v1\n\nReturn one Markdown file in the approved AI Exchange YAML format with ft_type: program_exchange and a fitness-plan YAML fenced block. Required: format, schemaVersion, id, version, title, days. Each day has id, title, blocks. Each block has id, title, required, exercises. Each exercise has id, name and optional sets, reps, durationMinutes, details.\n\n'+msg.answer},
+    {name:'example-program.md',text:programToAiExchange(example)}];
+  if(mode==='update'&&program)files.push({name:'current-program.md',text:programToAiExchange(program)});
   if(includeProfile)files.push({name:'ai-context.md',text:sectionForProfile(profile,includeHealth,language)});
   const zip=createZip(files);
   const url=URL.createObjectURL(zip);
