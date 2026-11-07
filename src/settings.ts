@@ -1,0 +1,60 @@
+import { App, getLanguage, Notice, PluginSettingTab, Setting } from 'obsidian';
+import type FitnessTrackerPlugin from './main';
+import { resolveLocale, t, type LanguagePreference, type TranslationKey } from './locales';
+import { isValidVaultFolder } from './storage/paths';
+
+export interface TrackerSettings {
+  language: LanguagePreference;
+  programsFolder: string;
+  resultsFolder: string;
+  exercisesFolder: string;
+}
+export const DEFAULT_SETTINGS: TrackerSettings = {
+  language: 'auto',
+  programsFolder: 'Fitness/programs',
+  resultsFolder: 'Fitness/results',
+  exercisesFolder: 'Fitness/exercises'
+};
+
+export class TrackerSettingTab extends PluginSettingTab {
+  constructor(app: App, private readonly tracker: FitnessTrackerPlugin) {
+    super(app, tracker);
+  }
+  display(): void {
+    const { containerEl } = this;
+    containerEl.empty();
+    const locale = resolveLocale(this.tracker.settings.language, getLanguage());
+    const label = (key: TranslationKey) => t(locale, key);
+
+    new Setting(containerEl).setName(label('language')).setDesc(label('languageHelp'))
+      .addDropdown((input) => input
+        .addOption('auto', label('auto'))
+        .addOption('en', label('english'))
+        .addOption('es', label('spanish'))
+        .addOption('ru', label('russian'))
+        .addOption('zh-CN', label('chinese'))
+        .setValue(this.tracker.settings.language)
+        .onChange(async (value) => {
+          this.tracker.settings.language = value as LanguagePreference;
+          await this.tracker.saveSettings();
+          this.display();
+        }));
+    new Setting(containerEl).setName(label('folders')).setHeading();
+    const addPath = (key: 'programsFolder' | 'resultsFolder' | 'exercisesFolder', title: TranslationKey) => {
+      new Setting(containerEl).setName(label(title)).setDesc(label('folderHelp'))
+        .addText((input) => input
+          .setValue(this.tracker.settings[key])
+          .onChange(async (value) => {
+            if (!isValidVaultFolder(value)) {
+              new Notice(label('invalidFolder'));
+              return;
+            }
+            this.tracker.settings[key] = value;
+            await this.tracker.saveSettings();
+          }));
+    };
+    addPath('programsFolder', 'programs');
+    addPath('resultsFolder', 'results');
+    addPath('exercisesFolder', 'exercises');
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "name": "fitness-tracker",
+  "version": "0.0.1",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "build": "node scripts/build.cjs",
+    "test": "node --test tests/*.test.cjs",
+    "typecheck": "tsc --noEmit --skipLibCheck -p tsconfig.json",
+    "validate": "node scripts/validate-manifest.cjs",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "obsidian": "^1.14.4",
+    "@codemirror/view": "^6.38.0",
+    "typescript": "5.8.3",
+    "esbuild": "^0.25.12",
+    "@types/node": "^22.15.3",
+    "eslint": "^9.39.1",
+    "eslint-plugin-obsidianmd": "^0.4.2"
+  }
+}

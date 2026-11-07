@@ -1,0 +1,20 @@
+'use strict';
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+const manifest = JSON.parse(fs.readFileSync('manifest.json', 'utf8'));
+const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+assert.match(manifest.id, /^[a-z]+(?:-[a-z]+)*$/, 'ID must contain only lowercase letters and hyphens');
+assert.ok(!manifest.id.includes('obsidian') && !manifest.id.endsWith('plugin'), 'Invalid plugin ID');
+assert.match(manifest.name, /^[a-zA-Z0-9 ()+\-]+$/, 'Invalid display name');
+assert.ok(!/obsidian|obsi-|\-sidian|plugin/i.test(manifest.name), 'Invalid plugin name');
+assert.match(manifest.version, /^\d+\.\d+\.\d+$/, 'Version must be x.y.z');
+assert.equal(manifest.version, pkg.version, 'Versions in manifest and package must match');
+const lock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
+assert.equal(lock.version, pkg.version, 'Versions in package-lock and package must match');
+assert.equal(lock.packages[''].version, pkg.version, 'Root package-lock version must match');
+assert.deepEqual(lock.packages[''].devDependencies, pkg.devDependencies,
+  'Root package-lock dependencies must match package.json');
+assert.equal(manifest.isDesktopOnly, false, 'Scaffold must not require desktop-only APIs');
+assert.ok(manifest.description.length <= 250 && manifest.description.endsWith('.'), 'Description must be short and end in a period');
+assert.ok(manifest.minAppVersion && manifest.author, 'Missing required manifest fields');
+console.log('Obsidian manifest validation passed.');

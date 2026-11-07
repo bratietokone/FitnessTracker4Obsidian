@@ -1,0 +1,41 @@
+name: CI
+
+permissions:
+  contents: read
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run validate
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run build
+      - run: npm test
+      - name: Verify deterministic build output
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp main.js /tmp/fitness-tracker-first-build.js
+          npm run build
+          cmp -s main.js /tmp/fitness-tracker-first-build.js
+          sha256sum main.js
+      - name: Package test build
+        run: |
+          mkdir -p dist/fitness-tracker
+          cp main.js manifest.json dist/fitness-tracker/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fitness-tracker-test-build
+          path: dist/
+          if-no-files-found: error

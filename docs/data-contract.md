@@ -1,0 +1,9 @@
+# Data contract — draft
+
+Before stage 1, approve a strict Markdown schema with stable IDs, program versions, ordered workouts, required/optional blocks and exercise prescriptions. User-facing titles and descriptions may be localized; generated file names and schema keys use English identifiers.
+
+Each training session will be saved in its own Markdown file in a user-chosen `results` folder. Snapshot the planned workload before completion and never rewrite historical results when a program changes. The initially unselected Done / Not as planned buttons must be mutually exclusive; an unselected result is not a skipped workout. Optional blocks do not determine completion.
+
+Observed repetitions, weights, speed, incline and duration must be stored only if actually measured or entered. A one-click Done response cannot fabricate measured strength progress.
+
+External AI transfer is a localized single-file exchange format, distinct from the internal program file layout. Import requires structural validation and a diff preview; it never overwrites results.
