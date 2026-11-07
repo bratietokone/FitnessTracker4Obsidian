@@ -10,13 +10,7 @@ function fromTypeScript(entry){
   try{
     esbuild.buildSync({
       entryPoints:[entry],outfile,bundle:true,platform:'node',format:'cjs',
-      plugins:[{name:'mock-obsidian',setup(build){
-        build.onResolve({filter:/^obsidian$/},()=>({path:'obsidian',namespace:'mock'}));
-        build.onLoad({filter:/.*/,namespace:'mock'},()=>({
-          contents:"const YAML=require('js-yaml'); export function parseYaml(text){return YAML.load(text)} export function stringifyYaml(value){return YAML.dump(value)}",
-          loader:'js'
-        }));
-      }}]
+      alias:{obsidian:'./tests/obsidian-stub.cjs'}
     });
     const resolved=require.resolve(outfile);
     delete require.cache[resolved];
