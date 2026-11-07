@@ -1,7 +1,7 @@
 export type WorkoutStatus = 'done' | 'partial' | 'skipped' | 'modified' | 'recovery';
 export type Block = { id: string; title: string; required: boolean; exercises: Prescription[] };
-export type Prescription = { id: string; name: string; sets?: number; reps?: string; durationMinutes?: number; details?: string; exerciseId?: string };
-export type Workout = { id: string; title: string; kind?: 'training' | 'recovery'; blocks: Block[]; notes?: string };
+export type Prescription = { id: string; name: string; sets?: number; reps?: string; durationMinutes?: number; details?: string; exerciseId?: string; target?: Record<string, unknown> };
+export type Workout = { id: string; title: string; kind?: 'training' | 'strength' | 'cardio' | 'mixed' | 'other' | 'recovery'; blocks: Block[]; notes?: string; workday?: boolean };
 export type TrainingProgram = { format: 'fitness-plan'; schemaVersion: 1; id: string; version: number; title: string; description?: string; days: Workout[] };
 export type SessionResult = {
   format: 'fitness-result'; schemaVersion: 1; id: string; programId: string; programVersion: number;

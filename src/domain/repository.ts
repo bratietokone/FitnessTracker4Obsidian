@@ -20,7 +20,7 @@ export class FitnessRepository {
   async readPrograms(): Promise<{ program: TrainingProgram; file: TFile }[]> {
     const dir = this.dirs().programsFolder;
     if (!isValidVaultFolder(dir)) throw new Error('Unsafe program folder');
-    const files = this.app.vault.getMarkdownFiles().filter(f => f.path.startsWith(dir + '/'));
+    const files = this.app.vault.getMarkdownFiles().filter(f => f.path.startsWith(dir + '/') && !f.path.startsWith(dir + '/_history/'));
     const found: { program: TrainingProgram; file: TFile }[] = [];
     for (const file of files) {
       try { found.push({ program: loadProgramMarkdown(await this.app.vault.read(file)), file }); }
@@ -34,7 +34,18 @@ export class FitnessRepository {
     const dir = this.dirs().programsFolder;
     await this.ensureFolder(dir);
     const data = programToMarkdown(program);
-    if (previousFile) { await this.app.vault.modify(previousFile, data); return previousFile; }
+    if (previousFile) {
+      const before=await this.app.vault.read(previousFile);
+      const previous=loadProgramMarkdown(before);
+      if(previous.id!==program.id)throw new Error('Program ID mismatch');
+      if(program.version<=previous.version)throw new Error('New program version must increase');
+      const history=dir+'/_history';
+      await this.ensureFolder(history);
+      const path=normalizePath(history+'/'+slug(previous.id)+'-v'+previous.version+'-'+identifier('backup')+'.md');
+      await this.app.vault.create(path,before);
+      await this.app.vault.modify(previousFile,data);
+      return previousFile;
+    }
     const path = normalizePath(dir + '/' + slug(program.id) + '.md');
     if (this.app.vault.getAbstractFileByPath(path)) throw new Error('Program file already exists: '+path);
     return this.app.vault.create(path,data);

@@ -27,7 +27,8 @@ export function loadProgramMarkdown(markdown:string):TrainingProgram {
   const raw=extract(markdown,'fitness-plan');
   const meta=frontmatter(markdown);
   if(meta.ft_type==='program_exchange'){
-    if(meta.ft_schema!==1)throw new Error('Unsupported AI Exchange version');
+    if(meta.ft_schema!==1 || (meta.schedule_mode!==undefined&&meta.schedule_mode!=='manual'))throw new Error('Unsupported AI Exchange format or schedule mode');
+    if((markdown.match(/\\x60{3}fitness-plan/g)||[]).length!==1)throw new Error('AI file must contain exactly one fitness-plan block');
     const parsed=record(parseYaml(raw));
     const days:Workout[]=list(parsed.workouts).map((value,i)=>{
       const day=record(value);
@@ -37,6 +38,7 @@ export function loadProgramMarkdown(markdown:string):TrainingProgram {
           const ex=record(e),target=record(ex.target);
           const result:Prescription={
             id:id(ex.item_id,'item-'+(k+1)),name:str(ex.name,'Exercise'),
+            target:target,
             exerciseId:id(ex.exercise_id,id(ex.item_id,'exercise-'+(k+1)))
           };
           if(target.type==='reps'){
@@ -44,13 +46,18 @@ export function loadProgramMarkdown(markdown:string):TrainingProgram {
             const low=num(target.reps_min),high=num(target.reps_max);
             if(low!==undefined)result.reps=high!==undefined&&high!==low?low+'–'+high:String(low);
           }else if(target.type==='duration')result.durationMinutes=num(target.minutes_max)||num(target.minutes_min);
-          else if(target.type==='instruction')result.details=str(target.text);
+          else if(target.type==='cardio'){
+            result.durationMinutes=num(target.minutes_max)||num(target.minutes_min);
+            const speed=num(target.speed_kmh_min), hi=num(target.speed_kmh_max);
+            const incline=list(target.incline_deg_options).filter(x=>typeof x==='number').join(', ');
+            result.details=[speed!==undefined?'Speed '+speed+(hi!==undefined&&hi!==speed?'–'+hi:'')+' km/h':'',incline?'Incline '+incline+'°':''].filter(Boolean).join(' · ');
+          }else if(target.type==='instruction')result.details=str(target.text);
           return result;
         });
         return {id:id(block.id,'block-'+(j+1)),title:str(block.name,'Block '+(j+1)),required:block.required===true,exercises};
       });
       return {id:id(day.workout_id,'day-'+(i+1)),title:str(day.name,'Day '+(i+1)),
-        kind:day.kind==='recovery'?'recovery':'training',notes:str(day.notes),blocks};
+        kind:['strength','cardio','mixed','other','recovery'].includes(String(day.kind))?day.kind as Workout['kind']:'other',workday:typeof day.workday==='boolean'?day.workday:undefined,notes:str(day.notes),blocks};
     });
     const program:TrainingProgram={format:'fitness-plan',schemaVersion:1,id:id(meta.program_id,'import-program'),
       version:num(meta.version)||1,title:str(meta.name,'Imported program'),days};
@@ -73,18 +80,19 @@ export function programToMarkdown(p:TrainingProgram):string {
 }
 export function programToAiExchange(p:TrainingProgram):string {
   const workouts=p.days.map(day=>({
-    workout_id:day.id,name:day.title,kind:day.kind==='recovery'?'recovery':'strength',
+    workout_id:day.id,name:day.title,kind:day.kind==='recovery'?'recovery':day.kind==='training'?'strength':(day.kind||'strength'),
+    ...(day.workday!==undefined?{workday:day.workday}:{}),
     ...(day.notes?{notes:day.notes}:{}),
     blocks:day.blocks.map(block=>({id:block.id,name:block.title,required:block.required,
       exercises:block.exercises.map(ex=>({
         item_id:ex.id,exercise_id:ex.exerciseId||ex.id,name:ex.name,
-        target:ex.durationMinutes!==undefined?
+        target:ex.target || (ex.durationMinutes!==undefined?
           {type:'duration',minutes_min:ex.durationMinutes,minutes_max:ex.durationMinutes}:
           ex.sets!==undefined?{
             type:'reps',sets_min:ex.sets,sets_max:ex.sets,
             reps_min:Number.parseInt(ex.reps||'0',10)||1,
             reps_max:Number.parseInt((ex.reps||'').split(/[–-]/).pop()||'0',10)||1
-          }:{type:'instruction',text:ex.details||''}
+          } :{type:'instruction',text:ex.details||''})
       }))}))
   }));
   return ['---','ft_type: program_exchange','ft_schema: 1','program_id: '+quoted(p.id),

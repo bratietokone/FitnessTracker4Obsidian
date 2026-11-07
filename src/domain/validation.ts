@@ -18,7 +18,7 @@ export function validateProgram(raw: unknown): Validation {
       if (!validId(item.id) || dayIds.has(item.id as string)) errors.push('Missing or repeated day id '+dayIndex);
       else dayIds.add(item.id);
       if (!str(item.title)) errors.push('Missing title for day '+dayIndex);
-      if (item.kind !== undefined && item.kind !== 'training' && item.kind !== 'recovery') errors.push('Invalid day kind');
+      if (item.kind !== undefined && !['training','strength','cardio','mixed','other','recovery'].includes(String(item.kind))) errors.push('Invalid day kind');
       if (!Array.isArray(item.blocks) || item.blocks.length > 30) { errors.push('Invalid blocks at day '+dayIndex); return; }
       const blockIds = new Set<string>();
       item.blocks.forEach((block: unknown, blockIndex: number) => {
@@ -34,7 +34,19 @@ export function validateProgram(raw: unknown): Validation {
           exerciseIds.add(ex.id);
           if (ex.sets !== undefined && (!Number.isInteger(ex.sets) || (ex.sets as number) < 1 || (ex.sets as number) > 100)) errors.push('Invalid sets for '+ex.id);
           if (ex.reps !== undefined && typeof ex.reps !== 'string') errors.push('Invalid reps for '+ex.id);
-          if (ex.durationMinutes !== undefined && (typeof ex.durationMinutes !== 'number' || ex.durationMinutes <= 0)) errors.push('Invalid duration');
+          if (ex.durationMinutes !== undefined && (typeof ex.durationMinutes !== 'number' || !Number.isFinite(ex.durationMinutes) || ex.durationMinutes <= 0)) errors.push('Invalid duration');
+          if (ex.target !== undefined) {
+            if (!isObject(ex.target) || !['reps','duration','cardio','instruction'].includes(String(ex.target.type))) errors.push('Invalid target for '+ex.id);
+            else {
+              const t = ex.target;
+              for (const key of ['sets_min','sets_max','reps_min','reps_max','minutes_min','minutes_max','speed_kmh_min','speed_kmh_max']) {
+                if (t[key] !== undefined && (typeof t[key] !== 'number' || !Number.isFinite(t[key]) || t[key] < 0)) errors.push('Invalid '+key+' for '+ex.id);
+              }
+              if(t.incline_deg_options!==undefined && (!Array.isArray(t.incline_deg_options) || t.incline_deg_options.some(v=>typeof v !== 'number' || !Number.isFinite(v) || v<0 || v>90))) errors.push('Invalid incline in degrees for '+ex.id);
+              if(t.type==='reps' && t.sets_min!==undefined && t.sets_max!==undefined && Number(t.sets_min)>Number(t.sets_max)) errors.push('Invalid sets range');
+              if(t.type==='cardio' && t.minutes_min!==undefined && t.minutes_max!==undefined && Number(t.minutes_min)>Number(t.minutes_max)) errors.push('Invalid cardio duration range');
+            }
+          }
         });
       });
     });
