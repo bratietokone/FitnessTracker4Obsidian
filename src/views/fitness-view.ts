@@ -377,7 +377,8 @@ export class FitnessView extends ItemView {
     this.button(panel,this.t('exportAi'),async()=>{
       const {chosen}=await this.activeProgram();
       const lang=this.aiLanguage==='auto'?this.locale:this.aiLanguage;
-      if(this.aiMode==='update'&&!chosen){new Notice(this.t('choose'));return;}\n      await exportAiPackage(lang,this.aiMode,this.aiPrompt,this.includeProfile,this.includeHealth,
+      if(this.aiMode==='update'&&!chosen){new Notice(this.t('choose'));return;}
+      await exportAiPackage(lang,this.aiMode,this.aiPrompt,this.includeProfile,this.includeHealth,
         this.plugin.settings.aiContext,chosen?.program);
       this.includeHealth=false;this.aiPrompt='';await this.draw();
     },'fitness-primary');
