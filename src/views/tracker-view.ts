@@ -411,6 +411,8 @@ export class TrackerView extends ItemView {
   private renderSettings(parent:HTMLElement):void{
     this.heading(parent,this.text('settings'));
     const box=this.panel(parent);
+    if(!this.settingsDraft)this.settingsDraft={...this.tracker.settings};
+    const draft=this.settingsDraft;
     this.select(box,this.text('language'),[['auto',this.text('autoLanguage')],['en','English'],['es','Español'],['ru','Русский'],['zh-CN','简体中文']],draft.language,v=>{draft.language=v as typeof draft.language;});
     for(const [key,label] of [['programsFolder','programsFolder'],['resultsFolder','resultsFolder'],['exercisesFolder','exercisesFolder'],['aiExportFolder','aiFolder'],['profileFile','profileFile']] as const){
       this.control(box,this.text(label),draft[key],v=>{draft[key]=v;});
