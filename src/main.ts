@@ -1,5 +1,5 @@
 import { getLanguage, Plugin, WorkspaceLeaf } from 'obsidian';
-import { DEFAULT_SETTINGS, TrackerSettingTab, type TrackerSettings } from './settings';
+import { DEFAULT_SETTINGS, TrackerSettingTab, validateSettings, type TrackerSettings } from './settings';
 import { TRACKER_VIEW, TrackerView } from './views/tracker-view';
 
 export default class FitnessTrackerPlugin extends Plugin {
@@ -19,7 +19,7 @@ export default class FitnessTrackerPlugin extends Plugin {
     await this.app.workspace.revealLeaf(leaf);
   }
   async saveSettings():Promise<void>{
-    await this.saveData(this.settings);
+    validateSettings(this.settings);\n    await this.saveData(this.settings);
   }
   onunload():void{this.app.workspace.detachLeavesOfType(TRACKER_VIEW);}
 }

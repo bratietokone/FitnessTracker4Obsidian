@@ -2,7 +2,7 @@ import { parseYaml, stringifyYaml } from 'obsidian';
 import { KINDS, SLUG, type Program, type Workout, type Target, type SessionResult } from './domain';
 
 const MAX_BYTES = 1024 * 1024;
-function isObject(v: unknown): v is Record<string, unknown> {
+function scalarDate(value: unknown, field: string): string {\n  if (typeof value === 'string') return nonempty(value,field);\n  if (value instanceof Date && !Number.isNaN(value.valueOf())) return value.toISOString();\n  throw new Error(field + ': expected date string');\n}\nfunction isObject(v: unknown): v is Record<string, unknown> {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
 }
 function nonempty(v: unknown, name: string): string {
@@ -134,8 +134,8 @@ export function parseResult(text: string): SessionResult {
   const p=validateProgram({program_id:m.program_id,version:m.program_version,name:String(m.workout_name),schedule_mode:'manual',workouts:[snapshot.workout]});
   if(!['done','partial','skipped','modified'].includes(String(m.status)))throw new Error('Invalid result status');
   return {
-    session_id:identifier(m.session_id,'session_id'),date:nonempty(m.date,'date'),
-    created_at:nonempty(m.created_at,'created_at'),
+    session_id:identifier(m.session_id,'session_id'),date:scalarDate(m.date,'date').slice(0,10),
+    created_at:scalarDate(m.created_at,'created_at'),
     program_id:p.program_id,program_version:p.version,
     workout_id:p.workouts[0].workout_id,workout_name:p.workouts[0].name,
     status:m.status as SessionResult['status'],
