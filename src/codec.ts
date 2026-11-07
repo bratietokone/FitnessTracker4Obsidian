@@ -2,7 +2,12 @@ import { parseYaml, stringifyYaml } from 'obsidian';
 import { KINDS, SLUG, type Program, type Workout, type Target, type SessionResult } from './domain';
 
 const MAX_BYTES = 1024 * 1024;
-function scalarDate(value: unknown, field: string): string {\n  if (typeof value === 'string') return nonempty(value,field);\n  if (value instanceof Date && !Number.isNaN(value.valueOf())) return value.toISOString();\n  throw new Error(field + ': expected date string');\n}\nfunction isObject(v: unknown): v is Record<string, unknown> {
+function scalarDate(value: unknown, field: string): string {
+  if (typeof value === 'string') return nonempty(value,field);
+  if (value instanceof Date && !Number.isNaN(value.valueOf())) return value.toISOString();
+  throw new Error(field + ': expected date string');
+}
+function isObject(v: unknown): v is Record<string, unknown> {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
 }
 function nonempty(v: unknown, name: string): string {

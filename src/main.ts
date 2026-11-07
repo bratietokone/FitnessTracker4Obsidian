@@ -19,7 +19,8 @@ export default class FitnessTrackerPlugin extends Plugin {
     await this.app.workspace.revealLeaf(leaf);
   }
   async saveSettings():Promise<void>{
-    validateSettings(this.settings);\n    await this.saveData(this.settings);
+    validateSettings(this.settings);
+    await this.saveData(this.settings);
   }
   onunload():void{this.app.workspace.detachLeavesOfType(TRACKER_VIEW);}
 }

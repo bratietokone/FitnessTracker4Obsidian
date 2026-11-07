@@ -1,5 +1,6 @@
 import { ItemView, Notice, WorkspaceLeaf } from 'obsidian';
-import type FitnessTrackerPlugin from '../main';\nimport {validateSettings, type TrackerSettings} from '../settings';
+import type FitnessTrackerPlugin from '../main';
+import {validateSettings, type TrackerSettings} from '../settings';
 import { TrainingRepository } from '../storage/repository';
 import { createId, localDate, type AiProfile, type Exercise, type Outcome, type Program, type SessionResult, type Target, type Workout, type WorkoutBlock } from '../domain';
 import { EMPTY_PROFILE } from '../domain';
@@ -43,7 +44,8 @@ export class TrackerView extends ItemView {
   private includeProfile=false;
   private includeHealth=false;
   private aiRequestEdit='';
-  private profile:AiProfile={...EMPTY_PROFILE};\n  private settingsDraft?:TrackerSettings;
+  private profile:AiProfile={...EMPTY_PROFILE};
+  private settingsDraft?:TrackerSettings;
   private progressExpanded=false;
   private resultLimit=14;
   private programList:Program[]=[];
@@ -383,7 +385,13 @@ export class TrackerView extends ItemView {
       const prefix=this.tracker.settings.resultsFolder;
       const body='filters:\n  and:\n    - file.path.startsWith("'+prefix.replace(/"/g,'')+'/")\n    - ft_type == "workout_result"\nviews:\n  - type: table\n    name: Training history\n    order:\n      - file.name\n      - date\n      - workout_name\n      - status\n      - program_id\n';
       const parent=path.slice(0,path.lastIndexOf('/'));
-      if(!this.app.vault.getAbstractFileByPath(parent)){\n        let step='';\n        for(const segment of parent.split('/')){\n          step=step?step+'/'+segment:segment;\n          if(!this.app.vault.getAbstractFileByPath(step))await this.app.vault.createFolder(step);\n        }\n      }
+      if(!this.app.vault.getAbstractFileByPath(parent)){
+        let step='';
+        for(const segment of parent.split('/')){
+          step=step?step+'/'+segment:segment;
+          if(!this.app.vault.getAbstractFileByPath(step))await this.app.vault.createFolder(step);
+        }
+      }
       await this.app.vault.create(path,body);
       await this.app.workspace.openLinkText(path,'',false);
     });
@@ -409,7 +417,11 @@ export class TrackerView extends ItemView {
     }
     this.note(box,this.text('pathHint'));
     this.button(box,this.text('saveSettings'),()=>{void this.action(async()=>{
-      validateSettings(draft);\n      this.tracker.settings={...draft};\n      await this.tracker.saveSettings();\n      this.settingsDraft=undefined;\n      new Notice(this.text('savedSettings'));await this.render();
+      validateSettings(draft);
+      this.tracker.settings={...draft};
+      await this.tracker.saveSettings();
+      this.settingsDraft=undefined;
+      new Notice(this.text('savedSettings'));await this.render();
     });},'ft-button ft-primary');
   }
   private renderAi(parent:HTMLElement):void{
