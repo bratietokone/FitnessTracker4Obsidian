@@ -6,7 +6,7 @@ import { identifier, localDateKey, localTimestamp } from '../domain/types';
 import { FitnessRepository } from '../domain/repository';
 import { loadProgramMarkdown } from '../domain/markdown';
 import { validateProgram } from '../domain/validation';
-import { exportAiPackage, exportAiContext, importAiPreview, type ImportedPreview } from '../ai-exchange/ai';
+import { MAX_IMPORT_BYTES, exportAiPackage, exportAiContext, importAiPreview, type ImportedPreview } from '../ai-exchange/ai';
 import { type UiLocale, resolveLocale } from '../locales';
 import { getLanguage } from 'obsidian';
 
@@ -367,10 +367,14 @@ export class FitnessView extends ItemView {
       value=>{this.aiLanguage=value as UiLocale|'auto';});
     const profileLabel=panel.createEl('label',{cls:'fitness-checkbox'});
     const check=profileLabel.createEl('input',{type:'checkbox'});check.checked=this.includeProfile;
-    check.addEventListener('change',()=>{this.includeProfile=check.checked;});
+    check.addEventListener('change',()=>{
+      this.includeProfile=check.checked;
+      h.disabled=!check.checked;
+      if(!check.checked){h.checked=false;this.includeHealth=false;}
+    });
     profileLabel.appendText(' '+this.t('includeProfile'));
     const healthLabel=panel.createEl('label',{cls:'fitness-checkbox'});
-    const h=healthLabel.createEl('input',{type:'checkbox'});h.checked=this.includeHealth;
+    const h=healthLabel.createEl('input',{type:'checkbox'});h.checked=this.includeHealth;h.disabled=!this.includeProfile;
     h.addEventListener('change',()=>{this.includeHealth=h.checked;});
     healthLabel.appendText(' '+this.t('includeHealth'));
     this.field(panel,this.t('prompt'),this.aiPrompt,v=>this.aiPrompt=v,true);
@@ -385,7 +389,11 @@ export class FitnessView extends ItemView {
     const importing=this.section(root,this.t('importAi'));
     this.field(importing,this.t('importText'),this.importText,v=>this.importText=v,true);
     const input=importing.createEl('input',{type:'file'});input.accept='.md,.txt';
-    input.addEventListener('change',()=>{const file=input.files?.[0];if(!file)return;void file.text().then(text=>{this.importText=text;this.importPreview=null;void this.draw();});});
+    input.addEventListener('change',()=>{
+      const file=input.files?.[0];if(!file)return;
+      if(file.size>MAX_IMPORT_BYTES){new Notice('Maximum import size: 1 MiB');return;}
+      void file.text().then(text=>{this.importText=text;this.importPreview=null;void this.draw();});
+    });
     this.button(importing,this.t('review'),async()=>{
       try{const {programs}=await this.activeProgram();this.importPreview=importAiPreview(this.importText,programs);await this.draw();}
       catch(error){new Notice(this.t('invalid')+': '+String(error));}
@@ -398,6 +406,10 @@ export class FitnessView extends ItemView {
     panel.createEl('p',{text:'ID: '+preview.program.id+' · '+preview.program.days.length+' days · '+preview.countExercises+' exercises'});
     if(preview.existing)panel.createEl('p',{text:'Existing: '+preview.existing.program.title+' · v'+preview.existing.program.version});
     for(const d of preview.program.days)panel.createEl('p',{text:d.title+': '+d.blocks.map(b=>b.title+' ('+b.exercises.length+')').join(', ')});
+    const changes=panel.createEl('details');changes.open=true;
+    changes.createEl('summary',{text:'Changes to review: '+preview.changes.length});
+    const list=changes.createEl('ul');
+    for(const item of preview.changes)list.createEl('li',{text:item});
     const actions=panel.createDiv({cls:'fitness-row'});
     this.button(actions,this.t('newCopy'),async()=>{
       const clone:TrainingProgram=JSON.parse(JSON.stringify(preview.program));
