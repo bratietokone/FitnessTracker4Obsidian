@@ -17,29 +17,35 @@ function record(value:unknown):Record<string,unknown> {return value && typeof va
 function str(value:unknown,fallback=''):string{return typeof value==='string'?value:fallback;}
 function list(value:unknown):unknown[]{return Array.isArray(value)?value:[];}
 function num(value:unknown):number|undefined{return typeof value==='number'&&Number.isFinite(value)?value:undefined;}
-function id(value:unknown, fallback:string):string {
-  const candidate=str(value,fallback);
-  const ascii=candidate.replace(/[^a-zA-Z0-9_-]/g,'-');
-  return ascii||fallback;
+function id(value:unknown, field:string):string {
+  if(typeof value!=='string' || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/.test(value))
+    throw new Error('Invalid or missing stable identifier: '+field);
+  return value;
 }
 /** Supports the approved AI Exchange v0.3 YAML and native JSON forms. */
 export function loadProgramMarkdown(markdown:string):TrainingProgram {
   const raw=extract(markdown,'fitness-plan');
   const meta=frontmatter(markdown);
   if(meta.ft_type==='program_exchange'){
+    if(typeof meta.program_id!=='string'||typeof meta.name!=='string'||!Number.isInteger(meta.version))
+      throw new Error('AI Exchange frontmatter requires program_id, name and version');
     if(meta.ft_schema!==1 || (meta.schedule_mode!==undefined&&meta.schedule_mode!=='manual'))throw new Error('Unsupported AI Exchange format or schedule mode');
     if((markdown.match(new RegExp('\\x60{3}fitness-plan','g'))||[]).length!==1)throw new Error('AI file must contain exactly one fitness-plan block');
     const parsed=record(parseYaml(raw));
+    if(!Array.isArray(parsed.workouts)||!parsed.workouts.length)throw new Error('Missing workouts list');
     const days:Workout[]=list(parsed.workouts).map((value,i)=>{
       const day=record(value);
+      if(!['strength','cardio','mixed','other','recovery'].includes(String(day.kind)))throw new Error('Unsupported workout kind in day '+(i+1));
       const blocks:Block[]=list(day.blocks).map((v,j)=>{
         const block=record(v);
+        if(typeof block.required!=='boolean')throw new Error('Block required flag must be boolean');
         const exercises:Prescription[]=list(block.exercises).map((e,k)=>{
           const ex=record(e),target=record(ex.target);
+          if(!['reps','duration','cardio','instruction'].includes(String(target.type)))throw new Error('Unsupported target type');
           const result:Prescription={
-            id:id(ex.item_id,'item-'+(k+1)),name:str(ex.name,'Exercise'),
+            id:id(ex.item_id,'item_id for exercise '+(k+1)),name:str(ex.name,'Exercise'),
             target:target,
-            exerciseId:id(ex.exercise_id,id(ex.item_id,'exercise-'+(k+1)))
+            exerciseId:id(ex.exercise_id,'exercise_id for exercise '+(k+1))
           };
           if(target.type==='reps'){
             result.sets=num(target.sets_max)||num(target.sets_min);
@@ -54,12 +60,12 @@ export function loadProgramMarkdown(markdown:string):TrainingProgram {
           }else if(target.type==='instruction')result.details=str(target.text);
           return result;
         });
-        return {id:id(block.id,'block-'+(j+1)),title:str(block.name,'Block '+(j+1)),required:block.required===true,exercises};
+        return {id:id(block.id,'block.id for block '+(j+1)),title:str(block.name,'Block '+(j+1)),required:block.required===true,exercises};
       });
-      return {id:id(day.workout_id,'day-'+(i+1)),title:str(day.name,'Day '+(i+1)),
+      return {id:id(day.workout_id,'workout_id for day '+(i+1)),title:str(day.name,'Day '+(i+1)),
         kind:['strength','cardio','mixed','other','recovery'].includes(String(day.kind))?day.kind as Workout['kind']:'other',workday:typeof day.workday==='boolean'?day.workday:undefined,notes:str(day.notes),blocks};
     });
-    const program:TrainingProgram={format:'fitness-plan',schemaVersion:1,id:id(meta.program_id,'import-program'),
+    const program:TrainingProgram={format:'fitness-plan',schemaVersion:1,id:id(meta.program_id,'program_id'),
       version:num(meta.version)||1,title:str(meta.name,'Imported program'),days};
     const checked=validateProgram(program);
     if(!checked.ok)throw new Error(checked.errors.join('; '));
