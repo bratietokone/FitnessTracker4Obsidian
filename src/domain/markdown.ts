@@ -28,7 +28,7 @@ export function loadProgramMarkdown(markdown:string):TrainingProgram {
   const meta=frontmatter(markdown);
   if(meta.ft_type==='program_exchange'){
     if(meta.ft_schema!==1 || (meta.schedule_mode!==undefined&&meta.schedule_mode!=='manual'))throw new Error('Unsupported AI Exchange format or schedule mode');
-    if((markdown.match(/\\x60{3}fitness-plan/g)||[]).length!==1)throw new Error('AI file must contain exactly one fitness-plan block');
+    if((markdown.match(new RegExp('\\x60{3}fitness-plan','g'))||[]).length!==1)throw new Error('AI file must contain exactly one fitness-plan block');
     const parsed=record(parseYaml(raw));
     const days:Workout[]=list(parsed.workouts).map((value,i)=>{
       const day=record(value);
