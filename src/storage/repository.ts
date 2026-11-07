@@ -1,5 +1,5 @@
 import { App, TFile, TFolder } from 'obsidian';
-import { parseProgram, parseResult, renderResult, serializeProgram } from '../codec';
+import { parseProgram, parseResult, renderResult, serializeProgram, updateResultMetadata } from '../codec';
 import { createId, type Program, type SessionResult } from '../domain';
 import { isValidVaultFolder } from './paths';
 import type { TrackerSettings } from '../settings';
@@ -64,11 +64,7 @@ export class TrainingRepository {
       const old=this.app.vault.getAbstractFileByPath(result.path);
       if(!(old instanceof TFile))throw new Error('Saved result file is missing');
       // Guard against editing or overwriting an unrelated file.
-      await this.app.vault.process(old,(current)=>{
-        const existing=parseResult(current);
-        if(existing.session_id!==result.session_id)throw new Error('Session file no longer matches this workout');
-        return output;
-      });
+      await this.app.vault.process(old,(current)=>updateResultMetadata(current,result));
       return result;
     }
     const year=result.date.slice(0,4);

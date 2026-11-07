@@ -97,3 +97,17 @@ test('ZIP contains valid uncompressed UTF-8 entries',()=>{
   assert.equal(view.getUint16(tail+10,true),2);
   assert.ok(new TextDecoder().decode(bytes).includes('你好'));
 });
+
+test('editing outcome preserves manual Markdown notes and the plan snapshot',()=>{
+  const old={
+    session_id:'session-b2',date:'2026-11-08',created_at:'2026-11-08T12:00:00Z',
+    program_id:base.program_id,program_version:1,workout_id:'day-01',workout_name:'Strength',
+    status:'done',planned_snapshot:base.workouts[0]
+  };
+  const source=codec.renderResult(old)+'\n## My observations\n\nPersonal note is untouched.\n';
+  const next=codec.updateResultMetadata(source,{...old,status:'partial',reason:'Time'});
+  assert.ok(next.includes('Personal note is untouched.'));
+  assert.deepEqual(codec.parseResult(next).planned_snapshot,base.workouts[0]);
+  assert.equal(codec.parseResult(next).status,'partial');
+  assert.equal(codec.parseResult(next).reason,'Time');
+});

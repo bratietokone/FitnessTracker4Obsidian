@@ -149,3 +149,17 @@ export function parseResult(text: string): SessionResult {
     planned_snapshot:p.workouts[0]
   };
 }
+
+/** Update the session status while preserving all additional YAML properties
+ * and user-authored Markdown (including the original frozen plan). */
+export function updateResultMetadata(current: string, updated: SessionResult): string {
+  const original=parseResult(current);
+  if(original.session_id!==updated.session_id) throw new Error('Session identifier mismatch');
+  const match=/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/.exec(current);
+  if(!match)throw new Error('Result frontmatter not found');
+  const meta=parseFrontmatter(current);
+  meta.status=updated.status;
+  meta.reason=updated.reason??'';
+  meta.comment=updated.comment??'';
+  return '---\n'+stringifyYaml(meta).trimEnd()+'\n---\n'+current.slice(match[0].length);
+}
