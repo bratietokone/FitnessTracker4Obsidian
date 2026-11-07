@@ -62,3 +62,12 @@ export async function exportAiPackage(language:UiLocale, mode:'create'|'update',
   document.body.appendChild(link);link.click();link.remove();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
+
+/** Export only explicitly non-health profile fields as a standalone Markdown file. */
+export async function exportAiContext(language:UiLocale,profile:AiContext):Promise<void>{
+  const text=sectionForProfile(profile,false,language)+'\n';
+  const url=URL.createObjectURL(new Blob([text],{type:'text/markdown;charset=utf-8'}));
+  const a=document.createElement('a');a.href=url;a.download='ai-context.md';
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}

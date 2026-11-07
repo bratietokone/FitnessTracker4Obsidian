@@ -2,11 +2,11 @@ import { ItemView, Modal, Notice, Setting, TFile, WorkspaceLeaf } from 'obsidian
 import type FitnessTrackerPlugin from '../main';
 import type { TrainingProgram, Workout, Block, Prescription, WorkoutStatus, SessionResult } from '../domain/types';
 import { cloneWorkout, describePrescription } from '../domain/validation';
-import { identifier } from '../domain/types';
+import { identifier, localDateKey, localTimestamp } from '../domain/types';
 import { FitnessRepository } from '../domain/repository';
 import { loadProgramMarkdown } from '../domain/markdown';
 import { validateProgram } from '../domain/validation';
-import { exportAiPackage, importAiPreview, type ImportedPreview } from '../ai-exchange/ai';
+import { exportAiPackage, exportAiContext, importAiPreview, type ImportedPreview } from '../ai-exchange/ai';
 import { type UiLocale, resolveLocale } from '../locales';
 import { getLanguage } from 'obsidian';
 
@@ -181,7 +181,7 @@ export class FitnessView extends ItemView {
     if(workout.notes)heading.createEl('p',{text:workout.notes,cls:'fitness-muted'});
     for(const block of workout.blocks) this.renderBlock(root,block);
     const old=(await this.repo.readResults()).find(e=>e.result.programId===program.id&&e.result.workoutId===workout.id&&
-      e.result.occurredAt.slice(0,10)===new Date().toISOString().slice(0,10));
+      localDateKey(new Date(e.result.occurredAt))===localDateKey());
     const result=this.section(root,this.t('status'));
     if(old) {
       result.createEl('p',{text:this.t('previous')+': '+old.result.status,cls:'fitness-muted'});
@@ -194,7 +194,7 @@ export class FitnessView extends ItemView {
     },old?.result.status==='done'||old?.result.status==='recovery'?'fitness-done':'');
     yes.addClass('fitness-result-button');
     const no=this.button(actions,'! '+this.t('deviation'),()=>{
-      this.deviation=old?.result.deviationType||'partial';this.reason=old?.result.reason||'';this.comment=old?.result.comment||'';
+      this.deviation=old?.result.deviationType||'partial';this.reason=old?.result.reason||'';this.comment=old?.result.comment||'';yes.removeClass('fitness-done');no.addClass('fitness-deviated');
       this.drawDeviation(result,program,workout,old?.file,old?.result);
     },old && ['partial','skipped','modified'].includes(old.result.status)?'fitness-deviated':'');
     no.addClass('fitness-result-button');
@@ -228,7 +228,7 @@ export class FitnessView extends ItemView {
   private async saveSession(program:TrainingProgram,workout:Workout,status:WorkoutStatus,file?:TFile,old?:SessionResult):Promise<void>{
     const result:SessionResult={format:'fitness-result',schemaVersion:1,id:old?.id||identifier('session'),programId:program.id,
       programVersion:program.version,workoutId:workout.id,workoutTitle:workout.title,
-      occurredAt:old?.occurredAt||new Date().toISOString(),status,planSnapshot:cloneWorkout(workout)};
+      occurredAt:old?.occurredAt||localTimestamp(),status,planSnapshot:cloneWorkout(workout)};
     if(status==='partial'||status==='modified'||status==='skipped'){
       result.deviationType=status;result.reason=this.reason;result.comment=this.comment;
     }
@@ -352,7 +352,7 @@ export class FitnessView extends ItemView {
     if(!results.length)rows.createEl('p',{text:this.t('empty')});
     for(const entry of results) {
       const row=rows.createDiv({cls:'fitness-program-entry'});
-      row.createEl('span',{text:entry.result.occurredAt.slice(0,10)+' · '+entry.result.workoutTitle+' · '+entry.result.status});
+      row.createEl('span',{text:localDateKey(new Date(entry.result.occurredAt))+' · '+entry.result.workoutTitle+' · '+entry.result.status});
       this.button(row,this.t('open'),()=>this.app.workspace.getLeaf('tab').openFile(entry.file));
     }
     const foot=root.createEl('p',{cls:'fitness-muted'});
@@ -377,7 +377,7 @@ export class FitnessView extends ItemView {
     this.button(panel,this.t('exportAi'),async()=>{
       const {chosen}=await this.activeProgram();
       const lang=this.aiLanguage==='auto'?this.locale:this.aiLanguage;
-      await exportAiPackage(lang,this.aiMode,this.aiPrompt,this.includeProfile,this.includeHealth,
+      if(this.aiMode==='update'&&!chosen){new Notice(this.t('choose'));return;}\n      await exportAiPackage(lang,this.aiMode,this.aiPrompt,this.includeProfile,this.includeHealth,
         this.plugin.settings.aiContext,chosen?.program);
       this.includeHealth=false;this.aiPrompt='';await this.draw();
     },'fitness-primary');
@@ -422,7 +422,7 @@ export class FitnessView extends ItemView {
       this.field(panel,this.t(key),context[key],value=>{context[key]=value;void this.plugin.saveSettings();},true);
     this.button(panel,this.t('exportContext'),async()=>{
       const lang=this.locale;
-      await exportAiPackage(lang,'create','',true,false,context);
+      await exportAiContext(lang,context);
     },'fitness-primary');
   }
 }

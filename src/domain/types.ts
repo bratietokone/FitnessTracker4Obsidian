@@ -20,3 +20,15 @@ export function slug(value: string): string {
   const normalized = value.toLowerCase().normalize('NFKD').replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
   return normalized || identifier('item');
 }
+
+/** A local calendar date and ISO timestamp with the user's local UTC offset. */
+export function localDateKey(date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2,'0');
+  return date.getFullYear()+'-'+pad(date.getMonth()+1)+'-'+pad(date.getDate());
+}
+export function localTimestamp(date = new Date()): string {
+  const pad=(n:number)=>String(n).padStart(2,'0');
+  const offset=-date.getTimezoneOffset();
+  const zone=(offset>=0?'+':'-')+pad(Math.floor(Math.abs(offset)/60))+':'+pad(Math.abs(offset)%60);
+  return localDateKey(date)+'T'+pad(date.getHours())+':'+pad(date.getMinutes())+':'+pad(date.getSeconds())+zone;
+}

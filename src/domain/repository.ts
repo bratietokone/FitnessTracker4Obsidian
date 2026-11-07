@@ -1,7 +1,7 @@
 import { App, TFile, TFolder, normalizePath } from 'obsidian';
 import { isValidVaultFolder } from '../storage/paths';
 import { loadProgramMarkdown, loadResultMarkdown, programToMarkdown, resultToMarkdown } from './markdown';
-import { identifier, slug, type TrainingProgram, type SessionResult } from './types';
+import { identifier, localDateKey, slug, type TrainingProgram, type SessionResult } from './types';
 import { validateProgram } from './validation';
 
 export class FitnessRepository {
@@ -58,7 +58,7 @@ export class FitnessRepository {
       await this.app.vault.modify(previousFile,resultToMarkdown(result));
       return previousFile;
     }
-    const date = result.occurredAt.slice(0,10);
+    const date = localDateKey(new Date(result.occurredAt));
     const path = normalizePath(dir+'/'+date+'-'+slug(result.id)+'.md');
     if (this.app.vault.getAbstractFileByPath(path)) throw new Error('Session already exists');
     return this.app.vault.create(path,resultToMarkdown(result));

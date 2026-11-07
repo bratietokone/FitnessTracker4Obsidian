@@ -33,7 +33,7 @@ jobs:
       - name: Package test build
         run: |
           mkdir -p dist/fitness-tracker
-          cp main.js manifest.json dist/fitness-tracker/
+          cp main.js manifest.json styles.css dist/fitness-tracker/
       - uses: actions/upload-artifact@v4
         with:
           name: fitness-tracker-test-build

@@ -1,6 +1,6 @@
 # MVP implementation status
 
-The current feature branch contains the first integrated MVP candidate, **not a release**.
+The current feature branch contains the first integrated MVP candidate, **not a release**. The CI test build includes styles.css.
 
 Functional areas:
 - Native Obsidian view and approved single-column workout layout
