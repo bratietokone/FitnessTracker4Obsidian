@@ -8,6 +8,8 @@ export class TrainingRepository {
   constructor(private readonly app: App, private readonly config: () => TrackerSettings) {}
   private async ensureFolder(path: string): Promise<void> {
     if(!isValidVaultFolder(path))throw new Error('Unsafe vault folder: '+path);
+    const configDir=this.app.vault.configDir.toLowerCase();
+    if(path.toLowerCase()===configDir||path.toLowerCase().startsWith(configDir+'/'))throw new Error('Cannot write inside Obsidian configuration folder');
     let partial='';
     for(const segment of path.split('/')){
       partial=partial ? partial+'/'+segment : segment;
@@ -59,6 +61,7 @@ export class TrainingRepository {
     return all.sort((a,b)=>b.created_at.localeCompare(a.created_at));
   }
   async saveResult(result: SessionResult): Promise<SessionResult> {
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(result.date))throw new Error('Session date must use YYYY-MM-DD');
     const output=renderResult(result);
     if(result.path){
       const old=this.app.vault.getAbstractFileByPath(result.path);

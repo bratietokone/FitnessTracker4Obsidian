@@ -1,6 +1,7 @@
 import { ItemView, Notice, WorkspaceLeaf } from 'obsidian';
 import type FitnessTrackerPlugin from '../main';
 import {validateSettings, type TrackerSettings} from '../settings';
+import {isValidVaultFolder} from '../storage/paths';
 import { TrainingRepository } from '../storage/repository';
 import { createId, localDate, type AiProfile, type Exercise, type Outcome, type Program, type SessionResult, type Target, type Workout, type WorkoutBlock } from '../domain';
 import { EMPTY_PROFILE } from '../domain';
@@ -385,6 +386,7 @@ export class TrackerView extends ItemView {
       const prefix=this.tracker.settings.resultsFolder;
       const body='filters:\n  and:\n    - file.path.startsWith("'+prefix.replace(/"/g,'')+'/")\n    - ft_type == "workout_result"\nviews:\n  - type: table\n    name: Training history\n    order:\n      - file.name\n      - date\n      - workout_name\n      - status\n      - program_id\n';
       const parent=path.slice(0,path.lastIndexOf('/'));
+      if(!isValidVaultFolder(parent)||parent===this.app.vault.configDir||parent.startsWith(this.app.vault.configDir+'/'))throw new Error('Unsafe Base path');
       if(!this.app.vault.getAbstractFileByPath(parent)){
         let step='';
         for(const segment of parent.split('/')){

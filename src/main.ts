@@ -22,5 +22,4 @@ export default class FitnessTrackerPlugin extends Plugin {
     validateSettings(this.settings);
     await this.saveData(this.settings);
   }
-  onunload():void{this.app.workspace.detachLeavesOfType(TRACKER_VIEW);}
 }
