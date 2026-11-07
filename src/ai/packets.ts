@@ -74,10 +74,10 @@ export function makeAiPacket(locale:UiLocale,profile:AiProfile,includeProfile:bo
   const files:Record<string,string>={
     'ai-request.md':aiRequest+'\n',
     'format-spec.md':'# '+t.formatTitle+'\n\n'+t.format+'\n',
-    'example-program.md':'> '+t.example+'\n\n'+serializeProgram(sampleProgram(locale))
+    'example-program.md':serializeProgram(sampleProgram(locale))+'\n> '+t.example+'\n'
   };
   if(existing){
-    files['current-program.md']='> '+t.source+'\n\n'+serializeProgram(existing);
+    files['current-program.md']=serializeProgram(existing)+'\n> '+t.source+'\n';
   }
   return files;
 }
