@@ -1,4 +1,4 @@
-import { ItemView, Modal, Notice, Setting, TFile, WorkspaceLeaf } from 'obsidian';
+import { ItemView, MarkdownRenderer, Modal, Notice, setIcon, TFile, WorkspaceLeaf } from 'obsidian';
 import type FitnessTrackerPlugin from '../main';
 import type { TrainingProgram, Workout, Block, Prescription, WorkoutStatus, SessionResult } from '../domain/types';
 import { cloneWorkout, describePrescription } from '../domain/validation';
@@ -28,6 +28,28 @@ en: {
  goal:'Goal',experience:'Experience',equipment:'Equipment',schedule:'Schedule and available time',preferences:'Preferences and avoided exercises',health:'Health details I wish to disclose',
  exportContext:'Export context Markdown',saved:'Saved',invalid:'Invalid program',programTitle:'Program title',dayTitle:'Day title',blockTitle:'Block title',
  noPrograms:'No programs yet. Create a sample program or add one manually.',programSaved:'Program saved',resultSaved:'Result saved',
+  deleteConfirmTitle:"Delete program",
+ deleteConfirm:"Delete “{title}”? The Markdown program file will be moved to the Obsidian trash. Previous workout results will remain.",
+ activeDeleteHint:"Select another active program before deleting this one.",
+ editExercise:"Edit note",
+ exerciseMissing:"No instructions yet. You can add a description and images by editing the note.",
+ newRecord:"New record",
+ cancelNewRecord:"Cancel new record",
+ newRecordHint:"The next saved result will be a separate record, leaving earlier sessions unchanged.",
+ sameDayTitle:"Existing workout result",
+ sameDayQuestion:"You already saved this workout today. How should this result be stored?",
+ sameDayUpdate:"Update latest",
+ sameDayCreate:"Create separate",
+ reasonSelect:"Select a reason (optional)",
+ reasonOther:"Other — add your own",
+ reasonCustom:"Your reason",
+ reasonWillSave:"Custom reasons are saved for reuse after recording the workout.",
+ reasonTime:"Not enough time",
+ reasonFatigue:"Tired / low energy",
+ reasonUnwell:"Feeling unwell",
+ reasonPain:"Pain / discomfort",
+ reasonEquipment:"Equipment unavailable",
+ reasonChanged:"Changed due to circumstances",
  reset:'New attempt',main:'Main',editJson:'Advanced Markdown',measured:'Measurements (optional)',notes:'Notes'
 },
 ru: {
@@ -45,6 +67,28 @@ ru: {
  goal:'Цель',experience:'Опыт занятий',equipment:'Доступное оборудование',schedule:'Расписание и время',preferences:'Предпочтения и нежелательные упражнения',health:'Сведения о здоровье, которые хочу сообщить',
  exportContext:'Экспортировать профиль',saved:'Сохранено',invalid:'Ошибка программы',programTitle:'Название программы',dayTitle:'Название дня',blockTitle:'Название блока',
  noPrograms:'Пока нет программ. Создай пример или новую программу.',programSaved:'Программа сохранена',resultSaved:'Результат сохранён',
+  deleteConfirmTitle:"Удалить программу",
+ deleteConfirm:"Удалить «{title}»? Файл программы будет перемещён в корзину Obsidian. Старые результаты тренировок сохранятся.",
+ activeDeleteHint:"Чтобы удалить программу, сначала выбери другую активную программу.",
+ editExercise:"Редактировать заметку",
+ exerciseMissing:"Инструкция пока не добавлена. Можно открыть заметку для редактирования и добавить описание с картинками.",
+ newRecord:"Новая запись",
+ cancelNewRecord:"Отменить новую запись",
+ newRecordHint:"Следующий результат сохранится отдельной записью и не изменит предыдущие тренировки.",
+ sameDayTitle:"За сегодня уже есть результат",
+ sameDayQuestion:"Результат этой тренировки уже записан сегодня. Как его сохранить?",
+ sameDayUpdate:"Обновить последнюю",
+ sameDayCreate:"Создать отдельную",
+ reasonSelect:"Выбери причину (необязательно)",
+ reasonOther:"Другое — добавить свою",
+ reasonCustom:"Своя причина",
+ reasonWillSave:"После сохранения тренировки своя причина появится в списке для повторного выбора.",
+ reasonTime:"Не хватило времени",
+ reasonFatigue:"Устал / не было сил",
+ reasonUnwell:"Плохое самочувствие",
+ reasonPain:"Боль / дискомфорт",
+ reasonEquipment:"Нет доступа к оборудованию",
+ reasonChanged:"Изменил по ситуации",
  reset:'Новая тренировка',main:'Основной',editJson:'Редактировать Markdown',measured:'Замеры (необязательно)',notes:'Примечания'
 },
 es:{
@@ -62,6 +106,28 @@ es:{
  goal:'Objetivo',experience:'Experiencia',equipment:'Equipamiento',schedule:'Horario y tiempo disponible',preferences:'Preferencias y ejercicios no deseados',health:'Datos de salud que deseo compartir',
  exportContext:'Exportar perfil',saved:'Guardado',invalid:'Programa no válido',programTitle:'Nombre del programa',dayTitle:'Título del día',blockTitle:'Título del bloque',
  noPrograms:'No hay programas. Crea uno de ejemplo o nuevo.',programSaved:'Programa guardado',resultSaved:'Resultado guardado',
+  deleteConfirmTitle:"Eliminar programa",
+ deleteConfirm:"¿Eliminar «{title}»? El archivo del programa irá a la papelera de Obsidian. Se conservarán los resultados anteriores.",
+ activeDeleteHint:"Selecciona otro programa activo antes de eliminar este.",
+ editExercise:"Editar nota",
+ exerciseMissing:"Todavía no hay instrucciones. Puedes añadir texto e imágenes editando la nota.",
+ newRecord:"Nuevo registro",
+ cancelNewRecord:"Cancelar nuevo registro",
+ newRecordHint:"El siguiente resultado se guardará por separado sin modificar los anteriores.",
+ sameDayTitle:"Ya hay un resultado hoy",
+ sameDayQuestion:"Ya has registrado esta sesión hoy. ¿Cómo deseas guardarla?",
+ sameDayUpdate:"Actualizar el último",
+ sameDayCreate:"Crear otro registro",
+ reasonSelect:"Selecciona un motivo (opcional)",
+ reasonOther:"Otro — añadir motivo",
+ reasonCustom:"Tu motivo",
+ reasonWillSave:"Los motivos personalizados quedarán disponibles para usos futuros.",
+ reasonTime:"Falta de tiempo",
+ reasonFatigue:"Cansancio / poca energía",
+ reasonUnwell:"Malestar",
+ reasonPain:"Dolor / molestias",
+ reasonEquipment:"Sin acceso al equipo",
+ reasonChanged:"Cambio por circunstancias",
  reset:'Nueva sesión',main:'Principal',editJson:'Editar Markdown',measured:'Mediciones (opcional)',notes:'Notas'
 },
 'zh-CN':{
@@ -79,6 +145,28 @@ es:{
  goal:'目标',experience:'训练经验',equipment:'可用器材',schedule:'时间安排',preferences:'偏好及不喜欢的动作',health:'愿意提供的健康信息',
  exportContext:'导出资料',saved:'已保存',invalid:'计划无效',programTitle:'计划名称',dayTitle:'训练日名称',blockTitle:'部分名称',
  noPrograms:'还没有训练计划，请创建示例或新计划。',programSaved:'计划已保存',resultSaved:'结果已保存',
+  deleteConfirmTitle:"删除训练计划",
+ deleteConfirm:"删除“{title}”？计划文件将移入 Obsidian 回收站，之前的训练结果不会删除。",
+ activeDeleteHint:"请先选择另一个当前训练计划，才能删除此计划。",
+ editExercise:"编辑笔记",
+ exerciseMissing:"暂无动作说明，可以通过编辑笔记添加文字和图片。",
+ newRecord:"新建记录",
+ cancelNewRecord:"取消新记录",
+ newRecordHint:"下次保存将新建独立记录，不修改已有结果。",
+ sameDayTitle:"今天已有训练记录",
+ sameDayQuestion:"今天已经记录过此训练。如何保存本次结果？",
+ sameDayUpdate:"更新最近记录",
+ sameDayCreate:"创建独立记录",
+ reasonSelect:"选择原因（可选）",
+ reasonOther:"其他 — 添加自定义原因",
+ reasonCustom:"自定义原因",
+ reasonWillSave:"保存训练后，自定义原因可再次选择。",
+ reasonTime:"时间不足",
+ reasonFatigue:"疲劳 / 精力不足",
+ reasonUnwell:"身体不适",
+ reasonPain:"疼痛 / 不舒服",
+ reasonEquipment:"无法使用器材",
+ reasonChanged:"根据实际情况调整",
  reset:'新训练',main:'主要',editJson:'编辑 Markdown',measured:'测量（可选）',notes:'备注'
 }};
 export class FitnessView extends ItemView {
@@ -89,6 +177,7 @@ export class FitnessView extends ItemView {
   private deviation: 'partial' | 'skipped' | 'modified' | null = null;
   private reason = '';
   private comment = '';
+  private newSessionDraft = false;
   private aiMode: 'create' | 'update' = 'create';
   private aiLanguage: UiLocale | 'auto' = 'auto';
   private aiPrompt = '';
@@ -160,7 +249,7 @@ export class FitnessView extends ItemView {
   }
   private choosePrograms(parent:HTMLElement,programs:{program:TrainingProgram;file:TFile}[],chosen:string|undefined):void {
     this.choose(parent,programs.map(p=>({value:p.program.id,label:p.program.title})),chosen||'',
-      id=>{this.chosenProgramId=id;this.chosenWorkoutId=null;this.plugin.settings.activeProgramId=id;
+      id=>{this.chosenProgramId=id;this.chosenWorkoutId=null;this.newSessionDraft=false;this.deviation=null;this.plugin.settings.activeProgramId=id;
         void this.plugin.saveSettings().then(()=>this.draw());});
   }
   private async renderTraining(root:HTMLElement): Promise<void> {
@@ -176,30 +265,46 @@ export class FitnessView extends ItemView {
     const workout=program.days.find(d=>d.id===this.chosenWorkoutId)||program.days[0];
     this.chosenWorkoutId=workout.id;
     const select=this.section(root,this.t('chooseDay'));
-    this.choose(select,program.days.map((d,i)=>({value:d.id,label:(i+1)+'. '+d.title})),workout.id,id=>{this.chosenWorkoutId=id;this.deviation=null;void this.draw();});
+    this.choose(select,program.days.map((d,i)=>({value:d.id,label:(i+1)+'. '+d.title})),workout.id,id=>{this.chosenWorkoutId=id;this.newSessionDraft=false;this.deviation=null;void this.draw();});
     const heading=root.createDiv({cls:'fitness-page-heading'});heading.createEl('h3',{text:workout.title});
     if(workout.notes)heading.createEl('p',{text:workout.notes,cls:'fitness-muted'});
     for(const block of workout.blocks) this.renderBlock(root,block);
-    const old=(await this.repo.readResults()).find(e=>e.result.programId===program.id&&e.result.workoutId===workout.id&&
+    const latest=(await this.repo.readResults()).find(e=>e.result.programId===program.id&&e.result.workoutId===workout.id&&
       localDateKey(new Date(e.result.occurredAt))===localDateKey());
+    const old=this.newSessionDraft?undefined:latest;
     const result=this.section(root,this.t('status'));
-    if(old) {
+    if (this.newSessionDraft) result.createEl('p',{text:this.t('newRecordHint'),cls:'fitness-muted'});
+    if (old) {
       result.createEl('p',{text:this.t('previous')+': '+old.result.status,cls:'fitness-muted'});
       this.button(result,this.t('open'),()=>this.app.workspace.getLeaf('tab').openFile(old.file));
     }
     const actions=result.createDiv({cls:'fitness-result-buttons'});
-    const yes=this.button(actions,'✓ '+this.t('done'),async()=>{
+    const yes=this.button(actions,'',async()=>{
       this.deviation=null;
       await this.saveSession(program,workout,workout.kind==='recovery'?'recovery':'done',old?.file,old?.result);
-    },old?.result.status==='done'||old?.result.status==='recovery'?'fitness-done':'');
+    },old && (old.result.status==='done'||old.result.status==='recovery')?'fitness-done':'');
     yes.addClass('fitness-result-button');
-    const no=this.button(actions,'! '+this.t('deviation'),()=>{
-      this.deviation=old?.result.deviationType||'partial';this.reason=old?.result.reason||'';this.comment=old?.result.comment||'';yes.removeClass('fitness-done');no.addClass('fitness-deviated');
+    const yesIcon=yes.createSpan({cls:'fitness-result-icon'});
+    setIcon(yesIcon,'check-circle');
+    yes.createSpan({text:this.t('done'),cls:'fitness-result-label'});
+    const no=this.button(actions,'',()=>{
+      this.deviation=old?.result.deviationType||'partial';
+      this.reason=old?.result.reason||'';
+      this.comment=old?.result.comment||'';
+      yes.removeClass('fitness-done');
+      no.addClass('fitness-deviated');
       this.drawDeviation(result,program,workout,old?.file,old?.result);
     },old && ['partial','skipped','modified'].includes(old.result.status)?'fitness-deviated':'');
     no.addClass('fitness-result-button');
-    if(this.deviation)this.drawDeviation(result,program,workout,old?.file,old?.result);
-    this.button(result,this.t('reset'),async()=>{this.deviation=null;await this.saveSession(program,workout,workout.kind==='recovery'?'recovery':'done');},'fitness-secondary');
+    const noIcon=no.createSpan({cls:'fitness-result-icon'});
+    setIcon(noIcon,'alert-circle');
+    no.createSpan({text:this.t('deviation'),cls:'fitness-result-label'});
+    if (this.deviation) this.drawDeviation(result,program,workout,old?.file,old?.result);
+    if(latest) this.button(result,this.t(this.newSessionDraft?'cancelNewRecord':'newRecord'),async()=>{
+      this.newSessionDraft=!this.newSessionDraft;
+      this.deviation=null;this.reason='';this.comment='';
+      await this.draw();
+    },'fitness-secondary');
   }
   private renderBlock(root:HTMLElement, block:Block):void {
     const details=root.createEl('details',{cls:'fitness-block '+(block.required?'fitness-required':'fitness-optional')});
@@ -220,31 +325,114 @@ export class FitnessView extends ItemView {
     parent.querySelector('.fitness-deviation-form')?.remove();
     const form=parent.createDiv({cls:'fitness-deviation-form'});
     this.choose(form,['partial','skipped','modified'].map(v=>({value:v,label:this.t(v)})),this.deviation||'partial',
-      v=>{this.deviation=v as 'partial'|'skipped'|'modified';});
-    this.field(form,this.t('reason'),this.reason,v=>this.reason=v);
-    this.field(form,this.t('comment'),this.comment,v=>this.comment=v,true);
+      value=>{this.deviation=value as 'partial'|'skipped'|'modified';});
+    const predefined=['time','fatigue','unwell','pain','equipment','changed'] as const;
+    const reasons=[
+      {value:'',label:this.t('reasonSelect')},
+      ...predefined.map(code=>({value:code,label:this.t('reason'+code[0].toUpperCase()+code.slice(1))})),
+      ...(this.plugin.settings.customReasons||[]).map(text=>({value:text,label:text})),
+      {value:'other',label:this.t('reasonOther')}
+    ];
+    const selected=this.reason === ''?'':reasons.some(item=>item.value===this.reason)?this.reason:'other';
+    const reasonWrap=form.createDiv({cls:'fitness-field'});
+    reasonWrap.createEl('label',{text:this.t('reason')});
+    const dropdown=this.choose(reasonWrap,reasons,selected,value=>{
+      this.reason=value==='other'?'':value;
+      customWrap.toggleClass('fitness-hidden',value!=='other');
+      if(value==='other')customInput.focus();
+    });
+    dropdown.setAttribute('aria-label',this.t('reason'));
+    const customWrap=form.createDiv({cls:'fitness-custom-reason'});
+    const customInput=this.field(customWrap,this.t('reasonCustom'),selected==='other'?this.reason:'',value=>this.reason=value);
+    customWrap.toggleClass('fitness-hidden',selected!=='other');
+    customWrap.createEl('p',{text:this.t('reasonWillSave'),cls:'fitness-hint'});
+    this.field(form,this.t('comment'),this.comment,value=>this.comment=value,true);
     this.button(form,this.t('save'),async()=>this.saveSession(program,workout,this.deviation||'partial',file,old),'fitness-primary');
   }
-  private async saveSession(program:TrainingProgram,workout:Workout,status:WorkoutStatus,file?:TFile,old?:SessionResult):Promise<void>{
-    const result:SessionResult={format:'fitness-result',schemaVersion:1,id:old?.id||identifier('session'),programId:program.id,
-      programVersion:program.version,workoutId:workout.id,workoutTitle:workout.title,
-      occurredAt:old?.occurredAt||localTimestamp(),status,planSnapshot:cloneWorkout(workout)};
-    if(status==='partial'||status==='modified'||status==='skipped'){
-      result.deviationType=status;result.reason=this.reason;result.comment=this.comment;
-    }
-    await this.repo.saveResult(result,file);
-    this.deviation=null;new Notice(this.t('resultSaved'));await this.draw();
+
+  private async resolveSessionTarget(file?:TFile,old?:SessionResult):Promise<{file?:TFile;old?:SessionResult}|null> {
+    if(this.newSessionDraft || !file || !old || this.plugin.settings.sameDayPolicy==='create')return {};
+    if(this.plugin.settings.sameDayPolicy==='update')return {file,old};
+    return new Promise(resolve=>{
+      const modal=new Modal(this.app);
+      modal.setTitle(this.t('sameDayTitle'));
+      modal.contentEl.createEl('p',{text:this.t('sameDayQuestion')});
+      const actions=modal.contentEl.createDiv({cls:'fitness-row'});
+      let chosen=false;
+      const finish=(choice:{file?:TFile;old?:SessionResult}|null)=>{
+        if(chosen)return;
+        chosen=true;
+        modal.close();
+        resolve(choice);
+      };
+      this.button(actions,this.t('sameDayUpdate'),()=>finish({file,old}),'fitness-primary');
+      this.button(actions,this.t('sameDayCreate'),()=>finish({}));
+      this.button(actions,this.t('cancel'),()=>finish(null));
+      modal.onClose=()=>{modal.contentEl.empty();if(!chosen){chosen=true;resolve(null);}};
+      modal.open();
+    });
   }
+
+  private async saveSession(program:TrainingProgram,workout:Workout,status:WorkoutStatus,file?:TFile,old?:SessionResult):Promise<void> {
+    const target=await this.resolveSessionTarget(file,old);
+    if(!target)return;
+    const result:SessionResult={
+      format:'fitness-result',schemaVersion:1,id:target.old?.id||identifier('session'),programId:program.id,
+      programVersion:program.version,workoutId:workout.id,workoutTitle:workout.title,
+      occurredAt:target.old?.occurredAt||localTimestamp(),status,planSnapshot:cloneWorkout(workout)
+    };
+    if(status==='partial'||status==='modified'||status==='skipped'){
+      result.deviationType=status;
+      this.reason=this.reason.trim().slice(0,200);
+      result.reason=this.reason;
+      result.comment=this.comment;
+    }
+    await this.repo.saveResult(result,target.file);
+    if(result.reason && !['time','fatigue','unwell','pain','equipment','changed'].includes(result.reason)) {
+      const known=this.plugin.settings.customReasons||[];
+      if(!known.includes(result.reason)) {
+        this.plugin.settings.customReasons=[...known,result.reason];
+        await this.plugin.saveSettings();
+      }
+    }
+    this.deviation=null;this.newSessionDraft=false;this.reason='';this.comment='';
+    new Notice(this.t('resultSaved'));await this.draw();
+  }
+
   private async openExercise(ex:Prescription):Promise<void> {
     const dir=this.plugin.settings.exercisesFolder;
-    await this.repo.ensureFolder(dir);
     const filename=(ex.exerciseId||ex.id).replace(/[^a-zA-Z0-9_-]/g,'-').toLowerCase();
     const path=dir+'/'+filename+'.md';
-    let file=this.app.vault.getAbstractFileByPath(path);
-    if(!file) file=await this.app.vault.create(path,
-      ['---','type: fitness-exercise','exercise_id: '+JSON.stringify(filename),'title: '+JSON.stringify(ex.name),'---',
-      '', '# '+ex.name, '', '## Instructions', '', 'Describe the exercise technique here.', '', '## Images', '', 'Add a local Obsidian image embed here.', ''].join('\n'));
-    if(file instanceof TFile) await this.app.workspace.getLeaf('tab').openFile(file);
+    const current=this.app.vault.getAbstractFileByPath(path);
+    if(current && !(current instanceof TFile))throw new Error('Exercise path is not a Markdown file');
+    const file=current instanceof TFile?current:undefined;
+    const modal=new Modal(this.app);
+    modal.modalEl.addClass('fitness-exercise-dialog');
+    modal.setTitle(ex.name);
+    const preview=modal.contentEl.createDiv({cls:'fitness-exercise-preview markdown-rendered'});
+    if(file){
+      const markdown=await this.app.vault.read(file);
+      const body=markdown.replace(/^---\s*\n[\s\S]*?\n---\s*\n/,'');
+      await MarkdownRenderer.render(this.app,body,preview,file.path,this);
+    } else {
+      preview.createEl('p',{text:this.t('exerciseMissing'),cls:'fitness-muted'});
+    }
+    const actions=modal.contentEl.createDiv({cls:'fitness-row'});
+    this.button(actions,this.t('editExercise'),async()=>{
+      let target=file;
+      if(!target){
+        await this.repo.ensureFolder(dir);
+        target=await this.app.vault.create(path,[
+          '---','type: fitness-exercise','exercise_id: '+JSON.stringify(filename),
+          'title: '+JSON.stringify(ex.name),'---','',
+          '# '+ex.name,'','## Instructions','','','## Images','',''
+        ].join('\n'));
+      }
+      modal.close();
+      await this.app.workspace.getLeaf('tab').openFile(target);
+    },'fitness-primary');
+    this.button(actions,this.t('cancel'),()=>modal.close());
+    modal.open();
   }
   private async renderPrograms(root:HTMLElement):Promise<void> {
     const list=await this.allPrograms();
@@ -259,16 +447,46 @@ export class FitnessView extends ItemView {
     },'fitness-primary');
     this.button(actions,this.t('example'),async()=>{const file=await this.repo.createExampleProgram();const p=loadProgramMarkdown(await this.app.vault.read(file));this.chosenProgramId=p.id;await this.draw();});
     this.button(actions,this.t('ai'),async()=>{this.tab='ai';await this.draw();});
+    const activeId=this.plugin.settings.activeProgramId||this.chosenProgramId||list[0]?.program.id;
     for(const entry of list){
       const row=panel.createDiv({cls:'fitness-program-entry'});
-      const heading=row.createDiv();
+      const heading=row.createDiv({cls:'fitness-program-heading'});
       heading.createEl('strong',{text:entry.program.title});
-      heading.createEl('span',{text:' · '+entry.program.days.length+' '+this.t('day')+' · v'+entry.program.version,cls:'fitness-muted'});
-      const buttons=row.createDiv({cls:'fitness-row'});
-      this.button(buttons,this.t('active'),async()=>{this.chosenProgramId=entry.program.id;this.plugin.settings.activeProgramId=entry.program.id;await this.plugin.saveSettings();await this.draw();},entry.program.id===this.chosenProgramId?'is-selected':'');
+      heading.createSpan({text:' · '+entry.program.days.length+' '+this.t('day')+' · v'+entry.program.version,cls:'fitness-muted'});
+      const buttons=row.createDiv({cls:'fitness-row fitness-program-actions'});
+      const active=entry.program.id===activeId;
+      this.button(buttons,this.t('active'),async()=>{
+        this.chosenProgramId=entry.program.id;
+        this.chosenWorkoutId=null;this.newSessionDraft=false;
+        this.plugin.settings.activeProgramId=entry.program.id;
+        await this.plugin.saveSettings();await this.draw();
+      },active?'is-selected':'');
       this.button(buttons,this.t('edit'),async()=>this.openProgramEditor(entry.program,entry.file));
       this.button(buttons,this.t('editJson'),()=>this.app.workspace.getLeaf('tab').openFile(entry.file));
+      const remove=this.button(buttons,this.t('remove'),()=>this.confirmDeleteProgram(entry.program,entry.file),'fitness-danger-action');
+      remove.disabled=active;
+      if(active)remove.title=this.t('activeDeleteHint');
     }
+  }
+
+  private async confirmDeleteProgram(program:TrainingProgram,file:TFile):Promise<void> {
+    const active=this.plugin.settings.activeProgramId||this.chosenProgramId;
+    if(program.id===active){
+      new Notice(this.t('activeDeleteHint'));
+      return;
+    }
+    const modal=new Modal(this.app);
+    modal.setTitle(this.t('deleteConfirmTitle'));
+    modal.contentEl.createEl('p',{text:this.t('deleteConfirm').replace('{title}',program.title)});
+    const actions=modal.contentEl.createDiv({cls:'fitness-row'});
+    this.button(actions,this.t('cancel'),()=>modal.close());
+    this.button(actions,this.t('remove'),async()=>{
+      const nowActive=this.plugin.settings.activeProgramId||this.chosenProgramId;
+      if(program.id===nowActive){new Notice(this.t('activeDeleteHint'));modal.close();return;}
+      await this.app.fileManager.trashFile(file);
+      modal.close();await this.draw();
+    },'fitness-danger-action');
+    modal.open();
   }
   private async askText(title:string,value:string):Promise<string|null> {
     return new Promise(resolve=>{
@@ -291,6 +509,7 @@ export class FitnessView extends ItemView {
   private async openProgramEditor(program:TrainingProgram,file:TFile):Promise<void>{
     const draft:TrainingProgram=JSON.parse(JSON.stringify(program));
     const modal=new Modal(this.app);
+    modal.modalEl.addClass('fitness-editor-dialog');
     modal.setTitle(this.t('edit')+': '+program.title);
     const container=modal.contentEl;
     container.addClass('fitness-editor-modal');
