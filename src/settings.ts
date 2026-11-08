@@ -10,6 +10,7 @@ export interface TrackerSettings {
   resultsFolder: string;
   exercisesFolder: string;
   activeProgramId: string;
+  programCycleStartDates: Record<string, string>;
   sameDayPolicy: 'ask' | 'update' | 'create';
   customReasons: string[];
   aiContext: AiContext;
@@ -20,6 +21,7 @@ export const DEFAULT_SETTINGS: TrackerSettings = {
   resultsFolder: 'Fitness/results',
   exercisesFolder: 'Fitness/exercises',
   activeProgramId: '',
+  programCycleStartDates: {},
   sameDayPolicy: 'ask',
   customReasons: [],
   aiContext: {...EMPTY_AI_CONTEXT}
