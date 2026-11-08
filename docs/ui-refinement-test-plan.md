@@ -46,3 +46,20 @@ Open Settings → **Saving another workout on the same day** (localized label). 
 - [ ] No built-in AI chat, automatic external requests or release workflow is enabled.
 
 If an item fails, document the exact click path, relevant `data.json` setting values **excluding personal/health data**, OS, Obsidian version, and a screenshot or console error.
+
+## Dynamic day cycle and one-row tiles
+
+- [ ] The day selector stays in one row when the program contains 3, 6 and 8 days.
+- [ ] All day numbers remain readable even when the pane is narrow; titles disappear when they no longer fit. Hover/focus exposes the full day title.
+- [ ] A very large program may require horizontal scrolling instead of clipping the numbers; never wrap onto a second row.
+- [ ] Open a program for the first time: it uses the local date as the cycle's day 1 anchor.
+- [ ] In Programs, expand the per-program cycle setting and choose a historical day-1 start date.
+- [ ] Open Trainings: the automatically highlighted tile matches `(local calendar days since anchor) mod number of program days`.
+- [ ] Programs of different lengths, e.g. 3 vs 8 days, use their own counts and independent anchors.
+- [ ] Changing the program's number of days immediately changes the cycle modulo without resetting its anchor or rewriting results.
+- [ ] A recovery day explicitly included in the program is counted as a day of the cycle.
+- [ ] Manually selecting a tile overrides the automatic choice for the current calendar day, without changing the cycle anchor.
+- [ ] At next local calendar day / after reopening the plugin, automatic day selection is computed again.
+- [ ] Check the dates around a daylight-saving transition; counting must follow local calendar dates, not elapsed hours.
+
+**Scope note:** This is a repeated *calendar-day* program cycle. If someone needs fixed weekdays, alternating work shifts, or rest days not represented in their plan, those require a separately defined scheduling mode. Do not silently assume that a three-workout program means Monday/Wednesday/Friday.
