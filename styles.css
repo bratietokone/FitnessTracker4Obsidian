@@ -230,3 +230,95 @@
 @media (max-width: 290px) {
   .fitness-day-tiles { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* One-row adaptive cycle. Each day keeps its number; long titles can disappear.
+   Extreme day counts scroll horizontally rather than squeezing numbers away. */
+.fitness-day-tiles {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 5px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  width: 100%;
+  min-width: 0;
+  padding-bottom: 3px;
+  scrollbar-width: thin;
+}
+.fitness-day-tiles button.fitness-day-tile {
+  flex: 1 1 0;
+  min-width: 32px;
+  width: 0;
+  min-height: 59px;
+  height: 59px;
+  padding: 6px 3px;
+  align-items: center;
+  text-align: center;
+  justify-content: center;
+  overflow: hidden;
+  gap: 4px;
+}
+.fitness-day-index {
+  font-size: .95rem;
+  font-weight: 700;
+  flex-shrink: 0;
+  white-space: nowrap;
+  color: var(--text-normal);
+}
+.fitness-day-name {
+  width: 100%;
+  font-size: .75rem;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+  flex-shrink: 0;
+}
+.fitness-day-tiles-compact .fitness-day-name { display: none; }
+.fitness-day-tiles-compact button.fitness-day-tile { min-height: 46px; height: 46px; }
+.fitness-day-tile.is-selected .fitness-day-index { color: var(--text-accent); }
+.fitness-cycle-options {
+  flex: 1 0 100%;
+  min-width: 0;
+  margin-top: 5px;
+  font-size: .86rem;
+  color: var(--text-muted);
+}
+.fitness-cycle-options summary {
+  cursor: pointer;
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px 0;
+}
+.fitness-cycle-options summary:hover { color: var(--text-normal); }
+.fitness-cycle-input-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 6px;
+}
+.fitness-cycle-input-row input[type='date'] {
+  width: min(180px, 100%);
+  min-width: 0;
+  font-size: 1rem;
+  background: var(--background-primary);
+  color: var(--text-normal);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  color-scheme: inherit;
+}
+.fitness-cycle-options .fitness-hint { max-width: 650px; }
+@media (max-width: 420px) {
+  .fitness-day-tiles { display: flex; flex-wrap: nowrap; gap: 3px; }
+  .fitness-day-tiles button.fitness-day-tile {
+    flex: 1 1 0;
+    min-width: 28px;
+    width: 0;
+    min-height: 46px;
+    height: 46px;
+    padding: 4px 2px;
+  }
+  .fitness-day-index { font-size: .86rem; }
+}
