@@ -3,6 +3,7 @@ import type FitnessTrackerPlugin from '../main';
 import type { TrainingProgram, Workout, Block, Prescription, WorkoutStatus, SessionResult } from '../domain/types';
 import { cloneWorkout, describePrescription } from '../domain/validation';
 import { identifier, localDateKey, localTimestamp } from '../domain/types';
+import { calendarOrdinal, cycleDayIndex } from '../domain/schedule';
 import { FitnessRepository } from '../domain/repository';
 import { loadProgramMarkdown } from '../domain/markdown';
 import { validateProgram } from '../domain/validation';
@@ -58,6 +59,10 @@ en: {
   profileScheduleHint:"e.g. shifts and 20–30 minutes per day",
   profilePreferencesHint:"Exercises you enjoy, avoid or cannot perform",
   profileHealthHint:"Only what you are comfortable sharing; optional",
+    cycleStart:"Cycle day 1",
+  cycleHelp:"The cycle uses every day listed in the program, including recovery days. Change this date to align with your schedule.",
+  cycleFuture:"The cycle starts on a future date; showing day 1 for preview.",
+  cycleConfigure:"Edit cycle start",
   reset:'New attempt',main:"Main workout",editJson:'Advanced Markdown',measured:'Measurements (optional)',notes:'Notes'
 },
 ru: {
@@ -105,6 +110,10 @@ ru: {
   profileScheduleHint:"Например: рабочие смены, удобные дни, 20–30 минут",
   profilePreferencesHint:"Какие упражнения нравятся или не подходят",
   profileHealthHint:"Только чем готовы поделиться; необязательное поле",
+    cycleStart:"День 1 цикла",
+  cycleHelp:"Цикл повторяет все дни программы, включая восстановление. Измени дату для привязки к своему расписанию.",
+  cycleFuture:"Цикл начинается в будущем; пока показан первый день для ознакомления.",
+  cycleConfigure:"Настроить дату начала",
   reset:'Новая тренировка',main:"Основная тренировка",editJson:'Редактировать Markdown',measured:'Замеры (необязательно)',notes:'Примечания'
 },
 es:{
@@ -152,6 +161,10 @@ es:{
   profileScheduleHint:"Por ejemplo: turnos y 20–30 minutos disponibles",
   profilePreferencesHint:"Ejercicios preferidos y ejercicios que quieres evitar",
   profileHealthHint:"Solo lo que desees compartir; opcional",
+    cycleStart:"Día 1 del ciclo",
+  cycleHelp:"El ciclo repite todos los días del programa, incluidos los días de recuperación. Ajusta la fecha a tu horario.",
+  cycleFuture:"El ciclo empieza más adelante; se muestra el primer día como vista previa.",
+  cycleConfigure:"Configurar inicio del ciclo",
   reset:'Nueva sesión',main:"Entrenamiento principal",editJson:'Editar Markdown',measured:'Mediciones (opcional)',notes:'Notas'
 },
 'zh-CN':{
@@ -199,6 +212,10 @@ es:{
   profileScheduleHint:"例如：轮班时间和每次训练时长",
   profilePreferencesHint:"喜欢或希望避免的动作",
   profileHealthHint:"仅填写愿意分享的内容；可留空",
+    cycleStart:"周期第 1 天",
+  cycleHelp:"周期按照计划中全部天数重复，包括恢复日。可修改日期以匹配日程。",
+  cycleFuture:"周期尚未开始；当前仅预览第 1 天。",
+  cycleConfigure:"设置周期开始日期",
   reset:'新训练',main:"主要训练",editJson:'编辑 Markdown',measured:'测量（可选）',notes:'备注'
 }};
 export class FitnessView extends ItemView {
@@ -206,6 +223,8 @@ export class FitnessView extends ItemView {
   private repo: FitnessRepository;
   private chosenProgramId: string | null = null;
   private chosenWorkoutId: string | null = null;
+  private manualWorkoutSelection: {programId:string;date:string;workoutId:string} | null = null;
+  private dayTilesObserver: ResizeObserver | null = null;
   private deviation: 'partial' | 'skipped' | 'modified' | null = null;
   private reason = '';
   private comment = '';
@@ -228,6 +247,10 @@ export class FitnessView extends ItemView {
   private get locale(): UiLocale { return resolveLocale(this.plugin.settings.language, getLanguage()); }
   private t(key: string): string { return LANG[this.locale][key] || LANG.en[key] || key; }
   async onOpen(): Promise<void> { await this.draw(); }
+  async onClose(): Promise<void> {
+    this.dayTilesObserver?.disconnect();
+    this.dayTilesObserver=null;
+  }
   async refresh(): Promise<void> { await this.draw(); }
 
   private button(parent: HTMLElement, label: string, onClick: () => void | Promise<void>, className = ''): HTMLButtonElement {
@@ -256,6 +279,8 @@ export class FitnessView extends ItemView {
     return section;
   }
   private async draw(): Promise<void> {
+    this.dayTilesObserver?.disconnect();
+    this.dayTilesObserver=null;
     const root=this.containerEl.children[1] as HTMLElement;
     root.empty(); root.addClass('fitness-root');
     const shell=root.createDiv({cls:'fitness-shell'});
@@ -287,7 +312,7 @@ export class FitnessView extends ItemView {
   }
   private choosePrograms(parent:HTMLElement,programs:{program:TrainingProgram;file:TFile}[],chosen:string|undefined):void {
     this.choose(parent,programs.map(p=>({value:p.program.id,label:p.program.title})),chosen||'',
-      id=>{this.chosenProgramId=id;this.chosenWorkoutId=null;this.newSessionDraft=false;this.deviation=null;this.plugin.settings.activeProgramId=id;
+      id=>{this.chosenProgramId=id;this.chosenWorkoutId=null;this.manualWorkoutSelection=null;this.newSessionDraft=false;this.deviation=null;this.plugin.settings.activeProgramId=id;
         void this.plugin.saveSettings().then(()=>this.draw());});
   }
   private async renderTraining(root:HTMLElement): Promise<void> {
@@ -300,19 +325,45 @@ export class FitnessView extends ItemView {
     const top=this.section(root,this.t('choose'));
     this.choosePrograms(top,programs,chosen.program.id);
     const program=chosen.program;
-    const workout=program.days.find(d=>d.id===this.chosenWorkoutId)||program.days[0];
+    const today=localDateKey();
+    const anchors=this.plugin.settings.programCycleStartDates||{};
+    let startDate=anchors[program.id];
+    if(calendarOrdinal(startDate||'')===null) {
+      // A newly selected program starts at day 1 on its first opened local day.
+      startDate=today;
+      this.plugin.settings.programCycleStartDates={...anchors,[program.id]:startDate};
+      await this.plugin.saveSettings();
+    }
+    const index=cycleDayIndex(startDate,today,program.days.length);
+    const scheduledWorkout=program.days[index??0];
+    const manual=this.manualWorkoutSelection;
+    const manualWorkout=manual?.programId===program.id&&manual.date===today?
+      program.days.find(d=>d.id===manual.workoutId):undefined;
+    const workout=manualWorkout||scheduledWorkout;
     this.chosenWorkoutId=workout.id;
     const select=this.section(root,this.t('chooseDay'));
     const tiles=select.createDiv({cls:'fitness-day-tiles'});
     program.days.forEach((day,index)=>{
       const tile=this.button(tiles,'',()=>{
-        this.chosenWorkoutId=day.id;this.newSessionDraft=false;this.deviation=null;
+        this.manualWorkoutSelection={programId:program.id,date:today,workoutId:day.id};
+        this.chosenWorkoutId=day.id;
+        this.newSessionDraft=false;this.deviation=null;
         void this.draw();
       },'fitness-day-tile'+(day.id===workout.id?' is-selected':''));
       tile.setAttribute('aria-pressed',String(day.id===workout.id));
+      tile.setAttribute('aria-label',(index+1)+'. '+day.title);
+      tile.title=(index+1)+'. '+day.title;
       tile.createSpan({text:String(index+1),cls:'fitness-day-index'});
       tile.createSpan({text:day.title,cls:'fitness-day-name'});
     });
+    this.dayTilesObserver=new ResizeObserver(entries=>{
+      const width=entries[0]?.contentRect.width??tiles.clientWidth;
+      tiles.toggleClass('fitness-day-tiles-compact',width/program.days.length<116);
+    });
+    this.dayTilesObserver.observe(tiles);
+    if(index===null){
+      select.createEl('p',{text:this.t('cycleFuture'),cls:'fitness-hint'});
+    }
     const heading=root.createDiv({cls:'fitness-page-heading'});heading.createEl('h3',{text:workout.title});
     if(workout.notes)heading.createEl('p',{text:workout.notes,cls:'fitness-muted'});
     for(const block of workout.blocks) this.renderBlock(root,block);
@@ -507,7 +558,7 @@ export class FitnessView extends ItemView {
       const active=entry.program.id===activeId;
       this.button(buttons,this.t('active'),async()=>{
         this.chosenProgramId=entry.program.id;
-        this.chosenWorkoutId=null;this.newSessionDraft=false;
+        this.chosenWorkoutId=null;this.manualWorkoutSelection=null;this.newSessionDraft=false;
         this.plugin.settings.activeProgramId=entry.program.id;
         await this.plugin.saveSettings();await this.draw();
       },active?'is-selected':'');
@@ -516,6 +567,28 @@ export class FitnessView extends ItemView {
       const remove=this.button(buttons,this.t('remove'),()=>this.confirmDeleteProgram(entry.program,entry.file),'fitness-danger-action');
       remove.disabled=active;
       if(active)remove.title=this.t('activeDeleteHint');
+      const anchorBox=row.createEl('details',{cls:'fitness-cycle-options'});
+      const current=(this.plugin.settings.programCycleStartDates||{})[entry.program.id]||localDateKey();
+      anchorBox.createEl('summary',{text:this.t('cycleConfigure')+' · '+this.t('cycleStart')+': '+current});
+      const holder=anchorBox.createDiv({cls:'fitness-cycle-input-row'});
+      const label=holder.createEl('label',{text:this.t('cycleStart')});
+      const input=holder.createEl('input',{type:'date'});
+      input.value=current;
+      input.setAttribute('aria-label',this.t('cycleStart'));
+      label.htmlFor='fitness-anchor-'+entry.program.id;
+      input.id='fitness-anchor-'+entry.program.id;
+      input.addEventListener('change',()=>{
+        const value=input.value;
+        if(calendarOrdinal(value)===null){
+          new Notice(this.t('cycleStart')+': invalid date');
+          input.value=(this.plugin.settings.programCycleStartDates||{})[entry.program.id]||localDateKey();
+          return;
+        }
+        this.plugin.settings.programCycleStartDates={...this.plugin.settings.programCycleStartDates,[entry.program.id]:value};
+        this.manualWorkoutSelection=null;
+        void this.plugin.saveSettings().then(()=>this.draw());
+      });
+      anchorBox.createEl('p',{text:this.t('cycleHelp'),cls:'fitness-hint'});
     }
   }
 
