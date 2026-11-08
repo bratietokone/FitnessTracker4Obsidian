@@ -16,7 +16,7 @@ const LANG: Record<UiLocale, Record<string, string>> = {
 en: {
  training:'Training',programs:'Programs',progress:'Progress',ai:'Work with AI',profile:'My AI context',settings:'Settings',
  day:'Training day',plan:'Plan',done:'All done',deviation:'Not as planned',partial:'Partially completed',skipped:'Skipped',modified:'Modified',
- reason:'Reason (optional)',comment:'Comment (optional)',save:'Save result',status:'Result',previous:'Existing result',optional:'Optional',required:'Required',
+ reason:'Reason (optional)',comment:'Comment (optional)',save:'Save result',status:'Result',previous:'Existing result',optional:"Additional workout",required:"Main workout",
  optionalHint:'Optional blocks do not affect completion of the required plan.',requiredHint:'Required part of the plan.',
  exerciseHint:'Select an exercise name to open its instructions.',storageHint:'Results are stored as Markdown in your selected folder. Changing the plan will not alter past records.',
  choose:'Select a program',newProgram:'New program',example:'Create sample program',edit:'Edit program',addDay:'Add day',addBlock:'Add block',addExercise:'Add exercise',
@@ -33,8 +33,8 @@ en: {
  activeDeleteHint:"Select another active program before deleting this one.",
  editExercise:"Edit note",
  exerciseMissing:"No instructions yet. You can add a description and images by editing the note.",
- newRecord:"New record",
- cancelNewRecord:"Cancel new record",
+ newRecord:"Record another workout",
+ cancelNewRecord:"Cancel another workout",
  newRecordHint:"The next saved result will be a separate record, leaving earlier sessions unchanged.",
  sameDayTitle:"Existing workout result",
  sameDayQuestion:"You already saved this workout today. How should this result be stored?",
@@ -50,12 +50,20 @@ en: {
  reasonPain:"Pain / discomfort",
  reasonEquipment:"Equipment unavailable",
  reasonChanged:"Changed due to circumstances",
- reset:'New attempt',main:'Main',editJson:'Advanced Markdown',measured:'Measurements (optional)',notes:'Notes'
+   resultDone:"Completed",
+  programDays:"Workout days",
+  profileGoalHint:"e.g. strength, endurance or better fitness",
+  profileExperienceHint:"e.g. beginner or intermediate, years of experience",
+  profileEquipmentHint:"e.g. dumbbells, pull-up bar, bands or treadmill",
+  profileScheduleHint:"e.g. shifts and 20–30 minutes per day",
+  profilePreferencesHint:"Exercises you enjoy, avoid or cannot perform",
+  profileHealthHint:"Only what you are comfortable sharing; optional",
+  reset:'New attempt',main:"Main workout",editJson:'Advanced Markdown',measured:'Measurements (optional)',notes:'Notes'
 },
 ru: {
  training:'Тренировки',programs:'Программы',progress:'Прогресс',ai:'Работа с ИИ',profile:'Мои данные для ИИ',settings:'Настройки',
  day:'День тренировки',plan:'План',done:'Всё выполнено',deviation:'Не по плану',partial:'Частично выполнено',skipped:'Пропущено',modified:'Изменил план',
- reason:'Причина (необязательно)',comment:'Комментарий (необязательно)',save:'Сохранить результат',status:'Результат',previous:'Результат уже сохранён',optional:'Дополнительный',required:'Основной',
+ reason:'Причина (необязательно)',comment:'Комментарий (необязательно)',save:'Сохранить результат',status:'Результат',previous:'Результат уже сохранён',optional:"Дополнительная тренировка",required:"Основная тренировка",
  optionalHint:'Дополнительные блоки выполняются по желанию и не влияют на выполнение основного плана.',requiredHint:'Обязательная часть плана.',
  exerciseHint:'Нажми название упражнения в плане, чтобы открыть инструкцию.',storageHint:'Результаты хранятся локально в выбранной папке. Изменение программы не меняет старые результаты.',
  choose:'Выбери программу',newProgram:'Создать программу',example:'Пример программы',edit:'Редактировать',addDay:'Добавить день',addBlock:'Добавить блок',addExercise:'Добавить упражнение',
@@ -72,8 +80,8 @@ ru: {
  activeDeleteHint:"Чтобы удалить программу, сначала выбери другую активную программу.",
  editExercise:"Редактировать заметку",
  exerciseMissing:"Инструкция пока не добавлена. Можно открыть заметку для редактирования и добавить описание с картинками.",
- newRecord:"Новая запись",
- cancelNewRecord:"Отменить новую запись",
+ newRecord:"Записать ещё одну тренировку",
+ cancelNewRecord:"Отменить повторную запись",
  newRecordHint:"Следующий результат сохранится отдельной записью и не изменит предыдущие тренировки.",
  sameDayTitle:"За сегодня уже есть результат",
  sameDayQuestion:"Результат этой тренировки уже записан сегодня. Как его сохранить?",
@@ -89,12 +97,20 @@ ru: {
  reasonPain:"Боль / дискомфорт",
  reasonEquipment:"Нет доступа к оборудованию",
  reasonChanged:"Изменил по ситуации",
- reset:'Новая тренировка',main:'Основной',editJson:'Редактировать Markdown',measured:'Замеры (необязательно)',notes:'Примечания'
+   resultDone:"Выполнено",
+  programDays:"Дни тренировок",
+  profileGoalHint:"Например: сила, выносливость, улучшение формы",
+  profileExperienceHint:"Например: новичок, средний; сколько времени занимаетесь",
+  profileEquipmentHint:"Например: гантели, турник, резинки, беговая дорожка",
+  profileScheduleHint:"Например: рабочие смены, удобные дни, 20–30 минут",
+  profilePreferencesHint:"Какие упражнения нравятся или не подходят",
+  profileHealthHint:"Только чем готовы поделиться; необязательное поле",
+  reset:'Новая тренировка',main:"Основная тренировка",editJson:'Редактировать Markdown',measured:'Замеры (необязательно)',notes:'Примечания'
 },
 es:{
  training:'Entrenamientos',programs:'Programas',progress:'Progreso',ai:'Trabajar con IA',profile:'Mis datos para IA',settings:'Ajustes',
  day:'Día de entrenamiento',plan:'Plan',done:'Todo completado',deviation:'No según el plan',partial:'Completado parcialmente',skipped:'Omitido',modified:'Plan modificado',
- reason:'Motivo (opcional)',comment:'Comentario (opcional)',save:'Guardar resultado',status:'Resultado',previous:'Resultado guardado',optional:'Opcional',required:'Principal',
+ reason:'Motivo (opcional)',comment:'Comentario (opcional)',save:'Guardar resultado',status:'Resultado',previous:'Resultado guardado',optional:"Entrenamiento adicional",required:"Entrenamiento principal",
  optionalHint:'Los bloques opcionales no afectan al cumplimiento del plan principal.',requiredHint:'Parte obligatoria del plan.',
  exerciseHint:'Pulsa el nombre del ejercicio para abrir sus instrucciones.',storageHint:'Los resultados se guardan en Markdown local. Los cambios en el plan no modifican el historial.',
  choose:'Seleccionar programa',newProgram:'Crear programa',example:'Programa de ejemplo',edit:'Editar programa',addDay:'Añadir día',addBlock:'Añadir bloque',addExercise:'Añadir ejercicio',
@@ -111,8 +127,8 @@ es:{
  activeDeleteHint:"Selecciona otro programa activo antes de eliminar este.",
  editExercise:"Editar nota",
  exerciseMissing:"Todavía no hay instrucciones. Puedes añadir texto e imágenes editando la nota.",
- newRecord:"Nuevo registro",
- cancelNewRecord:"Cancelar nuevo registro",
+ newRecord:"Registrar otro entrenamiento",
+ cancelNewRecord:"Cancelar el nuevo registro",
  newRecordHint:"El siguiente resultado se guardará por separado sin modificar los anteriores.",
  sameDayTitle:"Ya hay un resultado hoy",
  sameDayQuestion:"Ya has registrado esta sesión hoy. ¿Cómo deseas guardarla?",
@@ -128,12 +144,20 @@ es:{
  reasonPain:"Dolor / molestias",
  reasonEquipment:"Sin acceso al equipo",
  reasonChanged:"Cambio por circunstancias",
- reset:'Nueva sesión',main:'Principal',editJson:'Editar Markdown',measured:'Mediciones (opcional)',notes:'Notas'
+   resultDone:"Completado",
+  programDays:"Días de entrenamiento",
+  profileGoalHint:"Por ejemplo: fuerza, resistencia, mejorar la forma",
+  profileExperienceHint:"Por ejemplo: principiante o nivel intermedio",
+  profileEquipmentHint:"Por ejemplo: mancuernas, barra, bandas y cinta",
+  profileScheduleHint:"Por ejemplo: turnos y 20–30 minutos disponibles",
+  profilePreferencesHint:"Ejercicios preferidos y ejercicios que quieres evitar",
+  profileHealthHint:"Solo lo que desees compartir; opcional",
+  reset:'Nueva sesión',main:"Entrenamiento principal",editJson:'Editar Markdown',measured:'Mediciones (opcional)',notes:'Notas'
 },
 'zh-CN':{
  training:'训练',programs:'训练计划',progress:'进度',ai:'AI 资料交换',profile:'我的 AI 资料',settings:'设置',
  day:'训练日',plan:'计划',done:'全部完成',deviation:'未按计划',partial:'部分完成',skipped:'跳过',modified:'调整计划',
- reason:'原因（可选）',comment:'备注（可选）',save:'保存结果',status:'结果',previous:'已有记录',optional:'可选',required:'主要',
+ reason:'原因（可选）',comment:'备注（可选）',save:'保存结果',status:'结果',previous:'已有记录',optional:"附加训练",required:"主要训练",
  optionalHint:'可选部分不影响主要计划的完成状态。',requiredHint:'计划的必做部分。',
  exerciseHint:'点击动作名称查看说明。',storageHint:'结果保存在所选本地 Markdown 文件夹中，修改计划不会改变旧记录。',
  choose:'选择训练计划',newProgram:'新建计划',example:'示例计划',edit:'编辑计划',addDay:'添加训练日',addBlock:'添加部分',addExercise:'添加动作',
@@ -150,8 +174,8 @@ es:{
  activeDeleteHint:"请先选择另一个当前训练计划，才能删除此计划。",
  editExercise:"编辑笔记",
  exerciseMissing:"暂无动作说明，可以通过编辑笔记添加文字和图片。",
- newRecord:"新建记录",
- cancelNewRecord:"取消新记录",
+ newRecord:"再记录一次训练",
+ cancelNewRecord:"取消新增记录",
  newRecordHint:"下次保存将新建独立记录，不修改已有结果。",
  sameDayTitle:"今天已有训练记录",
  sameDayQuestion:"今天已经记录过此训练。如何保存本次结果？",
@@ -167,7 +191,15 @@ es:{
  reasonPain:"疼痛 / 不舒服",
  reasonEquipment:"无法使用器材",
  reasonChanged:"根据实际情况调整",
- reset:'新训练',main:'主要',editJson:'编辑 Markdown',measured:'测量（可选）',notes:'备注'
+   resultDone:"已完成",
+  programDays:"训练日",
+  profileGoalHint:"例如：力量、耐力、改善体能",
+  profileExperienceHint:"例如：新手、中级及训练经历",
+  profileEquipmentHint:"例如：哑铃、单杠、弹力带、跑步机",
+  profileScheduleHint:"例如：轮班时间和每次训练时长",
+  profilePreferencesHint:"喜欢或希望避免的动作",
+  profileHealthHint:"仅填写愿意分享的内容；可留空",
+  reset:'新训练',main:"主要训练",editJson:'编辑 Markdown',measured:'测量（可选）',notes:'备注'
 }};
 export class FitnessView extends ItemView {
   private tab: Tab = 'training';
@@ -203,7 +235,7 @@ export class FitnessView extends ItemView {
     b.addEventListener('click', () => { void Promise.resolve(onClick()).catch(error => new Notice(String(error))); });
     return b;
   }
-  private field(parent: HTMLElement, label: string, initial: string, changed: (value: string) => void, multiline = false): HTMLElement {
+  private field(parent: HTMLElement, label: string, initial: string, changed: (value: string) => void, multiline = false): HTMLInputElement | HTMLTextAreaElement {
     const holder=parent.createDiv({cls:'fitness-field'});
     holder.createEl('label',{text:label});
     const input = multiline ? holder.createEl('textarea') : holder.createEl('input');
@@ -271,7 +303,16 @@ export class FitnessView extends ItemView {
     const workout=program.days.find(d=>d.id===this.chosenWorkoutId)||program.days[0];
     this.chosenWorkoutId=workout.id;
     const select=this.section(root,this.t('chooseDay'));
-    this.choose(select,program.days.map((d,i)=>({value:d.id,label:(i+1)+'. '+d.title})),workout.id,id=>{this.chosenWorkoutId=id;this.newSessionDraft=false;this.deviation=null;void this.draw();});
+    const tiles=select.createDiv({cls:'fitness-day-tiles'});
+    program.days.forEach((day,index)=>{
+      const tile=this.button(tiles,'',()=>{
+        this.chosenWorkoutId=day.id;this.newSessionDraft=false;this.deviation=null;
+        void this.draw();
+      },'fitness-day-tile'+(day.id===workout.id?' is-selected':''));
+      tile.setAttribute('aria-pressed',String(day.id===workout.id));
+      tile.createSpan({text:String(index+1),cls:'fitness-day-index'});
+      tile.createSpan({text:day.title,cls:'fitness-day-name'});
+    });
     const heading=root.createDiv({cls:'fitness-page-heading'});heading.createEl('h3',{text:workout.title});
     if(workout.notes)heading.createEl('p',{text:workout.notes,cls:'fitness-muted'});
     for(const block of workout.blocks) this.renderBlock(root,block);
@@ -281,7 +322,7 @@ export class FitnessView extends ItemView {
     const result=this.section(root,this.t('status'));
     if (this.newSessionDraft) result.createEl('p',{text:this.t('newRecordHint'),cls:'fitness-muted'});
     if (old) {
-      result.createEl('p',{text:this.t('previous')+': '+old.result.status,cls:'fitness-muted'});
+      result.createEl('p',{text:this.t('previous')+': '+(old.result.status==='done'?this.t('resultDone'):this.t(old.result.status)),cls:'fitness-muted'});
       this.button(result,this.t('open'),()=>this.app.workspace.getLeaf('tab').openFile(old.file));
     }
     const actions=result.createDiv({cls:'fitness-result-buttons'});
@@ -316,12 +357,15 @@ export class FitnessView extends ItemView {
     const details=root.createEl('details',{cls:'fitness-block '+(block.required?'fitness-required':'fitness-optional')});
     if(block.required)details.open=true;
     const summary=details.createEl('summary');
-    summary.createSpan({text:block.title+' — '+this.t(block.required?'required':'optional')});
+    const isDefaultName=/^(main|optional|основной|дополнительный)$/i.test(block.title.trim());
+    summary.createSpan({text:isDefaultName?this.t(block.required?'required':'optional'):block.title+' — '+this.t(block.required?'required':'optional')});
     const inner=details.createDiv({cls:'fitness-block-inner'});
     inner.createEl('p',{text:this.t(block.required?'requiredHint':'optionalHint'),cls:'fitness-hint'});
     for(const ex of block.exercises) {
       const row=inner.createDiv({cls:'fitness-exercise'});
-      const link=row.createEl('button',{text:'ⓘ '+ex.name,cls:'fitness-exercise-link'});
+      const link=row.createEl('button',{cls:'fitness-exercise-link'});
+      const icon=link.createSpan({cls:'fitness-exercise-link-icon'});setIcon(icon,'info');
+      link.createSpan({text:ex.name});
       link.addEventListener('click',()=>{void this.openExercise(ex);});
       row.createSpan({text:describePrescription(ex),cls:'fitness-muted'});
     }
@@ -577,7 +621,7 @@ export class FitnessView extends ItemView {
     if(!results.length)rows.createEl('p',{text:this.t('empty')});
     for(const entry of results) {
       const row=rows.createDiv({cls:'fitness-program-entry'});
-      row.createEl('span',{text:localDateKey(new Date(entry.result.occurredAt))+' · '+entry.result.workoutTitle+' · '+entry.result.status});
+      row.createEl('span',{text:localDateKey(new Date(entry.result.occurredAt))+' · '+entry.result.workoutTitle+' · '+(entry.result.status==='done'?this.t('resultDone'):this.t(entry.result.status))});
       this.button(row,this.t('open'),()=>this.app.workspace.getLeaf('tab').openFile(entry.file));
     }
     const foot=root.createEl('p',{cls:'fitness-muted'});
@@ -656,8 +700,14 @@ export class FitnessView extends ItemView {
   private async renderProfile(root:HTMLElement):Promise<void> {
     const panel=this.section(root,this.t('profile'));
     const context=this.plugin.settings.aiContext;
-    for(const key of ['goal','experience','equipment','schedule','preferences','health'] as const)
-      this.field(panel,this.t(key),context[key],value=>{context[key]=value;void this.plugin.saveSettings();},true);
+    const hints={goal:'profileGoalHint',experience:'profileExperienceHint',
+      equipment:'profileEquipmentHint',schedule:'profileScheduleHint',
+      preferences:'profilePreferencesHint',health:'profileHealthHint'};
+    for(const key of ['goal','experience','equipment','schedule','preferences','health'] as const) {
+      const input=this.field(panel,this.t(key),context[key],value=>{context[key]=value;void this.plugin.saveSettings();},true);
+      input.placeholder=this.t(hints[key]);
+      input.setAttribute('aria-label',this.t(key));
+    }
     this.button(panel,this.t('exportContext'),async()=>{
       const lang=this.locale;
       await exportAiContext(lang,context);
