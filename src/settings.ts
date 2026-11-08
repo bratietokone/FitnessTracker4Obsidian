@@ -11,6 +11,7 @@ export interface TrackerSettings {
   exercisesFolder: string;
   activeProgramId: string;
   sameDayPolicy: 'ask' | 'update' | 'create';
+  customReasons: string[];
   aiContext: AiContext;
 }
 export const DEFAULT_SETTINGS: TrackerSettings = {
@@ -20,6 +21,7 @@ export const DEFAULT_SETTINGS: TrackerSettings = {
   exercisesFolder: 'Fitness/exercises',
   activeProgramId: '',
   sameDayPolicy: 'ask',
+  customReasons: [],
   aiContext: {...EMPTY_AI_CONTEXT}
 };
 export class TrackerSettingTab extends PluginSettingTab {
