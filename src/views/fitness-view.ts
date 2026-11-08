@@ -407,7 +407,7 @@ export class FitnessView extends ItemView {
       const modal=new Modal(this.app);
       modal.setTitle(this.t('sameDayTitle'));
       modal.contentEl.createEl('p',{text:this.t('sameDayQuestion')});
-      const actions=modal.contentEl.createDiv({cls:'fitness-row'});
+      const actions=modal.contentEl.createDiv({cls:'fitness-row fitness-dialog-actions'});
       let chosen=false;
       const finish=(choice:{file?:TFile;old?:SessionResult}|null)=>{
         if(chosen)return;
@@ -467,7 +467,7 @@ export class FitnessView extends ItemView {
     } else {
       preview.createEl('p',{text:this.t('exerciseMissing'),cls:'fitness-muted'});
     }
-    const actions=modal.contentEl.createDiv({cls:'fitness-row'});
+    const actions=modal.contentEl.createDiv({cls:'fitness-row fitness-dialog-actions'});
     this.button(actions,this.t('editExercise'),async()=>{
       let target=file;
       if(!target){
@@ -528,17 +528,18 @@ export class FitnessView extends ItemView {
     const modal=new Modal(this.app);
     modal.setTitle(this.t('deleteConfirmTitle'));
     modal.contentEl.createEl('p',{text:this.t('deleteConfirm').replace('{title}',program.title)});
-    const actions=modal.contentEl.createDiv({cls:'fitness-row'});
-    this.button(actions,this.t('cancel'),()=>modal.close());
+    const actions=modal.contentEl.createDiv({cls:'fitness-row fitness-dialog-actions'});
     this.button(actions,this.t('remove'),async()=>{
       const nowActive=this.plugin.settings.activeProgramId||this.chosenProgramId;
       if(program.id===nowActive){new Notice(this.t('activeDeleteHint'));modal.close();return;}
       await this.app.fileManager.trashFile(file);
       modal.close();await this.draw();
     },'fitness-danger-action');
+    this.button(actions,this.t('cancel'),()=>modal.close());
     modal.open();
   }
   private async askText(title:string,value:string):Promise<string|null> {
+    const cancelLabel=this.t('cancel');
     return new Promise(resolve=>{
       const modal=new class extends Modal {
         private accepted=false;
@@ -546,9 +547,12 @@ export class FitnessView extends ItemView {
           this.contentEl.createEl('h3',{text:title});
           const input=this.contentEl.createEl('input',{cls:'fitness-modal-input'});input.value=value;
           input.focus();
-          const ok=this.contentEl.createEl('button',{text:'OK'});
+          const actions=this.contentEl.createDiv({cls:'fitness-row fitness-dialog-actions'});
+          const ok=actions.createEl('button',{text:'OK'});
           const commit=()=>{this.accepted=true;resolve(input.value.trim());this.close();};
           ok.addEventListener('click',commit);
+          const cancel=actions.createEl('button',{text:cancelLabel});
+          cancel.addEventListener('click',()=>this.close());
           input.addEventListener('keydown',e=>{if(e.key==='Enter')commit();});
         }
         onClose():void {this.contentEl.empty();if(!this.accepted)resolve(null);}
@@ -591,13 +595,15 @@ export class FitnessView extends ItemView {
         this.button(card,this.t('remove'),()=>{draft.days=draft.days.filter(d=>d!==day);draw();});
       }
       this.button(container,this.t('addDay'),()=>{draft.days.push({id:identifier('day'),title:this.t('day'),blocks:[]});draw();});
-      this.button(container,this.t('save'),async()=>{
+      const footer=container.createDiv({cls:'fitness-row fitness-dialog-actions'});
+      this.button(footer,this.t('save'),async()=>{
         const check=validateProgram(draft);
         if(!check.ok) {new Notice(check.errors.join('; '));return;}
         draft.version=program.version+1;
         await this.repo.saveProgram(draft,file);
         modal.close();new Notice(this.t('programSaved'));await this.draw();
       },'fitness-primary');
+      this.button(footer,this.t('cancel'),()=>modal.close());
     };
     draw();modal.open();
   }
