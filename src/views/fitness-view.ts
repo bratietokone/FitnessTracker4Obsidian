@@ -242,9 +242,15 @@ export class FitnessView extends ItemView {
   private async allPrograms() { return this.repo.readPrograms(); }
   private async activeProgram() {
     const programs=await this.allPrograms();
-    const chosen=programs.find(e=>e.program.id===this.chosenProgramId) ||
-      programs.find(e=>e.program.id===this.plugin.settings.activeProgramId) || programs[0];
-    if(chosen) this.chosenProgramId=chosen.program.id;
+    const chosen=programs.find(e=>e.program.id===this.plugin.settings.activeProgramId) ||
+      programs.find(e=>e.program.id===this.chosenProgramId) || programs[0];
+    if(chosen) {
+      this.chosenProgramId=chosen.program.id;
+      if(this.plugin.settings.activeProgramId!==chosen.program.id){
+        this.plugin.settings.activeProgramId=chosen.program.id;
+        await this.plugin.saveSettings();
+      }
+    }
     return {chosen,programs};
   }
   private choosePrograms(parent:HTMLElement,programs:{program:TrainingProgram;file:TFile}[],chosen:string|undefined):void {
@@ -375,7 +381,7 @@ export class FitnessView extends ItemView {
 
   private async saveSession(program:TrainingProgram,workout:Workout,status:WorkoutStatus,file?:TFile,old?:SessionResult):Promise<void> {
     const target=await this.resolveSessionTarget(file,old);
-    if(!target)return;
+    if(!target){this.deviation=null;await this.draw();return;}
     const result:SessionResult={
       format:'fitness-result',schemaVersion:1,id:target.old?.id||identifier('session'),programId:program.id,
       programVersion:program.version,workoutId:workout.id,workoutTitle:workout.title,
@@ -443,9 +449,9 @@ export class FitnessView extends ItemView {
       if(!title)return;
       const program:TrainingProgram={format:'fitness-plan',schemaVersion:1,id:identifier('program'),version:1,title,days:[{
         id:'day-1',title:this.t('day')+' 1',blocks:[{id:'main',title:this.t('main'),required:true,exercises:[]}]}]};
-      await this.repo.saveProgram(program);this.chosenProgramId=program.id;await this.draw();
+      await this.repo.saveProgram(program);this.chosenProgramId=program.id;this.plugin.settings.activeProgramId=program.id;await this.plugin.saveSettings();await this.draw();
     },'fitness-primary');
-    this.button(actions,this.t('example'),async()=>{const file=await this.repo.createExampleProgram();const p=loadProgramMarkdown(await this.app.vault.read(file));this.chosenProgramId=p.id;await this.draw();});
+    this.button(actions,this.t('example'),async()=>{const file=await this.repo.createExampleProgram();const p=loadProgramMarkdown(await this.app.vault.read(file));this.chosenProgramId=p.id;this.plugin.settings.activeProgramId=p.id;await this.plugin.saveSettings();await this.draw();});
     this.button(actions,this.t('ai'),async()=>{this.tab='ai';await this.draw();});
     const activeId=this.plugin.settings.activeProgramId||this.chosenProgramId||list[0]?.program.id;
     for(const entry of list){
