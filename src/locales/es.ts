@@ -8,6 +8,11 @@ export const ES: Record<TranslationKey, string> = {
   programs: 'Programas', results: 'Resultados', exercises: 'Ejercicios',
   folderHelp: 'Carpeta relativa a la bóveda, sin rutas ascendentes.',
   invalidFolder: 'Ruta de carpeta no válida.',
+  sameDayPolicy: 'Guardar otra sesión el mismo día',
+  sameDayPolicyDesc: 'Qué hacer si ya existe un resultado de esta sesión hoy.',
+  sameDayAsk: 'Preguntar siempre (recomendado)',
+  sameDayUpdate: 'Actualizar el último resultado de hoy',
+  sameDayCreate: 'Crear siempre otro registro',
   statusCommand: 'Mostrar el estado de desarrollo',
   statusMessage: 'Fitness Tracker está en desarrollo. Aún no se pueden registrar entrenamientos.'
 };

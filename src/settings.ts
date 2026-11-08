@@ -10,6 +10,7 @@ export interface TrackerSettings {
   resultsFolder: string;
   exercisesFolder: string;
   activeProgramId: string;
+  sameDayPolicy: 'ask' | 'update' | 'create';
   aiContext: AiContext;
 }
 export const DEFAULT_SETTINGS: TrackerSettings = {
@@ -18,6 +19,7 @@ export const DEFAULT_SETTINGS: TrackerSettings = {
   resultsFolder: 'Fitness/results',
   exercisesFolder: 'Fitness/exercises',
   activeProgramId: '',
+  sameDayPolicy: 'ask',
   aiContext: {...EMPTY_AI_CONTEXT}
 };
 export class TrackerSettingTab extends PluginSettingTab {
@@ -41,6 +43,18 @@ export class TrackerSettingTab extends PluginSettingTab {
           this.display();
           const view=this.app.workspace.getLeavesOfType('fitness-tracker-view')[0]?.view;
           if(view && 'refresh' in view && typeof view.refresh==='function') await view.refresh();
+        }));
+    new Setting(containerEl)
+      .setName(label('sameDayPolicy'))
+      .setDesc(label('sameDayPolicyDesc'))
+      .addDropdown(input => input
+        .addOption('ask', label('sameDayAsk'))
+        .addOption('update', label('sameDayUpdate'))
+        .addOption('create', label('sameDayCreate'))
+        .setValue(this.tracker.settings.sameDayPolicy)
+        .onChange(async value => {
+          this.tracker.settings.sameDayPolicy = value as TrackerSettings['sameDayPolicy'];
+          await this.tracker.saveSettings();
         }));
     new Setting(containerEl).setName(label('folders')).setHeading();
     const addPath=(key:'programsFolder'|'resultsFolder'|'exercisesFolder',title:TranslationKey)=>{

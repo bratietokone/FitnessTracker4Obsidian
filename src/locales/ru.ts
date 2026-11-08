@@ -8,6 +8,11 @@ export const RU: Record<TranslationKey, string> = {
   programs: 'Программы', results: 'Результаты', exercises: 'Упражнения',
   folderHelp: 'Путь относительно корня хранилища, без перехода к родительской папке.',
   invalidFolder: 'Недопустимый путь к папке.',
+  sameDayPolicy: 'Повторное сохранение тренировки за день',
+  sameDayPolicyDesc: 'Что делать, если для этой тренировки сегодня уже есть запись.',
+  sameDayAsk: 'Всегда спрашивать (рекомендуется)',
+  sameDayUpdate: 'Обновлять последнюю запись за сегодня',
+  sameDayCreate: 'Всегда создавать отдельную запись',
   statusCommand: 'Показать состояние разработки',
   statusMessage: 'Fitness Tracker пока не выпущен. Функции тренировок ещё не реализованы.'
 };
