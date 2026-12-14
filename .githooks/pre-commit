@@ -1,0 +1,35 @@
+#!/bin/sh
+# Optional local guard, activated only by the maintainer after checking hooks.
+set -eu
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "Gitleaks is required by the enabled Fitness Tracker pre-commit hook." >&2
+  exit 1
+fi
+
+gitleaks git --staged --redact=100 --no-banner
+
+# User-defined literal privacy patterns stored ONLY under .git.
+patterns=$(git rev-parse --git-path fitness-private-patterns)
+if [ -e "$patterns" ]; then
+  if [ ! -f "$patterns" ] || [ ! -r "$patterns" ]; then
+    echo "Cannot read local privacy patterns." >&2
+    exit 1
+  fi
+  if [ -s "$patterns" ]; then
+    if grep -q '^[[:space:]]*$' "$patterns"; then
+      echo "Remove blank lines from the local privacy patterns file." >&2
+      exit 1
+    fi
+    if git grep --cached -I -i -F -l -f "$patterns" --; then
+      echo "Commit blocked: private patterns found in the Git index." >&2
+      exit 1
+    else
+      status=$?
+      if [ "$status" -ne 1 ]; then
+        echo "Local privacy scan failed." >&2
+        exit "$status"
+      fi
+    fi
+  fi
+fi

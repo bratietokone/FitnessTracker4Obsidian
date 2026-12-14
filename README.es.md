@@ -12,4 +12,4 @@ Está previsto incluir un editor de programas, dos botones de resultado, archivo
 
 Consulta la [arquitectura](docs/architecture.md) y el [plan](docs/development-plan.md) (documentos técnicos en inglés). Para compilar: `npm ci && npm run validate && npm run typecheck && npm run lint && npm run build && npm test`.
 
-No se publicará ninguna versión sin aprobación expresa. Los datos de salud serán opcionales y requerirán permiso por cada exportación a IA. Mantenedor: bratietokone. Licencia pendiente.
+No se publicará ninguna versión sin aprobación expresa. Los datos de salud serán opcionales y requerirán permiso por cada exportación a IA. Mantenedor: bratietokone. Licencia: [MIT](LICENSE).
