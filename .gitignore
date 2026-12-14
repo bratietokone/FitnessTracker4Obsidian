@@ -36,3 +36,4 @@ main.js
 
 # Local dependency audit reports
 npm-audit-report.json
+e2e-npm-audit-report.json

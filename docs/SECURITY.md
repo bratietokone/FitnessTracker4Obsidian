@@ -61,7 +61,7 @@ To stop using this hook without disturbing any pre-existing configuration, resto
 
 ## Obsidian E2E and privacy
 
-CI is headless and does not launch Obsidian. Later GUI/E2E scenarios should run with the isolated vault/profile pattern used by Linker on a disposable VM, not the maintainer's personal Obsidian vault. Keep failure screenshots and state dumps private until inspected. External-AI exchange must not transmit optional health data without consent on each export.
+CI is headless and does not launch Obsidian. The opt-in desktop E2E harness uses the isolated vault/profile pattern from Linker. Run it on a disposable VM, not the maintainer's personal Obsidian vault. See [desktop E2E instructions](../tests/e2e/README.md). CI validates its separate lockfile, audits it and stages the plugin, but never launches the desktop. No native clipboard shortcuts or system file dialogs are included. Keep failure screenshots and state dumps private until inspected. External-AI exchange must not transmit optional health data without consent on each export.
 
 No automatic GitHub release or publishing workflow is configured. Version changes and publication require separate approval.
 

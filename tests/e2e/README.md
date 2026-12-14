@@ -1,0 +1,31 @@
+# Fitness Tracker desktop E2E (Fedora)
+
+Adapted from Linker4Obsidian's MIT-licensed test infrastructure. These are opt-in tests of **real Obsidian**, not API mocks.
+
+## Run on a disposable VM
+
+Use a normal unprivileged graphical session with a trusted Obsidian executable, Node 22.13+ and npm 10.9.9. Do not mount personal vaults, share the home directory or clipboard, or run with sudo. The harness launches a separate Obsidian instance with a temporary profile and temporary vault; that is application isolation, not a filesystem sandbox. Use synthetic data only. See the [harness getting-started guide](https://mnaoumov.dev/obsidian-integration-testing/guides/getting-started/).
+
+From the repository root:
+
+```bash
+npm ci --no-audit --no-fund
+npm run build
+npm run test:e2e:check
+npm run test:e2e:setup
+OBSIDIAN_E2E_VISIBLE=1 npm run test:e2e
+```
+
+Setup installs the nested locked dependencies once, and after lockfile changes. The test command rebuilds and stages only this plugin's main.js, manifest.json and styles.css in tests/e2e/dist/build; it does not install dependencies or copy into a personal vault. Omit OBSIDIAN_E2E_VISIBLE to run the test window hidden. CI only validates lock integrity/consistency, runs a dry-run npm ci, checks syntax, stages the build and audits both locks. It does not execute the desktop scenarios.
+
+Initial scenarios: plugin registration, real workout screen, sample program creation, calendar-based selection and manual day override, saving a result, and settings persistence after disable/enable. Tests operate on synthetic files; no OS clipboard, downloads, external AI calls or native file-picker interaction. Do not add native paste shortcuts in the ordinary suite. Failure screenshots and state dumps in tests/e2e/dist/integration-test-failures are private until inspected.
+
+## Dependencies
+
+The nested lock is derived from the verified Linker E2E dependency set: obsidian-integration-testing 19.0.0, Vitest 5.1.2, and the same scoped overrides for WebdriverIO, Puppeteer, glob, Zod, minimatch and css-what. Several overrides cross upstream ranges; runtime compatibility must be verified in this project. Reassess them on harness updates; do not use forced audit downgrades or bypass peer resolution. Audit the nested tree separately:
+
+```bash
+npm --prefix tests/e2e audit --package-lock-only
+```
+
+No desktop result is claimed until the maintainer has executed the suite. Add independent regression scenarios for program editing/version history, deletion, recovery days, deviation forms, repeated sessions, AI exchange review and consent, malformed inputs and narrow layouts in subsequent steps.

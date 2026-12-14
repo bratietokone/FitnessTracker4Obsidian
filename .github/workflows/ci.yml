@@ -80,10 +80,28 @@ jobs:
             console.log('::warning::Dependency audit unavailable; vulnerability status remains unknown.');
           }
           NODE
+      - name: Audit isolated E2E lockfile (advisory)
+        shell: bash
+        run: |
+          npm --prefix tests/e2e audit --package-lock-only --json > e2e-npm-audit-report.json || true
+          node - <<'NODE'
+          const fs = require('node:fs');
+          try {
+            const a = JSON.parse(fs.readFileSync('e2e-npm-audit-report.json','utf8'));
+            const counts = a.metadata?.vulnerabilities;
+            if (a.error || !counts || typeof counts.total !== 'number') throw new Error('Missing audit results');
+            console.log('E2E dependency audit:', JSON.stringify(counts));
+            if (counts.total > 0) console.log('::warning::E2E dependency advisories; review the report.');
+          } catch {
+            console.log('::warning::E2E audit unavailable; status unknown.');
+          }
+          NODE
       - uses: actions/upload-artifact@v4
         with:
           name: fitness-tracker-dependency-audit
-          path: npm-audit-report.json
+          path: |
+            npm-audit-report.json
+            e2e-npm-audit-report.json
           retention-days: 7
           if-no-files-found: error
       - run: npm run validate
@@ -91,6 +109,10 @@ jobs:
       - run: npm run lint
       - run: npm run build
       - run: npm test
+      - name: Validate isolated E2E lock (no install scripts or GUI)
+        run: npm --prefix tests/e2e ci --dry-run --ignore-scripts --include=dev --include=optional --no-audit --no-fund
+      - name: Check desktop harness syntax and staging (no GUI)
+        run: npm run test:e2e:check
       - name: Verify deterministic build
         shell: bash
         run: |
