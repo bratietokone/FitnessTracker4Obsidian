@@ -2,7 +2,7 @@
   "id": "fitness-tracker",
   "name": "Fitness Tracker",
   "version": "0.0.1",
-  "minAppVersion": "1.14.4",
+  "minAppVersion": "1.13.4",
   "description": "Create training plans, record workouts, and exchange Markdown with external AI tools.",
   "author": "bratietokone",
   "isDesktopOnly": false
