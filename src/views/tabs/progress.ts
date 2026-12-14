@@ -4,8 +4,9 @@ import { localDateKey } from '../../domain/types';
 import { sessionDay, summarizeSessions } from '../../domain/progress';
 import { calendarOrdinal } from '../../domain/schedule';
 import { ordinalDate, progressPeriods, resolveProgressRange, type ProgressPeriod } from '../../domain/progress-period';
+import type { UiLocale } from '../../locales';
 import type { ViewText } from '../../locales/view';
-import { actionButton, choose, decorativeIcon, labeledSelect, pageHeading, section } from '../components/controls';
+import { actionButton, decorativeIcon, labeledSelect, pageHeading } from '../components/controls';
 import { renderActivity, renderCompletion } from '../components/progress-chart';
 
 export interface ProgressFilters {
@@ -16,7 +17,7 @@ export interface ProgressFilters {
   to:string;
 }
 
-export async function renderProgress(root:HTMLElement,app:App,repo:FitnessRepository,t:ViewText,filters:ProgressFilters,activeId:string|undefined,anchors:Record<string,string>):Promise<void> {
+export async function renderProgress(root:HTMLElement,app:App,repo:FitnessRepository,t:ViewText,locale:UiLocale,filters:ProgressFilters,activeId:string|undefined,anchors:Record<string,string>):Promise<void> {
   const [programs,entries]=await Promise.all([repo.readPrograms(),repo.readResults()]);
   const byId=new Map(programs.map(e=>[e.program.id,e.program]));
   const names=new Map(programs.map(e=>[e.program.id,e.program.title]));
@@ -32,15 +33,15 @@ export async function renderProgress(root:HTMLElement,app:App,repo:FitnessReposi
   const periodLabels:Record<ProgressPeriod,string>={cycle:'periodCycle','7':'period7','30':'period30','90':'period90',all:'periodAll',custom:'periodCustom'};
   root.addClass('fitness-secondary-page');
   pageHeading(root,t('progress'));
-  const top=section(root,t('progressProgram'));
-  top.addClass('fitness-surface','fitness-progress-selector');
-  const select=choose(top,[{value:'',label:t('allPrograms')},...[...names].map(([value,label])=>({value,label}))],filters.programId,value=>{
+  const top=root.createDiv({cls:'fitness-panel fitness-surface fitness-progress-selector'});
+  const fields=top.createDiv({cls:'fitness-progress-fields'});
+  const select=labeledSelect(fields,t('progressProgram'),[{value:'',label:t('allPrograms')},...[...names].map(([value,label])=>({value,label}))],filters.programId,value=>{
     filters.programId=value;
     syncPeriod();
     draw();
   });
   select.setAttribute('aria-label',t('choose'));
-  const periodSelect=labeledSelect(top,t('progressPeriod'),progressPeriods.map(value=>({value,label:t(periodLabels[value])})),filters.period,value=>{
+  const periodSelect=labeledSelect(fields,t('progressPeriod'),progressPeriods.map(value=>({value,label:t(periodLabels[value])})),filters.period,value=>{
     filters.period=value as ProgressPeriod;
     draw();
   });
@@ -63,6 +64,8 @@ export async function renderProgress(root:HTMLElement,app:App,repo:FitnessReposi
     periodSelect.value=filters.period;
   }
   function draw():void {
+    select.title=select.selectedOptions[0]?.textContent??'';
+    periodSelect.title=periodSelect.selectedOptions[0]?.textContent??'';
     dates.hidden=filters.period!=='custom';
     content.empty();
     const program=byId.get(filters.programId??'');
@@ -78,7 +81,7 @@ export async function renderProgress(root:HTMLElement,app:App,repo:FitnessReposi
     const sessions=results.map(entry=>entry.result);
     const counts=summarizeSessions(sessions);
     const grid=content.createDiv({cls:'fitness-metrics'});
-    const metrics=[['done','resultDone','check-circle'],['changed','changedCount','alert-circle'],['skipped','skipped','x-circle'],['recovery','recovery','coffee']] as const;
+    const metrics=[['done','resultDone','check-circle'],['changed','changedCount','alert-circle'],['skipped','skipped','x-circle'],['recovery','recoveryCount','coffee']] as const;
     for(const [key,label,icon] of metrics){
       const card=grid.createDiv({cls:'fitness-surface fitness-metric fitness-metric-'+key});
       const header=card.createDiv({cls:'fitness-metric-label'});
@@ -87,7 +90,7 @@ export async function renderProgress(root:HTMLElement,app:App,repo:FitnessReposi
       card.createEl('strong',{text:String(counts[key]),cls:'fitness-metric-value'});
     }
     renderCompletion(content,t,counts);
-    renderActivity(content,t,sessions,range);
+    renderActivity(content,t,locale,sessions,range);
     const details=content.createEl('details',{cls:'fitness-panel fitness-surface fitness-journal'});
     const summary=details.createEl('summary');
     decorativeIcon(summary,'history','fitness-surface-icon');

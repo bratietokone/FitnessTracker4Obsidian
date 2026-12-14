@@ -113,7 +113,7 @@ export class FitnessView extends ItemView {
         void this.plugin.saveSettings().then(()=>this.draw());});
   }
   private async renderProgress(root:HTMLElement):Promise<void> {
-    await renderProgress(root,this.app,this.repo,key=>this.t(key),this.progressFilters,
+    await renderProgress(root,this.app,this.repo,key=>this.t(key),this.locale,this.progressFilters,
       this.plugin.settings.activeProgramId,this.plugin.settings.programCycleStartDates||{});
   }
   private async renderProfile(root:HTMLElement):Promise<void> {

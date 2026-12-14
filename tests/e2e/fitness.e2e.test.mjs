@@ -473,7 +473,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         target.click();
         await waitUntil({message:label+' not ready',predicate:()=>Boolean(pane.querySelector(selector))});
       };
-      const checks=[],selectThemes=[];
+      const checks=[],selectThemes=[],metricLayouts=[];
       let counts,collapsed,journalCount,activeProtected;
       try{
         for(const size of [700,390,320]){
@@ -482,7 +482,11 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
             await go(label,selector);
             if(label==='Programs')activeProtected=pane.querySelector('.fitness-program-active .fitness-danger-action').disabled;
             if(label==='Progress'){
-              counts=[...pane.querySelectorAll('.fitness-metric-value')].map(el=>Number(el.textContent));
+              const values=[...pane.querySelectorAll('.fitness-metric-value')];
+              counts=values.map(el=>Number(el.textContent));
+              const tops=values.map(el=>el.getBoundingClientRect().top);
+              const rowSize=size>560?4:2;
+              metricLayouts.push(tops.every((top,i)=>Math.abs(top-tops[Math.floor(i/rowSize)*rowSize])<1));
               const journal=pane.querySelector('.fitness-journal');collapsed=!journal.open;journal.open=true;
               journalCount=journal.querySelectorAll('.fitness-journal-entry').length;
             }
@@ -530,6 +534,13 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         const defaultPeriod=selects()[1].value;
         const defaultRate=pane.querySelector('.fitness-completion-value').textContent;
         const activity=Boolean(pane.querySelector('.fitness-activity-plot'));
+        const bars=[...pane.querySelectorAll('button.fitness-activity-column')];
+        const ticks=[...pane.querySelectorAll('.fitness-activity-tick')].map(el=>Number(el.textContent));
+        const first=bars[0];
+        first.click();
+        const chartSelection=first.getAttribute('aria-pressed')==='true'&&bars.filter(b=>b.getAttribute('aria-pressed')==='true').length===1&&Boolean(pane.querySelector('.fitness-activity-detail-date').textContent)&&pane.querySelectorAll('.fitness-activity-detail-item').length===4;
+        const chartDates=bars.every(b=>b.querySelector('.fitness-activity-date span')&&b.getAttribute('aria-label'));
+        const consistentSelectors=Array.from(selects()).every(s=>getComputedStyle(s).borderTopWidth==='0px'&&getComputedStyle(s).boxShadow==='none');
         change(selects()[1],'all');
         const allTime=read();
         change(selects()[0],'');
@@ -546,7 +557,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         const empty=read();
         const emptyRate=pane.querySelector('.fitness-completion-value').textContent;
         change(selects()[0],program.id);change(selects()[1],'30');
-        return {checks,counts,collapsed,journalCount,activeProtected,selectThemes,defaultPeriod,defaultRate,activity,allTime,allPrograms,cycleDisabled,otherProgram,activeUnchanged,invalidNoCounts,empty,emptyRate};
+        return {checks,counts,collapsed,journalCount,activeProtected,selectThemes,metricLayouts,chartSelection,chartDates,ticks,consistentSelectors,defaultPeriod,defaultRate,activity,allTime,allPrograms,cycleDisabled,otherProgram,activeUnchanged,invalidNoCounts,empty,emptyRate};
       }finally{
         pane.style.width=width;pane.style.maxWidth=max;
         await go('Training','.fitness-training-selector');
@@ -563,6 +574,12 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
     expect(result.defaultPeriod).toBe('30');
     expect(result.defaultRate).toBe('25%');
     expect(result.activity).toBe(true);
+    expect(result.metricLayouts).toEqual([true,true,true]);
+    expect(result.chartSelection).toBe(true);
+    expect(result.chartDates).toBe(true);
+    expect(result.ticks[0]).toBe(0);
+    expect(result.ticks.length).toBeGreaterThan(1);
+    expect(result.consistentSelectors).toBe(true);
     expect(result.allTime).toEqual([2,2,1,1]);
     expect(result.allPrograms).toEqual([4,2,1,1]);
     expect(result.cycleDisabled).toBe(true);
