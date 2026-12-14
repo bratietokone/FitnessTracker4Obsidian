@@ -1,6 +1,6 @@
 # Architecture — design baseline
 
-Status: **draft**. The approved browser UI prototype v0.7 is the visual reference; the MVP is implemented in the feature branch and has passed seven desktop regression cases after the first extraction (f3914d8).
+Status: **draft**. The approved browser UI prototype v0.7 is the visual reference; the MVP is implemented in the feature branch and has passed seven desktop regression cases after both extractions (82055fd).
 
 ## Principles
 
@@ -15,7 +15,7 @@ Status: **draft**. The approved browser UI prototype v0.7 is the visual referenc
 
 ## Modules
 
-`src/main.ts` handles lifecycle; `src/settings.ts` handles configuration; `src/locales/` contains settings translations and a typed workspace namespace in view/ (canonical English keys, three matching translations); `src/storage/paths.ts` validates paths. `src/domain/` holds program and session types, validation, serialization, calendar scheduling and the vault repository. `src/ai-exchange/` prepares external AI packets and validates previews. `src/views/fitness-view.ts` coordinates the workspace and shared program selection. `src/views/components/controls.ts` contains shared native DOM controls; `dialogs/` contains the exercise, program and session dialogs; `tabs/` contains independent training, programs, AI exchange (own state), progress and profile rendering. `src/views/session-controller.ts` owns transient manual-day selection, draft outcome and session persistence coordination. Training owns and disposes its resize observer. Domain session construction remains independent of the UI. Preserve the existing DOM/CSS, vault API boundaries and behavior; verify with the desktop suite.
+`src/main.ts` handles lifecycle; `src/settings.ts` handles configuration via native declarative settings definitions; `src/locales/` contains settings translations and a typed workspace namespace in view/ (canonical English keys, three matching translations); `src/storage/paths.ts` validates paths. `src/domain/` holds program and session types, validation, serialization, calendar scheduling and the vault repository. `src/ai-exchange/` prepares external AI packets and validates previews. `src/views/fitness-view.ts` coordinates the workspace and shared program selection. `src/views/components/controls.ts` contains shared native DOM controls; `dialogs/` contains the exercise, program and session dialogs; `tabs/` contains independent training, programs, AI exchange (own state), progress and profile rendering. `src/views/session-controller.ts` owns transient manual-day selection, draft outcome and session persistence coordination. Training owns and disposes its resize observer. Domain session construction remains independent of the UI. Preserve the existing DOM/CSS, vault API boundaries and behavior; verify with the desktop suite.
 
 Program and AI Exchange formats are implemented in the MVP; treat schema v1 as a development contract pending review and migration testing. The external one-file AI format and internal multi-file vault storage remain different concepts.
 

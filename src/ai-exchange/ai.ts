@@ -110,9 +110,9 @@ function createZip(files:{name:string;text:string}[]):Blob {
 }
 function downloadBlob(blob:Blob,name:string):void {
   const url=URL.createObjectURL(blob);
-  const anchor=document.createElement('a');
-  anchor.href=url;anchor.download=name;document.body.appendChild(anchor);anchor.click();anchor.remove();
-  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  const anchor=activeDocument.body.createEl('a');
+  anchor.href=url;anchor.download=name;anchor.click();anchor.remove();
+  window.setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 export async function exportAiPackage(language:UiLocale,mode:'create'|'update',customPrompt:string,
   includeProfile:boolean,includeHealth:boolean,profile:AiContext,program?:TrainingProgram):Promise<void> {

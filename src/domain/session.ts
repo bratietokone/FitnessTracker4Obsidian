@@ -1,4 +1,4 @@
-import { identifier, localTimestamp, type SessionResult, type TrainingProgram, type Workout, type WorkoutStatus } from './types';
+import { identifier, localTimestamp, type SessionResult, type TrainingProgram, type Workout } from './types';
 import { cloneWorkout } from './validation';
 
 export type SessionOutcome = Pick<SessionResult, 'status' | 'reason' | 'comment'>;

@@ -266,6 +266,43 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
     expect(result).toEqual({noWrite:true,reviewed:true,imported:true,count:1});
   });
 
+  it('renders searchable native settings and rejects an invalid folder change', async () => {
+    const result=await run(async ({app,lib:{waitUntil}})=>{
+      const plugin=app.plugins.plugins['fitness-tracker'];
+      plugin.settings.language='en';
+      await plugin.saveSettings();
+      const before=plugin.settings.resultsFolder;
+      const previousPolicy=plugin.settings.sameDayPolicy;
+      try{
+        app.setting.open();
+        await app.setting.openTabById('fitness-tracker');
+        const find=()=>[...document.querySelectorAll('.setting-item')].filter(row=>row.querySelector('input,select'));
+        await waitUntil({message:'Fitness Tracker settings missing',predicate:()=>find().some(row=>row.querySelector('input')?.value===before)});
+        const folder=find().find(row=>row.querySelector('input')?.value===before)?.querySelector('input');
+        const policy=find().map(row=>row.querySelector('select')).find(select=>select&&[...select.options].some(option=>option.value==='update')&&[...select.options].some(option=>option.value==='create'));
+        if(!folder||!policy)throw Error('Settings controls not rendered');
+        const change=(input,value)=>{input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));};
+        change(folder,'../outside');
+        const rejected=plugin.settings.resultsFolder===before;
+        change(folder,'E2E-settings/results');
+        await waitUntil({message:'Valid path not saved',predicate:()=>plugin.settings.resultsFolder==='E2E-settings/results'});
+        const nextPolicy=previousPolicy==='create'?'update':'create';
+        change(policy,nextPolicy);
+        await waitUntil({message:'Declarative dropdown not saved',predicate:()=>plugin.settings.sameDayPolicy===nextPolicy});
+        let data;
+        await waitUntil({message:'Settings persistence not yet reflected',predicate:async()=>{data=await plugin.loadData();return data&&data.resultsFolder==='E2E-settings/results'&&data.sameDayPolicy===nextPolicy;}});
+        return {rejected,path:data.resultsFolder,policy:data.sameDayPolicy,expectedPolicy:nextPolicy};
+      }finally{
+        app.setting.close();
+        plugin.settings.resultsFolder=before;plugin.settings.sameDayPolicy=previousPolicy;
+        await plugin.saveSettings();
+      }
+    });
+    expect(result.rejected).toBe(true);
+    expect(result.path).toBe('E2E-settings/results');
+    expect(result.policy).toBe(result.expectedPolicy);
+  });
+
   it('persists settings and re-registers the command after re-enabling', async () => {
     const result=await run(async ({app}) => {
       const id='fitness-tracker';

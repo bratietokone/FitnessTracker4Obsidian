@@ -15,7 +15,7 @@ export function validateProgram(raw: unknown): Validation {
     const dayIds = new Set<string>();
     raw.days.forEach((item: unknown, dayIndex: number) => {
       if (!isObject(item)) { errors.push('Invalid day '+dayIndex); return; }
-      if (!validId(item.id) || dayIds.has(item.id as string)) errors.push('Missing or repeated day id '+dayIndex);
+      if (!validId(item.id) || dayIds.has(item.id)) errors.push('Missing or repeated day id '+dayIndex);
       else dayIds.add(item.id);
       if (!str(item.title)) errors.push('Missing title for day '+dayIndex);
       if (item.kind !== undefined && !['training','strength','cardio','mixed','other','recovery'].includes(String(item.kind))) errors.push('Invalid day kind');
@@ -23,7 +23,7 @@ export function validateProgram(raw: unknown): Validation {
       const blockIds = new Set<string>();
       item.blocks.forEach((block: unknown, blockIndex: number) => {
         if (!isObject(block)) { errors.push('Invalid block'); return; }
-        if (!validId(block.id) || blockIds.has(block.id as string)) errors.push('Missing or repeated block id '+blockIndex);
+        if (!validId(block.id) || blockIds.has(block.id)) errors.push('Missing or repeated block id '+blockIndex);
         else blockIds.add(block.id);
         if (!str(block.title) || typeof block.required !== 'boolean') errors.push('Invalid block title/required');
         if (!Array.isArray(block.exercises) || block.exercises.length > 60) { errors.push('Invalid exercise list'); return; }

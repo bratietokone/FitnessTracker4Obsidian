@@ -25,7 +25,7 @@ export async function renderProgress(root:HTMLElement,app:App,repo:FitnessReposi
     if(!results.length)rows.createEl('p',{text:t('empty')});
     for(const entry of results) {
       const row=rows.createDiv({cls:'fitness-program-entry'});
-      row.createEl('span',{text:localDateKey(new Date(entry.result.occurredAt))+' · '+entry.result.workoutTitle+' · '+(entry.result.status==='done'?t('resultDone'):t(entry.result.status))});
+      row.createSpan({text:localDateKey(new Date(entry.result.occurredAt))+' · '+entry.result.workoutTitle+' · '+(entry.result.status==='done'?t('resultDone'):t(entry.result.status))});
       button(row,t('open'),()=>app.workspace.getLeaf('tab').openFile(entry.file));
     }
     const foot=root.createEl('p',{cls:'fitness-muted'});

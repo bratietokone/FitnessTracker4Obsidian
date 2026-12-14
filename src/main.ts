@@ -27,7 +27,5 @@ export default class FitnessTrackerPlugin extends Plugin {
   async saveSettings():Promise<void> {
     await this.saveData(this.settings);
   }
-  async onunload():Promise<void> {
-    this.app.workspace.detachLeavesOfType(FITNESS_VIEW_TYPE);
-  }
+  // Obsidian owns registered views and their layout; do not detach leaves on unload.
 }
