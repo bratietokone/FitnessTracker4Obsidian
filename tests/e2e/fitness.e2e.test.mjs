@@ -454,6 +454,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         const snapshot=status==='recovery'?{id:'day-2',title:'Recovery',kind:'recovery',blocks:[]}:workout;
         const entry={format:'fitness-result',schemaVersion:1,id:'layout-result-'+i,programId:program.id,programVersion:1,workoutId:snapshot.id,workoutTitle:snapshot.title,occurredAt:new Date(Date.now()-i*86400000).toISOString(),status,planSnapshot:snapshot};
         if(['partial','modified','skipped'].includes(status))entry.deviationType=status;
+        if(status==='partial'||status==='modified')entry.reason='time';
         await app.vault.create(dirs.resultsFolder+'/'+entry.id+'.md',serialize('fitness-result',entry));
       }
       const old={format:'fitness-result',schemaVersion:1,id:'layout-old',programId:program.id,programVersion:1,workoutId:workout.id,workoutTitle:workout.title,occurredAt:new Date(Date.now()-100*86400000).toISOString(),status:'done',planSnapshot:workout};
@@ -531,6 +532,8 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         const selects=()=>pane.querySelectorAll('.fitness-progress-selector select');
         const change=(el,value)=>{el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));};
         const read=()=>[...pane.querySelectorAll('.fitness-metric-value')].map(el=>Number(el.textContent));
+        const readReasons=()=>Array.from(pane.querySelectorAll('.fitness-reason-row'),row=>({label:row.querySelector('.fitness-reason-label').textContent,count:Number(row.querySelector('.fitness-reason-count').textContent),percent:row.querySelector('.fitness-reason-percent').textContent}));
+        const defaultReasons=readReasons();
         const defaultPeriod=selects()[1].value;
         const defaultRate=pane.querySelector('.fitness-completion-value').textContent;
         const activity=Boolean(pane.querySelector('.fitness-activity-plot'));
@@ -545,9 +548,11 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         const allTime=read();
         change(selects()[0],'');
         const allPrograms=read();
+        const allReasons=readReasons();
         const cycleDisabled=Array.from(selects()[1].options).find(o=>o.value==='cycle').disabled;
         change(selects()[0],'layout-alternative');
         const otherProgram=read();
+        const otherReasonsEmpty=Boolean(pane.querySelector('.fitness-deviation-reasons-empty'))&&readReasons().length===0;
         const activeUnchanged=plugin.settings.activeProgramId===program.id;
         change(selects()[1],'custom');
         const inputs=pane.querySelectorAll('.fitness-progress-dates input');
@@ -555,6 +560,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         const invalidNoCounts=!pane.querySelector('.fitness-metrics')&&!pane.querySelector('.fitness-progress-range').hidden;
         change(inputs[0],'2020-01-01');
         const empty=read();
+        const emptyReasons=Boolean(pane.querySelector('.fitness-deviation-reasons-empty'))&&readReasons().length===0;
         const customRangeHidden=pane.querySelector('.fitness-progress-range').hidden;
         const emptyRate=pane.querySelector('.fitness-completion-value').textContent;
         change(selects()[0],program.id);change(selects()[1],'30');
@@ -613,7 +619,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
           pane.style.width='700px';pane.style.maxWidth='700px';
           await view.refresh();
         }
-        const localizedDates=[];
+        const localizedDates=[],localizedReasons=[];
         try{
           for(const [language,locale] of [['en','en-US'],['ru','ru-RU'],['es','es-ES'],['zh-CN','zh-CN']]){
             plugin.settings.language=language;
@@ -624,12 +630,13 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
             const formatter=new Intl.DateTimeFormat(locale,{day:'2-digit',month:'2-digit',year:'numeric',timeZone:'UTC'});
             const expected=formatter.format(new Date(today-29*86400000))+' — '+formatter.format(new Date(today));
             localizedDates.push({language,matches:scope.textContent===expected,underPeriod:scope.parentElement.contains(selects()[1])});
+            localizedReasons.push({language,rows:readReasons()});
           }
         }finally{
           plugin.settings.language='en';
           await view.refresh();
         }
-        return {checks,counts,collapsed,journalCount,activeProtected,selectThemes,metricLayouts,chartSelection,chartDates,ticks,consistentSelectors,defaultPeriod,defaultRate,activity,allTime,allPrograms,cycleDisabled,otherProgram,activeUnchanged,invalidNoCounts,empty,emptyRate,customRangeHidden,resizeChecks,localizedDates};
+        return {checks,counts,collapsed,journalCount,activeProtected,selectThemes,metricLayouts,chartSelection,chartDates,ticks,consistentSelectors,defaultPeriod,defaultRate,activity,allTime,allPrograms,cycleDisabled,otherProgram,activeUnchanged,invalidNoCounts,empty,emptyRate,customRangeHidden,resizeChecks,localizedDates,defaultReasons,allReasons,otherReasonsEmpty,emptyReasons,localizedReasons};
       }finally{
         pane.style.width=width;pane.style.maxWidth=max;
         await go('Training','.fitness-training-selector');
@@ -661,6 +668,14 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
     expect(result.empty).toEqual([0,0,0,0]);
     expect(result.emptyRate).toBe('—');
     expect(result.customRangeHidden).toBe(true);
+    expect(result.defaultReasons).toEqual([{label:'Not enough time',count:2,percent:'67%'},{label:'No reason specified',count:1,percent:'33%'}]);
+    expect(result.allReasons).toEqual(result.defaultReasons);
+    expect(result.otherReasonsEmpty).toBe(true);
+    expect(result.emptyReasons).toBe(true);
+    expect(result.localizedReasons.map(x=>x.rows.map(r=>r.label))).toEqual([
+      ['Not enough time','No reason specified'],['Не хватило времени','Причина не указана'],
+      ['Falta de tiempo','Sin motivo indicado'],['时间不足','未注明原因']
+    ]);
     expect(result.resizeChecks.map(c=>c.size)).toEqual([700,660,569,480,390,320,700]);
     expect(result.resizeChecks.filter(c=>![1,2,4].includes(c.metrics)||c.metrics!==c.expectedMetrics||c.fields!==(c.contentWidth>640?2:1)||!c.fits||!c.noOverflow||!c.preserved)).toEqual([]);
     expect(result.resizeChecks[4].metrics).toBeLessThan(4);

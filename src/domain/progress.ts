@@ -38,3 +38,18 @@ export function activityByRange(results:readonly SessionResult[],range:DayRange)
   }
   return bins;
 }
+
+/** One reason per recorded deviation. Unrecorded days and recovery are excluded. */
+export function summarizeDeviationReasons(results:readonly SessionResult[]) {
+  const counts=new Map<string|null,number>();
+  let total=0;
+  for(const result of results){
+    if(result.status!=='partial'&&result.status!=='modified'&&result.status!=='skipped')continue;
+    const reason=result.reason?.trim()||null;
+    counts.set(reason,(counts.get(reason)??0)+1);
+    total++;
+  }
+  const reasons=Array.from(counts,([reason,count])=>({reason,count}))
+    .sort((a,b)=>b.count-a.count||(a.reason===null?1:b.reason===null?-1:a.reason<b.reason?-1:a.reason>b.reason?1:0));
+  return {total,reasons};
+}

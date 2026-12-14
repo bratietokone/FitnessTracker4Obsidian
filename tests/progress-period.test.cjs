@@ -12,7 +12,7 @@ function load(file){
   return mod.exports;
 }
 const {resolveProgressRange,ordinalDate,activityRanges}=load('src/domain/progress-period.ts');
-const {sessionDay,activityByRange,summarizeSessions,recordedCompletion}=load('src/domain/progress.ts');
+const {sessionDay,activityByRange,summarizeSessions,recordedCompletion,summarizeDeviationReasons}=load('src/domain/progress.ts');
 const rangeDates=r=>r&&[ordinalDate(r.start),ordinalDate(r.end)];
 test('inclusive calendar periods, leap day, current cycle and custom validation',()=>{
   const range=(p,custom={from:'',to:''},cycle)=>resolveProgressRange(p,'2024-03-02',[],custom,cycle);
@@ -45,4 +45,19 @@ test('activity ranges are contiguous, bounded, and preserve explicit results',()
   const day=sessionDay(sessions[0]);
   const bins=activityByRange(sessions,{start:day-1,end:day+1});
   assert.deepEqual(bins.map(b=>b.counts),[{done:0,changed:0,skipped:0,recovery:0},{done:2,changed:1,skipped:1,recovery:1},{done:0,changed:0,skipped:0,recovery:0}]);
+});
+
+test('deviation reasons count only recorded deviations, group custom reasons and retain missing reasons',()=>{
+  const results=[
+    {status:'done',reason:'time'},{status:'recovery',reason:'fatigue'},
+    {status:'partial',reason:'time'},{status:'modified',reason:' time '},
+    {status:'skipped',reason:'Travel'},{status:'partial',reason:'Travel'},
+    {status:'modified',reason:'fatigue'},{status:'skipped',reason:'   '},
+    {status:'partial'},{status:'modified',reason:'__proto__'}
+  ];
+  assert.deepEqual(summarizeDeviationReasons(results),{total:8,reasons:[
+    {reason:'Travel',count:2},{reason:'time',count:2},{reason:null,count:2},
+    {reason:'__proto__',count:1},{reason:'fatigue',count:1}
+  ]});
+  assert.deepEqual(summarizeDeviationReasons(results.slice(0,2)),{total:0,reasons:[]});
 });

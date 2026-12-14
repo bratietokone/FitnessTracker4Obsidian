@@ -10,6 +10,7 @@ import { observeFittingGrid, type FittingItem } from '../components/fitting-grid
 import type { ViewText } from '../../locales/view';
 import { actionButton, decorativeIcon, labeledSelect, pageHeading } from '../components/controls';
 import { renderActivity, renderCompletion } from '../components/progress-chart';
+import { renderDeviationReasons } from '../components/deviation-reasons';
 
 export interface ProgressFilters {
   period:ProgressPeriod;
@@ -109,6 +110,7 @@ export async function renderProgress(root:HTMLElement,app:App,repo:FitnessReposi
     renderCompletion(content,t,counts);
     const disposeChart=renderActivity(content,t,locale,sessions,range);
     disposeContent=()=>{disposeGrid();disposeChart();};
+    renderDeviationReasons(content,t,locale,sessions);
     const details=content.createEl('details',{cls:'fitness-panel fitness-surface fitness-journal'});
     const summary=details.createEl('summary');
     decorativeIcon(summary,'history','fitness-surface-icon');

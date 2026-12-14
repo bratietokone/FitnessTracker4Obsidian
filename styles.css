@@ -481,3 +481,14 @@
 @container fitness-pane (max-width: 360px) {
   .fitness-progress-dates { grid-template-columns:minmax(0,1fr); }
 }
+
+/* Reasons: share of explicitly recorded deviations, not of planned workouts. */
+.fitness-deviation-reasons { min-width:0; }
+.fitness-reason-list { display:grid; gap:12px; margin:10px 0; }
+.fitness-reason-heading { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; min-width:0; }
+.fitness-reason-label { flex:1 1 160px; min-width:0; overflow-wrap:break-word; font-size:.875rem; }
+.fitness-reason-values { display:flex; flex:none; margin-inline-start:auto; gap:10px; align-items:baseline; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.fitness-reason-percent { min-width:4ch; text-align:end; }
+.fitness-reason-track { height:7px; border-radius:5px; background:var(--background-modifier-border); overflow:hidden; margin-top:5px; }
+.fitness-reason-fill { height:100%; width:var(--fitness-reason-width,0%); background:var(--color-orange); border-radius:5px; }
+.fitness-reason-fill.fitness-reason-missing { background:var(--text-muted); }
