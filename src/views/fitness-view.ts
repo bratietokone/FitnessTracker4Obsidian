@@ -1,10 +1,11 @@
 import { ItemView, MarkdownRenderer, Modal, Notice, setIcon, TFile, WorkspaceLeaf } from 'obsidian';
 import type FitnessTrackerPlugin from '../main';
 import type { TrainingProgram, Workout, Block, Prescription, WorkoutStatus, SessionResult } from '../domain/types';
-import { cloneWorkout, describePrescription } from '../domain/validation';
-import { identifier, localDateKey, localTimestamp } from '../domain/types';
+import { describePrescription } from '../domain/validation';
+import { identifier, localDateKey } from '../domain/types';
 import { calendarOrdinal, cycleDayIndex } from '../domain/schedule';
 import { FitnessRepository } from '../domain/repository';
+import { createSessionResult, withSessionOutcome } from '../domain/session';
 import { loadProgramMarkdown } from '../domain/markdown';
 import { validateProgram } from '../domain/validation';
 import { MAX_IMPORT_BYTES, exportAiPackage, exportAiContext, importAiPreview, type ImportedPreview } from '../ai-exchange/ai';
@@ -474,17 +475,8 @@ export class FitnessView extends ItemView {
   private async saveSession(program:TrainingProgram,workout:Workout,status:WorkoutStatus,file?:TFile,old?:SessionResult):Promise<void> {
     const target=await this.resolveSessionTarget(file,old);
     if(!target){this.deviation=null;await this.draw();return;}
-    const result:SessionResult={
-      format:'fitness-result',schemaVersion:1,id:target.old?.id||identifier('session'),programId:program.id,
-      programVersion:program.version,workoutId:workout.id,workoutTitle:workout.title,
-      occurredAt:target.old?.occurredAt||localTimestamp(),status,planSnapshot:cloneWorkout(workout)
-    };
-    if(status==='partial'||status==='modified'||status==='skipped'){
-      result.deviationType=status;
-      this.reason=this.reason.trim().slice(0,200);
-      result.reason=this.reason;
-      result.comment=this.comment;
-    }
+    const outcome={status,reason:this.reason,comment:this.comment};
+    const result=target.old ? withSessionOutcome(target.old,outcome) : createSessionResult(program,workout,outcome);
     await this.repo.saveResult(result,target.file);
     if(result.reason && !['time','fatigue','unwell','pain','equipment','changed'].includes(result.reason)) {
       const known=this.plugin.settings.customReasons||[];

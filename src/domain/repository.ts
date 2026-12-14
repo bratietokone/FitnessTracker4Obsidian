@@ -1,6 +1,6 @@
 import { App, TFile, TFolder, normalizePath } from 'obsidian';
 import { isValidVaultFolder } from '../storage/paths';
-import { loadProgramMarkdown, loadResultMarkdown, programToMarkdown, resultToMarkdown } from './markdown';
+import { loadProgramMarkdown, loadResultMarkdown, programToMarkdown, resultToMarkdown, updateResultMarkdown } from './markdown';
 import { identifier, localDateKey, slug, type TrainingProgram, type SessionResult } from './types';
 import { validateProgram } from './validation';
 
@@ -64,9 +64,8 @@ export class FitnessRepository {
     const dir = this.dirs().resultsFolder;
     await this.ensureFolder(dir);
     if (previousFile) {
-      const existing = loadResultMarkdown(await this.app.vault.read(previousFile));
-      if (existing.id !== result.id) throw new Error('Session ID mismatch');
-      await this.app.vault.modify(previousFile,resultToMarkdown(result));
+      // Vault.process reads the latest contents and applies a single atomic text update.
+      await this.app.vault.process(previousFile, markdown => updateResultMarkdown(markdown,result.id,result));
       return previousFile;
     }
     const date = localDateKey(new Date(result.occurredAt));

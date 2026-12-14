@@ -13,7 +13,7 @@ Scope: synchronized MVP at 276311b; source, tracked files, dependencies, tests a
 
 ## Follow-up priorities
 
-1. **Data preservation:** saveSession currently regenerates the snapshot/program version when updating an existing session; preserve frozen identity, plan, measured fields and manual Markdown body on edits. Add unit and desktop regression coverage before accepting the MVP.
+1. **Data preservation:** Implemented outcome-only updates using Vault.process; preserve frozen identity, plan, measured fields, unknown YAML properties and manual Markdown. Added unit and desktop regression cases; desktop verification pending.
 2. **Vault safety:** validate the actual Vault.configDir (not just the default .obsidian folder), enforce folder boundaries for exercise reads and guard against invalid persisted settings. Test custom config directories and malformed input.
 3. **Architecture:** split fitness-view.ts by tab, modal and session controller, and move inline LANG translations into canonical locale modules; avoid arbitrary line limits. Establish E2E coverage first.
 4. **Lifecycle/UI:** investigate detachLeavesOfType on unload, multiple panes, asynchronous redraws and rollover while the view remains open. Address remaining Obsidian lint advisories without disabling safeguards.

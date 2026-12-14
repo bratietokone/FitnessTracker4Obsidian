@@ -68,6 +68,60 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       workoutId:'day-1',status:'done',version:1,snapshotTitle:'Upper body',anchorUnchanged:true,resultCount:1});
   });
 
+  it('preserves a recorded plan and notes after program edits and creates a separate new session', async () => {
+    const result=await run(async ({app,lib:{waitUntil}})=>{
+      const plugin=app.plugins.plugins['fitness-tracker'];
+      const dirs={programsFolder:'E2E-history/programs',resultsFolder:'E2E-history/results',exercisesFolder:'E2E-history/exercises'};
+      for(const path of ['E2E-history',dirs.programsFolder,dirs.resultsFolder]) await app.vault.createFolder(path);
+      const oldWorkout={id:'day-1',title:'Original workout',blocks:[{id:'main',title:'Main',required:true,exercises:[{id:'push',name:'Push-ups',sets:2,reps:'5'}]}]};
+      const newWorkout=JSON.parse(JSON.stringify(oldWorkout));
+      newWorkout.title='Revised workout';
+      newWorkout.blocks[0].exercises[0].sets=4;
+      const program={format:'fitness-plan',schemaVersion:1,id:'history-program',version:2,title:'History fixture',days:[newWorkout]};
+      const now=new Date();
+      const session={format:'fitness-result',schemaVersion:1,id:'history-session',programId:program.id,programVersion:1,workoutId:'day-1',workoutTitle:oldWorkout.title,
+        occurredAt:now.toISOString(),status:'partial',deviationType:'partial',reason:'time',comment:'Initial comment',
+        planSnapshot:oldWorkout,measured:[{exerciseId:'push',reps:5}]};
+      const fence=String.fromCharCode(96).repeat(3);
+      await app.vault.create(dirs.programsFolder+'/history-program.md','---\ntype: fitness-program\n---\n\n'+fence+'fitness-plan\n'+JSON.stringify(program,null,2)+'\n'+fence+'\n');
+      const originalFile=await app.vault.create(dirs.resultsFolder+'/history-session.md',
+        ['---','type: fitness-result','session_id: history-session','status: partial','deviation_type: partial','reason: time','custom_tag: keep','---','','# Original workout','','Initial comment','','## Manual note','Keep this note.','',fence+'fitness-result',JSON.stringify(session,null,2),fence,'','## Tail','Keep the tail.',''].join('\n'));
+      Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:program.id,programCycleStartDates:{},sameDayPolicy:'update'});
+      await plugin.saveSettings();
+      await plugin.openFitnessView();
+      const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0]?.view;
+      await view.refresh();
+      const root=()=>view.containerEl.querySelector('.fitness-root');
+      const button=text=>[...root().querySelectorAll('button')].find(b=>b.textContent.trim()===text);
+      const results=()=>app.vault.getMarkdownFiles().filter(f=>f.path.startsWith(dirs.resultsFolder+'/'));
+      const read=async file=>{
+        const text=await app.vault.read(file);
+        const block=text.match(/\x60{3}fitness-result\s*\n([\s\S]*?)\n\x60{3}/);
+        if(!block)throw new Error('Missing result block');
+        return {text,data:JSON.parse(block[1])};
+      };
+      await waitUntil({message:'Old outcome not shown',predicate:()=>Boolean(root().querySelector('.fitness-result-button.fitness-deviated'))});
+      button('All done').click();
+      await waitUntil({message:'Updated outcome not shown',predicate:()=>Boolean(root().querySelector('.fitness-result-button.fitness-done'))});
+      const updated=await read(originalFile);
+      const countAfterUpdate=results().length;
+      button('Record another workout').click();
+      await waitUntil({message:'New session not ready',predicate:()=>Boolean(button('All done'))&&!root().querySelector('.fitness-result-button.fitness-done')});
+      button('All done').click();
+      await waitUntil({message:'Separate result not saved',predicate:()=>results().length===2&&Boolean(root().querySelector('.fitness-result-button.fitness-done'))});
+      const fresh=await read(results().find(f=>f.path!==originalFile.path));
+      const after=await read(originalFile);
+      return {countAfterUpdate,oldStatus:updated.data.status,oldVersion:updated.data.programVersion,oldTitle:updated.data.workoutTitle,
+        oldTimestamp:updated.data.occurredAt===session.occurredAt,oldPlan:JSON.stringify(updated.data.planSnapshot)===JSON.stringify(oldWorkout),
+        measured:updated.data.measured,notes:updated.text.includes('## Manual note\nKeep this note.')&&updated.text.includes('## Tail\nKeep the tail.'),
+        metadata:updated.text.includes('custom_tag: keep'),unchanged:after.text===updated.text,
+        newVersion:fresh.data.programVersion,newTitle:fresh.data.planSnapshot.title,newSets:fresh.data.planSnapshot.blocks[0].exercises[0].sets,
+        newMeasured:fresh.data.measured??null,total:results().length};
+    });
+    expect(result).toEqual({countAfterUpdate:1,oldStatus:'done',oldVersion:1,oldTitle:'Original workout',oldTimestamp:true,oldPlan:true,
+      measured:[{exerciseId:'push',reps:5}],notes:true,metadata:true,unchanged:true,newVersion:2,newTitle:'Revised workout',newSets:4,newMeasured:null,total:2});
+  });
+
   it('persists settings and re-registers the command after re-enabling', async () => {
     const result=await run(async ({app}) => {
       const id='fitness-tracker';

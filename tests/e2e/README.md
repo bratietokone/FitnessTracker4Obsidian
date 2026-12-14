@@ -18,7 +18,7 @@ OBSIDIAN_E2E_VISIBLE=1 npm run test:e2e
 
 Setup installs the nested locked dependencies once, and after lockfile changes. The test command rebuilds and stages only this plugin's main.js, manifest.json and styles.css in tests/e2e/dist/build; it does not install dependencies or copy into a personal vault. Omit OBSIDIAN_E2E_VISIBLE to run the test window hidden. CI only validates lock integrity/consistency, runs a dry-run npm ci, checks syntax, stages the build and audits both locks. It does not execute the desktop scenarios.
 
-Initial scenarios: plugin registration, real workout screen, sample program creation, calendar-based selection and manual day override, saving a result, and settings persistence after disable/enable. Tests operate on synthetic files; no OS clipboard, downloads, external AI calls or native file-picker interaction. Do not add native paste shortcuts in the ordinary suite. Failure screenshots and state dumps in tests/e2e/dist/integration-test-failures are private until inspected.
+Initial scenarios: plugin registration, real workout screen, sample program creation, calendar-based selection and manual day override, saving a result, settings persistence after disable/enable, and preserving historical plans, measured data and manual notes while recording a separate session from a revised program. Tests operate on synthetic files; no OS clipboard, downloads, external AI calls or native file-picker interaction. Do not add native paste shortcuts in the ordinary suite. Failure screenshots and state dumps in tests/e2e/dist/integration-test-failures are private until inspected.
 
 ## Dependencies
 
@@ -28,4 +28,4 @@ The nested lock is derived from the verified Linker E2E dependency set: obsidian
 npm --prefix tests/e2e audit --package-lock-only
 ```
 
-No desktop result is claimed until the maintainer has executed the suite. Add independent regression scenarios for program editing/version history, deletion, recovery days, deviation forms, repeated sessions, AI exchange review and consent, malformed inputs and narrow layouts in subsequent steps.
+No desktop result is claimed until the maintainer has executed the suite. Add independent regression scenarios for program editor/version history, deletion, recovery days, deviation forms, repeated sessions, AI exchange review and consent, malformed inputs and narrow layouts in subsequent steps.

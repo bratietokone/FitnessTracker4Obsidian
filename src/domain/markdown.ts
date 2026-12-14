@@ -1,5 +1,6 @@
 import { parseYaml, stringifyYaml } from 'obsidian';
 import { parseProgramJson, validateResult, validateProgram } from './validation';
+import { withSessionOutcome, type SessionOutcome } from './session';
 import type { TrainingProgram, SessionResult, Workout, Block, Prescription } from './types';
 
 const fence = (type: string) => new RegExp('\\x60{3}' + type + '\\s*\\n([\\s\\S]*?)\\n\\x60{3}', 'i');
@@ -74,8 +75,16 @@ export function loadProgramMarkdown(markdown:string):TrainingProgram {
   if(meta.type && meta.type!=='fitness-program')throw new Error('Incorrect frontmatter type');
   return parseProgramJson(raw);
 }
+function resultBlock(markdown: string): RegExpMatchArray {
+  const matches = [...markdown.matchAll(/^\x60{3}fitness-result[ \t]*\r?\n([\s\S]*?)\r?\n\x60{3}[ \t]*(?=\r?$)/gmi)];
+  if (matches.length !== 1) throw new Error('Expected exactly one fitness-result block');
+  // Also reject a second opening fence that lacks a closing fence.
+  if ([...markdown.matchAll(/^\x60{3}fitness-result[ \t]*\r?$/gmi)].length !== 1)
+    throw new Error('Ambiguous fitness-result block');
+  return matches[0];
+}
 export function loadResultMarkdown(markdown:string):SessionResult{
-  const raw:unknown=JSON.parse(extract(markdown,'fitness-result'));
+  const raw:unknown=JSON.parse(resultBlock(markdown)[1]);
   if(!validateResult(raw))throw new Error('Invalid workout result');
   return raw;
 }
@@ -111,4 +120,57 @@ export function resultToMarkdown(r:SessionResult):string {
     'workout_title: '+quoted(r.workoutTitle),'occurred_at: '+quoted(r.occurredAt),
     'status: '+r.status,'deviation_type: '+quoted(r.deviationType||''),'reason: '+quoted(r.reason||''),
     '---','','# '+r.workoutTitle,'',r.comment||'','','```fitness-result',JSON.stringify(r,null,2),'```',''].join('\n');
+}
+
+
+/** Update only the managed outcome fields, preserving manual text and unknown metadata. */
+export function updateResultMarkdown(markdown: string, expectedId: string, outcome: SessionOutcome): string {
+  const existing = loadResultMarkdown(markdown);
+  if (existing.id !== expectedId) throw new Error('Session ID mismatch');
+  const updated = withSessionOutcome(existing, outcome);
+  const block = resultBlock(markdown);
+  const front = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*\r?\n/.exec(markdown);
+  if (!front || front[0].length > block.index!) throw new Error('Invalid result frontmatter');
+  const newline = front[0].includes('\r\n') ? '\r\n' : '\n';
+  const values: Record<string,string> = {
+    status:updated.status, deviation_type:quoted(updated.deviationType ?? ''), reason:quoted(updated.reason ?? '')
+  };
+  const lines = front[1].split(/\r?\n/);
+  const before = frontmatter(markdown);
+  for (const [key,value] of Object.entries(values)) {
+    const indices = lines.flatMap((line,index)=>line.startsWith(key+':')?[index]:[]);
+    if (indices.length > 1) throw new Error('Duplicate result property: '+key);
+    if (indices.length === 0) {
+      if (Object.prototype.hasOwnProperty.call(before,key)) throw new Error('Unsupported result property syntax: '+key);
+      lines.push(key+': '+value);
+    } else {
+      const index = indices[0];
+      // Generated outcome properties are single-line scalars. Refuse to overwrite
+      // an edited multiline value rather than accidentally consuming user content.
+      if (/^[ \t]+\S/.test(lines[index+1] ?? '') || /^[|>]/.test(lines[index].slice(key.length+1).trim()))
+        throw new Error('Unsupported multiline result property: '+key);
+      lines[index]=key+': '+value;
+    }
+  }
+  const header = ['---', ...lines, '---', ''].join(newline);
+  // Check that no unrelated parsed YAML property was changed by the line edit.
+  const after = frontmatter(header);
+  for (const key of Object.keys(before)) {
+    if (!(key in values) && JSON.stringify(before[key]) !== JSON.stringify(after[key]))
+      throw new Error('Result metadata would change: '+key);
+  }
+  if (after.status !== updated.status || after.deviation_type !== (updated.deviationType ?? '') ||
+      after.reason !== (updated.reason ?? '')) throw new Error('Could not update result properties safely');
+  const blockStart=block.index!;
+  let body=markdown.slice(front[0].length,blockStart);
+  const generatedBody = (result: SessionResult) =>
+    ['', '# '+result.workoutTitle, '', result.comment ?? '', '', ''].join('\n').replace(/\n/g,newline);
+  const oldBody=generatedBody(existing);
+  // Only replace an unchanged generated prefix; edited prose remains verbatim.
+  if (body.startsWith(oldBody)) body=generatedBody(updated)+body.slice(oldBody.length);
+  const replacement=['```fitness-result',JSON.stringify(updated,null,2).replace(/\n/g,newline),'```'].join(newline);
+  const output=header+body+replacement+markdown.slice(blockStart+block[0].length);
+  // Refuse ambiguous output (e.g. a comment containing another result fence).
+  loadResultMarkdown(output);
+  return output;
 }

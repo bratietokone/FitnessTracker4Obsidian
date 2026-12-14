@@ -18,7 +18,7 @@ function loadTypescript(path){
   try {loaded._compile(compiled,path);return loaded.exports;}
   finally {Module._load=original;}
 }
-const {loadProgramMarkdown,programToAiExchange,programToMarkdown,resultToMarkdown,loadResultMarkdown}
+const {loadProgramMarkdown,programToAiExchange,programToMarkdown,resultToMarkdown,loadResultMarkdown,updateResultMarkdown}
   =loadTypescript('src/domain/markdown.ts');
 
 const program={format:'fitness-plan',schemaVersion:1,id:'home-8-days',version:1,
@@ -68,4 +68,54 @@ test('session result survives Markdown serialization',()=>{
     status:'partial',deviationType:'partial',reason:'time',comment:'One set only',
     planSnapshot:program.days[0]};
   assert.deepEqual(loadResultMarkdown(resultToMarkdown(result)),result);
+});
+
+const {createSessionResult,withSessionOutcome}=loadTypescript('src/domain/session.ts');
+const originalSession={
+  format:'fitness-result',schemaVersion:1,id:'session-history',programId:program.id,programVersion:1,
+  workoutId:'day-1',workoutTitle:program.days[0].title,occurredAt:'2026-11-08T08:00:00+03:00',
+  status:'partial',deviationType:'partial',reason:'time',comment:'Original comment',
+  planSnapshot:program.days[0],measured:[{exerciseId:'push-1',reps:5}]
+};
+test('updating an outcome preserves the frozen plan, identity and measured values',()=>{
+  const edited=withSessionOutcome(originalSession,{status:'done'});
+  const expected={...originalSession,status:'done'};
+  delete expected.deviationType;delete expected.reason;delete expected.comment;
+  assert.deepEqual(edited,expected);
+  assert.equal(originalSession.status,'partial');
+  const next=structuredClone(program);next.version=2;next.days[0].title='Revised workout';
+  const separate=createSessionResult(next,next.days[0],{status:'done'});
+  assert.equal(separate.programVersion,2);
+  assert.equal(separate.planSnapshot.title,'Revised workout');
+  assert.equal(separate.measured,undefined);
+  assert.notEqual(separate.id,originalSession.id);
+  next.days[0].title='Later edit';
+  assert.equal(separate.planSnapshot.title,'Revised workout');
+});
+test('editing a result preserves manual notes, custom YAML and measured data',()=>{
+  const text=resultToMarkdown(originalSession)
+    .replace('status: partial','custom_tag: "keep me"\n# private annotation\nstatus: partial')
+    .replace('Original comment\n\n','Original comment\n\n## Manual note\nKeep this text.\n\n')
+    +'\n## Trailing note\nKeep this too.\n';
+  const updated=updateResultMarkdown(text,originalSession.id,{status:'modified',reason:'equipment',comment:'Changed comment'});
+  const saved=loadResultMarkdown(updated);
+  assert.deepEqual(saved,withSessionOutcome(originalSession,{status:'modified',reason:'equipment',comment:'Changed comment'}));
+  assert.match(updated,/custom_tag: "keep me"\n# private annotation/);
+  assert.match(updated,/## Manual note\nKeep this text\./);
+  assert.match(updated,/## Trailing note\nKeep this too\./);
+  assert.match(updated,/^status: modified$/m);
+  assert.match(updated,/^reason: "equipment"$/m);
+});
+test('unedited generated comment is synchronized, including CRLF files',()=>{
+  const text=resultToMarkdown(originalSession).replace(/\n/g,'\r\n');
+  const updated=updateResultMarkdown(text,originalSession.id,{status:'done'});
+  assert.ok(!updated.includes('Original comment'));
+  assert.ok(!/(?<!\r)\n/.test(updated));
+  assert.deepEqual(loadResultMarkdown(updated),withSessionOutcome(originalSession,{status:'done'}));
+});
+test('result update fails closed on identity mismatch, ambiguous fences or unsafe YAML',()=>{
+  const text=resultToMarkdown(originalSession);
+  assert.throws(()=>updateResultMarkdown(text,'wrong-id',{status:'done'}),/Session ID mismatch/);
+  assert.throws(()=>updateResultMarkdown(text+text,originalSession.id,{status:'done'}),/fitness-result block/);
+  assert.throws(()=>updateResultMarkdown(text.replace('status: partial','status: >-\n  partial'),originalSession.id,{status:'done'}),/multiline/);
 });

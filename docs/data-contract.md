@@ -7,3 +7,7 @@ Each training session will be saved in its own Markdown file in a user-chosen `r
 Observed repetitions, weights, speed, incline and duration must be stored only if actually measured or entered. A one-click Done response cannot fabricate measured strength progress.
 
 External AI transfer is a localized single-file exchange format, distinct from the internal program file layout. Import requires structural validation and a diff preview; it never overwrites results.
+
+## Existing session edits
+
+An explicit update changes only status, deviation type, reason and comment. Session ID, timestamp, program version, workout identity, frozen plan and measured values remain those in the existing result file, including edits made since the view loaded. Unknown frontmatter and manual Markdown are preserved. The unchanged generated comment prefix is synchronized; edited prose is left intact even if it differs from the structured comment. Ambiguous result blocks or unsafe managed YAML syntax are rejected without rewriting the file. A separate new session uses the current plan version and has no fabricated measurements.
