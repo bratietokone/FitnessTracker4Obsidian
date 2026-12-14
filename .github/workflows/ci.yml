@@ -106,6 +106,27 @@ jobs:
           if-no-files-found: error
       - run: npm run validate
       - run: npm run typecheck
+      - name: Audit historical Obsidian 1.13 API declarations (advisory)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Exact official npm releases, declaration-only; never install or run
+          # older application/dependency code or change the project's lockfiles.
+          temp=$(mktemp -d "$PWD/node_modules/.fitness-api-audit.XXXXXX")
+          trap 'rm -rf -- "$temp"' EXIT
+          for version in 1.13.1 1.13.2; do
+            mkdir "$temp/$version"
+            if npm pack "obsidian@$version" --ignore-scripts --registry=https://registry.npmjs.org --pack-destination "$temp/$version" --quiet &&
+              tar -xzf "$temp/$version/obsidian-$version.tgz" -C "$temp/$version" package/obsidian.d.ts; then
+              if node scripts/check-obsidian-api.cjs "$temp/$version/package/obsidian.d.ts"; then
+                echo "Compatibility declaration audit $version: PASS"
+              else
+                echo "::warning::Compatibility declaration audit $version: FAIL (candidate floor, not the current manifest)"
+              fi
+            else
+              echo "::warning::Compatibility declaration audit $version: UNAVAILABLE"
+            fi
+          done
       - run: npm run lint
       - run: npm run build
       - run: npm test

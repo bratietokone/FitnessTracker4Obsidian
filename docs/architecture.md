@@ -1,6 +1,6 @@
 # Architecture — design baseline
 
-Status: **draft**. The approved browser UI prototype v0.7 is the visual reference; the MVP is implemented in the feature branch and has passed seven desktop regression cases after both extractions (82055fd).
+Status: **draft**. The approved browser UI prototype v0.7 is the visual reference; the MVP is implemented in the feature branch and has passed eight desktop regression cases after the declarative settings migration (f44f893).
 
 ## Principles
 
