@@ -21,6 +21,7 @@ export class FitnessView extends ItemView {
   private readonly session:SessionController;
   private readonly training:TrainingTab;
   private readonly ai: AiExchangeTab;
+  private progressRender:AbortController|null=null;
   private readonly progressFilters:ProgressFilters={period:'30',programId:undefined,from:'',to:''};
 
   constructor(leaf: WorkspaceLeaf, private readonly plugin: FitnessTrackerPlugin) {
@@ -49,11 +50,15 @@ export class FitnessView extends ItemView {
   private t(key: string): string { return viewText(this.locale,key); }
   async onOpen(): Promise<void> { await this.draw(); }
   async onClose(): Promise<void> {
+    this.progressRender?.abort();
+    this.progressRender=null;
     this.training.dispose();
   }
   async refresh(): Promise<void> { await this.draw(); }
 
   private async draw(): Promise<void> {
+    this.progressRender?.abort();
+    this.progressRender=null;
     this.training.dispose();
     const root=this.containerEl.children[1] as HTMLElement;
     root.empty(); root.addClass('fitness-root');
@@ -113,8 +118,16 @@ export class FitnessView extends ItemView {
         void this.plugin.saveSettings().then(()=>this.draw());});
   }
   private async renderProgress(root:HTMLElement):Promise<void> {
-    await renderProgress(root,this.app,this.repo,key=>this.t(key),this.locale,this.progressFilters,
-      this.plugin.settings.activeProgramId,this.plugin.settings.programCycleStartDates||{});
+    const controller=new AbortController();
+    this.progressRender=controller;
+    try {
+      await renderProgress(root,this.app,this.repo,key=>this.t(key),this.locale,this.progressFilters,
+        this.plugin.settings.activeProgramId,this.plugin.settings.programCycleStartDates||{},controller.signal);
+    } catch(error) {
+      controller.abort();
+      if(this.progressRender===controller)this.progressRender=null;
+      throw error;
+    }
   }
   private async renderProfile(root:HTMLElement):Promise<void> {
     await renderProfile(root,key=>this.t(key),this.plugin.settings.aiContext,()=>this.locale,()=>this.plugin.saveSettings());

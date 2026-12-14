@@ -17,8 +17,9 @@ export interface ProgressFilters {
   to:string;
 }
 
-export async function renderProgress(root:HTMLElement,app:App,repo:FitnessRepository,t:ViewText,locale:UiLocale,filters:ProgressFilters,activeId:string|undefined,anchors:Record<string,string>):Promise<void> {
+export async function renderProgress(root:HTMLElement,app:App,repo:FitnessRepository,t:ViewText,locale:UiLocale,filters:ProgressFilters,activeId:string|undefined,anchors:Record<string,string>,signal:AbortSignal):Promise<void> {
   const [programs,entries]=await Promise.all([repo.readPrograms(),repo.readResults()]);
+  if(signal.aborted)return;
   const byId=new Map(programs.map(e=>[e.program.id,e.program]));
   const names=new Map(programs.map(e=>[e.program.id,e.program.title]));
   for(const {result} of entries){
@@ -63,7 +64,12 @@ export async function renderProgress(root:HTMLElement,app:App,repo:FitnessReposi
     if(!cycleAvailable&&filters.period==='cycle')filters.period='30';
     periodSelect.value=filters.period;
   }
+  let disposeChart:()=>void=()=>{};
+  signal.addEventListener('abort',()=>disposeChart(),{once:true});
   function draw():void {
+    if(signal.aborted)return;
+    disposeChart();
+    disposeChart=()=>{};
     select.title=select.selectedOptions[0]?.textContent??'';
     periodSelect.title=periodSelect.selectedOptions[0]?.textContent??'';
     dates.hidden=filters.period!=='custom';
@@ -90,7 +96,7 @@ export async function renderProgress(root:HTMLElement,app:App,repo:FitnessReposi
       card.createEl('strong',{text:String(counts[key]),cls:'fitness-metric-value'});
     }
     renderCompletion(content,t,counts);
-    renderActivity(content,t,locale,sessions,range);
+    disposeChart=renderActivity(content,t,locale,sessions,range);
     const details=content.createEl('details',{cls:'fitness-panel fitness-surface fitness-journal'});
     const summary=details.createEl('summary');
     decorativeIcon(summary,'history','fitness-surface-icon');

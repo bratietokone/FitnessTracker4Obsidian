@@ -485,7 +485,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
               const values=[...pane.querySelectorAll('.fitness-metric-value')];
               counts=values.map(el=>Number(el.textContent));
               const tops=values.map(el=>el.getBoundingClientRect().top);
-              const rowSize=size>560?4:2;
+              const rowSize=size>640?4:2;
               metricLayouts.push(tops.every((top,i)=>Math.abs(top-tops[Math.floor(i/rowSize)*rowSize])<1));
               const journal=pane.querySelector('.fitness-journal');collapsed=!journal.open;journal.open=true;
               journalCount=journal.querySelectorAll('.fitness-journal-entry').length;
@@ -557,7 +557,40 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         const empty=read();
         const emptyRate=pane.querySelector('.fitness-completion-value').textContent;
         change(selects()[0],program.id);change(selects()[1],'30');
-        return {checks,counts,collapsed,journalCount,activeProtected,selectThemes,metricLayouts,chartSelection,chartDates,ticks,consistentSelectors,defaultPeriod,defaultRate,activity,allTime,allPrograms,cycleDisabled,otherProgram,activeUnchanged,invalidNoCounts,empty,emptyRate};
+        // Real transition: keep the same rendered chart, selection and filters
+        // while shrinking and expanding the pane, using the Russian labels.
+        plugin.settings.language='ru';
+        const resizeChecks=[];
+        try{
+          await view.refresh();
+          await waitUntil({message:'Russian progress not ready',predicate:()=>Boolean(pane.querySelector('.fitness-activity-plot'))});
+          const currentPlot=pane.querySelector('.fitness-activity-plot');
+          const selected=currentPlot.querySelector('button[aria-pressed="true"]');
+          const interval=pane.querySelector('.fitness-activity-detail-date').textContent;
+          const fields=pane.querySelector('.fitness-progress-fields');
+          const metrics=pane.querySelector('.fitness-metrics');
+          const selectedVisible=()=>{
+            const a=currentPlot.getBoundingClientRect(),b=selected.getBoundingClientRect();
+            return b.left>=a.left-1&&b.right<=a.left+currentPlot.clientWidth+1;
+          };
+          for(const size of [700,569,480,390,320,700]){
+            pane.style.width=size+'px';pane.style.maxWidth=size+'px';
+            await waitUntil({message:'Selected interval clipped at '+size,predicate:selectedVisible});
+            const columns=el=>getComputedStyle(el).gridTemplateColumns.split(' ').length;
+            const labels=[...metrics.querySelectorAll('.fitness-metric-label > span:last-child')];
+            const fits=labels.every(el=>el.scrollWidth<=el.clientWidth+1);
+            const shell=pane.querySelector('.fitness-shell');
+            const shellBounds=shell.getBoundingClientRect(),paneBounds=pane.getBoundingClientRect();
+            resizeChecks.push({size,metrics:columns(metrics),fields:columns(fields),fits,
+              noOverflow:pane.scrollWidth<=pane.clientWidth+1&&shellBounds.left>=paneBounds.left-1&&shellBounds.right<=paneBounds.right+1,
+              preserved:pane.querySelector('.fitness-activity-plot')===currentPlot&&selected.getAttribute('aria-pressed')==='true'&&pane.querySelector('.fitness-activity-detail-date').textContent===interval});
+          }
+        }finally{
+          plugin.settings.language='en';
+          pane.style.width='700px';pane.style.maxWidth='700px';
+          await view.refresh();
+        }
+        return {checks,counts,collapsed,journalCount,activeProtected,selectThemes,metricLayouts,chartSelection,chartDates,ticks,consistentSelectors,defaultPeriod,defaultRate,activity,allTime,allPrograms,cycleDisabled,otherProgram,activeUnchanged,invalidNoCounts,empty,emptyRate,resizeChecks};
       }finally{
         pane.style.width=width;pane.style.maxWidth=max;
         await go('Training','.fitness-training-selector');
@@ -588,6 +621,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
     expect(result.invalidNoCounts).toBe(true);
     expect(result.empty).toEqual([0,0,0,0]);
     expect(result.emptyRate).toBe('—');
+    expect(result.resizeChecks).toEqual([700,569,480,390,320,700].map(size=>({size,metrics:size>640?4:2,fields:size>640?2:1,fits:true,noOverflow:true,preserved:true})));
   });
 
   it('navigates through More in a narrow pane and restores the desktop destinations', async () => {

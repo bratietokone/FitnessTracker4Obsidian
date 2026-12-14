@@ -25,9 +25,9 @@ export function renderCompletion(parent:HTMLElement,t:ViewText,counts:OutcomeCou
 }
 
 /** Calendar ordinals are formatted in UTC to avoid shifting the date locally. */
-export function renderActivity(parent:HTMLElement,t:ViewText,locale:UiLocale,results:readonly SessionResult[],range:DayRange):void {
+export function renderActivity(parent:HTMLElement,t:ViewText,locale:UiLocale,results:readonly SessionResult[],range:DayRange):()=>void {
   const card=surface(parent,t('activityTitle'),'chart-column');
-  if(!results.length){card.createEl('p',{text:t('empty'),cls:'fitness-muted'});return;}
+  if(!results.length){card.createEl('p',{text:t('empty'),cls:'fitness-muted'});return ()=>{};}
   const bins=activityByRange(results,range);
   const totals=bins.map(b=>Object.values(b.counts).reduce((a,b)=>a+b,0));
   const maximum=Math.max(1,...totals);
@@ -56,8 +56,22 @@ export function renderActivity(parent:HTMLElement,t:ViewText,locale:UiLocale,res
   }
   const detail=card.createDiv({cls:'fitness-activity-detail',attr:{'aria-live':'polite','aria-atomic':'true'}});
   const controls:HTMLButtonElement[]=[];
+  let selectedIndex=bins.length-1;
+  // Scroll only the plot, never the outer Obsidian pane.
+  function revealSelection():void {
+    const selected=controls[selectedIndex];
+    if(!selected||!plot.clientWidth)return;
+    const viewport=plot.getBoundingClientRect();
+    const bounds=selected.getBoundingClientRect();
+    const left=viewport.left+plot.clientLeft+2;
+    const right=viewport.left+plot.clientLeft+plot.clientWidth-2;
+    if(bounds.left<left)plot.scrollLeft+=bounds.left-left;
+    else if(bounds.right>right)plot.scrollLeft+=bounds.right-right;
+  }
   function select(index:number):void {
+    selectedIndex=index;
     controls.forEach((control,i)=>control.setAttribute('aria-pressed',String(i===index)));
+    revealSelection();
     const bin=bins[index];
     detail.empty();
     const from=format(bin.start,full),to=format(bin.end,full);
@@ -92,7 +106,10 @@ export function renderActivity(parent:HTMLElement,t:ViewText,locale:UiLocale,res
     column.addEventListener('click',()=>select(i));
   });
   select(bins.length-1);
-  // Show the most recent interval in narrow panes without moving the page.
-  plot.scrollLeft=plot.scrollWidth;
+  // Re-evaluate the selected column after a live pane resize. Do not redraw
+  // the chart or reset the chosen interval, and allow manual scrolling.
+  const observer=new ResizeObserver(()=>revealSelection());
+  observer.observe(plot);
   card.createEl('p',{text:t('activityHint'),cls:'fitness-hint'});
+  return ()=>observer.disconnect();
 }
