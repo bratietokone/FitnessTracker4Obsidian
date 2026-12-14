@@ -85,3 +85,10 @@ Use compact inherited typography, small Lucide icons, neutral rounded surfaces, 
 - [ ] AI: clear export/import cards, labeled native selects, explicit consent, neutral review panel and existing confirmation workflow.
 - [ ] Profile: training context and optional health fields separate; clearly explain export scope.
 - [ ] Check the four pages in both themes and at 700, 390 and 320 CSS px, including long names and touch targets. New E2E test covers desktop and narrow-pane layout; actual mobile verification remains open.
+
+## Native select popup regression
+
+At 3655644, CI 49403926397 passed and installed Obsidian 1.15.1 E2E passed 11/11 (4.87 s). The maintainer accepted the other screen visuals except for a light native program dropdown with light text in the dark theme on Progress. Apply the same explicit option foreground and opaque background to all workspace and editor selectors. The new automated check compares computed option colors and color-scheme in Training, Progress and AI under both theme classes. It does not capture the OS-native popup.
+
+- [ ] Open the program dropdown with at least two programs in dark and light themes on Linux, on Training and Progress. Both selected and unselected options must be legible.
+- [ ] Check the AI mode/language selectors and the deviation reason dropdown in both themes. Keep the integrated, transparent appearance of closed program selectors.

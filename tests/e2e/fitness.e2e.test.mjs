@@ -449,6 +449,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       const fence=String.fromCharCode(96).repeat(3);
       const serialize=(kind,value)=>fence+kind+'\n'+JSON.stringify(value)+'\n'+fence+'\n';
       await app.vault.create(dirs.programsFolder+'/layout-program.md',serialize('fitness-plan',program));
+      await app.vault.create(dirs.programsFolder+'/layout-alternative.md',serialize('fitness-plan',{...program,id:'layout-alternative',title:'Alternative program'}));
       for(const [i,status] of ['done','partial','modified','skipped','recovery'].entries()){
         const snapshot=status==='recovery'?{id:'day-2',title:'Recovery',kind:'recovery',blocks:[]}:workout;
         const entry={format:'fitness-result',schemaVersion:1,id:'layout-result-'+i,programId:program.id,programVersion:1,workoutId:snapshot.id,workoutTitle:snapshot.title,occurredAt:new Date(Date.now()-i*86400000).toISOString(),status,planSnapshot:snapshot};
@@ -468,7 +469,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         target.click();
         await waitUntil({message:label+' not ready',predicate:()=>Boolean(pane.querySelector(selector))});
       };
-      const checks=[];
+      const checks=[],selectThemes=[];
       let counts,collapsed,journalCount,activeProtected;
       try{
         for(const size of [700,390,320]){
@@ -486,7 +487,39 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
             checks.push({size,label,noOverflow,touch:size>480||targets.every(b=>b.getBoundingClientRect().height>=44&&b.getBoundingClientRect().width>=44)});
           }
         }
-        return {checks,counts,collapsed,journalCount,activeProtected};
+        // Computed option colors are testable; the operating system's native
+        // popup itself still needs manual visual verification.
+        const body=pane.ownerDocument.body;
+        const wasLight=body.classList.contains('theme-light'),wasDark=body.classList.contains('theme-dark');
+        const probe=pane.ownerDocument.createElement('span');
+        probe.style.cssText='position:absolute;visibility:hidden;background-color:var(--background-primary);color:var(--text-normal)';
+        try{
+          pane.style.width='700px';pane.style.maxWidth='700px';
+          for(const [label,selector] of [['Training','.fitness-training-selector select'],['Progress','.fitness-progress-selector select'],['Work with AI','.fitness-ai-consent']]){
+            await go(label,selector);
+            pane.appendChild(probe);
+            for(const theme of ['light','dark']){
+              body.classList.toggle('theme-light',theme==='light');
+              body.classList.toggle('theme-dark',theme==='dark');
+              const expected=getComputedStyle(probe);
+              const selects=[...pane.querySelectorAll('.fitness-content select')];
+              const options=selects.flatMap(s=>[...s.options]);
+              selectThemes.push({
+                label,theme,
+                scheme:selects.length>0&&selects.every(s=>getComputedStyle(s).colorScheme===theme),
+                options:options.length>=2&&options.every(o=>{
+                  const style=getComputedStyle(o);
+                  return style.backgroundColor===expected.backgroundColor&&style.backgroundColor!=='rgba(0, 0, 0, 0)'&&style.color===expected.color;
+                })
+              });
+            }
+          }
+        }finally{
+          probe.remove();
+          body.classList.toggle('theme-light',wasLight);
+          body.classList.toggle('theme-dark',wasDark);
+        }
+        return {checks,counts,collapsed,journalCount,activeProtected,selectThemes};
       }finally{
         pane.style.width=width;pane.style.maxWidth=max;
         await go('Training','.fitness-training-selector');
@@ -498,6 +531,8 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
     expect(result.activeProtected).toBe(true);
     expect(result.checks).toHaveLength(12);
     expect(result.checks.every(c=>c.noOverflow&&c.touch)).toBe(true);
+    expect(result.selectThemes).toHaveLength(6);
+    expect(result.selectThemes.filter(c=>!c.scheme||!c.options)).toEqual([]);
   });
 
   it('navigates through More in a narrow pane and restores the desktop destinations', async () => {
