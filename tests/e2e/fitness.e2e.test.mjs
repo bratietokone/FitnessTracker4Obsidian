@@ -45,7 +45,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       await waitUntil({message:'Sample program did not render',predicate:()=>tiles().length===2 && Boolean(byText('All done'))});
       const initial=selected()?.querySelector('.fitness-day-index')?.textContent;
       const singleRow=getComputedStyle(root().querySelector('.fitness-day-tiles')).flexWrap==='nowrap';
-      const nav=[...root().querySelectorAll('.fitness-tabs button')];
+      const nav=[...root().querySelectorAll('.fitness-tabs button')].filter(b=>b.getClientRects().length>0);
       const navIcons=nav.length===5&&nav.every(b=>Boolean(b.querySelector('.fitness-tab-icon svg')));
       const selectedNav=nav.filter(b=>b.getAttribute('aria-pressed')==='true').map(b=>b.textContent.trim());
       const combinedSelector=Boolean(root().querySelector('.fitness-training-selector > select'))&&Boolean(root().querySelector('.fitness-training-selector .fitness-day-tiles'));
@@ -55,7 +55,13 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       const integratedSelector=programSelectorStyle.borderTopWidth==='0px'&&programSelectorStyle.boxShadow==='none'&&Boolean(programSelect.getAttribute('aria-label'))&&Boolean(root().querySelector('.fitness-cycle-length')?.textContent.includes('2'));
       const unrecorded=root().querySelector('.fitness-result-status')?.textContent.trim()==='Not recorded';
       const requiredOpen=root().querySelector('.fitness-required')?.open===true;
-      const exerciseRows=Boolean(root().querySelector('.fitness-exercise-link .fitness-exercise-name'))&&Boolean(root().querySelector('.fitness-exercise-link .fitness-muted'));
+      const exerciseRows=Boolean(root().querySelector('.fitness-exercise-link .fitness-exercise-name'))&&Boolean(root().querySelector('.fitness-exercise-link .fitness-muted'))&&Boolean(root().querySelector('.fitness-exercise-link .fitness-exercise-info svg'))&&!root().querySelector('.fitness-exercise-link-icon')&&!root().querySelector('.fitness-block-inner .fitness-hint');
+      const compactBlockCount=root().querySelector('.fitness-required .fitness-block-count')?.textContent==='2';
+      root().querySelector('.fitness-exercise-link').click();
+      await waitUntil({message:'Exercise instructions did not open',predicate:()=>Boolean(document.querySelector('.fitness-exercise-dialog'))});
+      const exerciseModal=document.querySelector('.fitness-exercise-dialog');
+      const exerciseOpened=exerciseModal.textContent.includes('Push-ups');
+      [...exerciseModal.querySelectorAll('button')].find(b=>b.textContent.trim()==='Cancel').click();
       const resultGrid=getComputedStyle(root().querySelector('.fitness-result-buttons')).display==='grid';
       const programId=plugin.settings.activeProgramId;
       if(!programId) throw new Error('Sample program not active');
@@ -88,12 +94,19 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
           pane.style.maxWidth=width+'px';
           await waitUntil({message:'Narrow pane not laid out',predicate:()=>pane.clientWidth<=width&&pane.clientWidth>0});
           const actions=[...pane.querySelectorAll('.fitness-result-button')];
-          const navButtons=[...pane.querySelectorAll('.fitness-tabs button')];
+          const navButtons=[...pane.querySelectorAll('.fitness-tabs button')].filter(b=>b.getClientRects().length>0);
+          const more=pane.querySelector('.fitness-tab-more');
+          const compactNav=navButtons.map(b=>b.textContent.trim()).join('|')==='Training|Programs|Progress|More';
+          more.click();
+          const secondaryNav=[...pane.querySelectorAll('.fitness-tab-secondary')];
+          const disclosure=more.getAttribute('aria-expanded')==='true'&&secondaryNav.every(b=>b.getBoundingClientRect().height>=44)&&secondaryNav.map(b=>b.textContent.trim()).join('|')==='Work with AI|Profile';
+          more.click();
+          const collapsed=more.getAttribute('aria-expanded')==='false'&&secondaryNav.every(b=>b.getClientRects().length===0);
           const dayButtons=tiles();
           const selector=pane.querySelector('.fitness-training-selector > select');
           const secondary=[...pane.querySelectorAll('.fitness-result-secondary button')];
           narrowChecks.push({
-            width,
+            width,compactNav,disclosure,collapsed,
             noPageOverflow:pane.scrollWidth<=pane.clientWidth+1,
             touchTargets:[...actions,...navButtons,...dayButtons,selector,...secondary].every(b=>b.getBoundingClientRect().height>=44&&b.getBoundingClientRect().width>=44),
             dayRow:getComputedStyle(pane.querySelector('.fitness-day-tiles')).flexWrap==='nowrap',
@@ -108,12 +121,12 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       const match=markdown.match(/\x60\x60\x60fitness-result\s*\n([\s\S]*?)\n\x60\x60\x60/);
       if(!match) throw new Error('Missing result data block');
       const saved=JSON.parse(match[1]);
-      return {initial,scheduled,manual,singleRow,navIcons,selectedNav,combinedSelector,dayIcons,integratedSelector,unrecorded,savedIndicator,visibleSavedState,narrowChecks,requiredOpen,exerciseRows,resultGrid,recoveryCard,programIdMatches:saved.programId===programId,
+      return {initial,scheduled,manual,singleRow,navIcons,selectedNav,combinedSelector,dayIcons,integratedSelector,unrecorded,savedIndicator,visibleSavedState,narrowChecks,requiredOpen,exerciseRows,compactBlockCount,exerciseOpened,resultGrid,recoveryCard,programIdMatches:saved.programId===programId,
         workoutId:saved.workoutId,status:saved.status,version:saved.programVersion,
         snapshotTitle:saved.planSnapshot.title,anchorUnchanged:plugin.settings.programCycleStartDates[programId]===dateKey,
         resultCount:results().length};
     });
-    expect(result).toEqual({initial:'1',scheduled:'2',manual:'1',singleRow:true,navIcons:true,selectedNav:['Training'],combinedSelector:true,dayIcons:true,integratedSelector:true,unrecorded:true,savedIndicator:true,visibleSavedState:true,narrowChecks:[{width:390,noPageOverflow:true,touchTargets:true,dayRow:true,stacked:false},{width:320,noPageOverflow:true,touchTargets:true,dayRow:true,stacked:true}],requiredOpen:true,exerciseRows:true,resultGrid:true,recoveryCard:true,programIdMatches:true,
+    expect(result).toEqual({initial:'1',scheduled:'2',manual:'1',singleRow:true,navIcons:true,selectedNav:['Training'],combinedSelector:true,dayIcons:true,integratedSelector:true,unrecorded:true,savedIndicator:true,visibleSavedState:true,narrowChecks:[{width:390,compactNav:true,disclosure:true,collapsed:true,noPageOverflow:true,touchTargets:true,dayRow:true,stacked:false},{width:320,compactNav:true,disclosure:true,collapsed:true,noPageOverflow:true,touchTargets:true,dayRow:true,stacked:true}],requiredOpen:true,exerciseRows:true,compactBlockCount:true,exerciseOpened:true,resultGrid:true,recoveryCard:true,programIdMatches:true,
       workoutId:'day-1',status:'done',version:1,snapshotTitle:'Upper body',anchorUnchanged:true,resultCount:1});
   });
 
@@ -424,6 +437,39 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
     expect(result.rejected).toBe(true);
     expect(result.path).toBe('E2E-settings/results');
     expect(result.policy).toBe(result.expectedPolicy);
+  });
+
+  it('navigates through More in a narrow pane and restores the desktop destinations', async () => {
+    const result=await run(async ({app,lib:{waitUntil}})=>{
+      const plugin=app.plugins.plugins['fitness-tracker'];
+      await plugin.openFitnessView();
+      const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0]?.view;
+      await view.refresh();
+      const pane=view.containerEl.querySelector('.fitness-root');
+      const originalWidth=pane.style.width,originalMax=pane.style.maxWidth;
+      const nav=()=>pane.querySelector('.fitness-tabs');
+      const more=()=>nav().querySelector('.fitness-tab-more');
+      const destination=text=>[...nav().querySelectorAll('button')].find(b=>b.textContent.trim()===text);
+      const visible=()=>[...nav().querySelectorAll('button')].filter(b=>b.getClientRects().length>0);
+      try {
+        pane.style.width='390px';pane.style.maxWidth='390px';
+        await waitUntil({message:'More is not visible',predicate:()=>more().getClientRects().length>0});
+        more().click();destination('Profile').click();
+        await waitUntil({message:'Profile not rendered',predicate:()=>destination('Profile').getAttribute('aria-pressed')==='true'&&Boolean(pane.querySelector('.fitness-content textarea'))});
+        const profileSelected=more().classList.contains('contains-selected')&&more().getAttribute('aria-expanded')==='false';
+        more().click();destination('Work with AI').click();
+        await waitUntil({message:'AI not rendered',predicate:()=>destination('Work with AI').getAttribute('aria-pressed')==='true'&&[...pane.querySelectorAll('.fitness-content button')].some(b=>b.textContent.trim()==='Prepare AI package')});
+        const aiSelected=more().classList.contains('contains-selected');
+        pane.style.width='700px';pane.style.maxWidth='700px';
+        await waitUntil({message:'Desktop destinations not restored',predicate:()=>more().getClientRects().length===0&&visible().length===5});
+        return {profileSelected,aiSelected,desktop:visible().map(b=>b.textContent.trim()),active:destination('Work with AI').getAttribute('aria-pressed')};
+      } finally {
+        pane.style.width=originalWidth;pane.style.maxWidth=originalMax;
+        destination('Training').click();
+        await waitUntil({message:'Training not restored',predicate:()=>destination('Training').getAttribute('aria-pressed')==='true'&&Boolean(pane.querySelector('.fitness-content'))});
+      }
+    });
+    expect(result).toEqual({profileSelected:true,aiSelected:true,desktop:['Training','Programs','Progress','Work with AI','Profile'],active:'true'});
   });
 
   it('persists settings and re-registers the command after re-enabling', async () => {

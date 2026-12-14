@@ -4,7 +4,8 @@ import type { TrainingProgram } from '../domain/types';
 import { FitnessRepository } from '../domain/repository';
 import { type UiLocale, resolveLocale } from '../locales';
 import { viewText } from '../locales/view';
-import { button, choose, decorativeIcon } from './components/controls';
+import { choose, decorativeIcon } from './components/controls';
+import { renderNavigation, type Tab } from './components/navigation';
 import { SessionController } from './session-controller';
 import { TrainingTab } from './tabs/training';
 import { renderPrograms } from './tabs/programs';
@@ -13,7 +14,6 @@ import { renderProfile } from './tabs/profile';
 import { AiExchangeTab } from './tabs/ai-exchange';
 
 export const FITNESS_VIEW_TYPE = 'fitness-tracker-view';
-type Tab = 'training' | 'programs' | 'progress' | 'ai' | 'profile';
 export class FitnessView extends ItemView {
   private tab: Tab = 'training';
   private repo: FitnessRepository;
@@ -60,15 +60,9 @@ export class FitnessView extends ItemView {
     const header=shell.createDiv({cls:'fitness-header'});
     decorativeIcon(header,'dumbbell','fitness-brand-icon');
     header.createEl('h2',{text:'Fitness Tracker'});
-    const nav=shell.createDiv({cls:'fitness-tabs',attr:{role:'group','aria-label':'Fitness Tracker'}});
-    const tabs: Record<Tab,string>={training:'dumbbell',programs:'clipboard-list',progress:'chart-line',ai:'sparkles',profile:'user-round'};
-    for(const tab of Object.keys(tabs) as Tab[]){
-      const selected=this.tab===tab;
-      const item=button(nav,'',async()=>{this.tab=tab;this.ai.resetPreview();await this.draw();},'fitness-tab'+(selected?' is-selected':''));
-      decorativeIcon(item,tabs[tab],'fitness-tab-icon');
-      item.createSpan({text:this.t(tab)});
-      item.setAttribute('aria-pressed',String(selected));
-    }
+    renderNavigation(shell,this.tab,key=>this.t(key),async tab=>{
+      this.tab=tab;this.ai.resetPreview();await this.draw();
+    });
     const content=shell.createDiv({cls:'fitness-content'});
     if (!this.repo.storageReady()) {
       content.createEl('p',{text:this.t('invalidStorage'),cls:'fitness-storage-error'});

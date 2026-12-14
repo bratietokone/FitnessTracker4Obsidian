@@ -1,9 +1,10 @@
 import type { ViewTranslationKey } from './en';
 export const ZH_CN_VIEW: Record<ViewTranslationKey,string> = {
+ more:"更多",profilePurpose:"用于 AI 辅助制定训练计划的可选信息。除非主动导出，否则仅保存在本地。",
  cycleLength:"周期天数：{count}",notRecorded:"未记录",recordedStatus:"已保存：{status}",
  activeProgram:"当前训练计划",exerciseCount:"动作：{count}",recoveryHint:"没有必做的训练动作。",
  invalidStorage:"一个或多个存储文件夹无效。请在插件设置中更正后重新打开此视图。",
- training:'训练',programs:'训练计划',progress:'进度',ai:'AI 资料交换',profile:'我的 AI 资料',settings:'设置',
+ training:'训练',programs:'训练计划',progress:'进度',ai:'AI 资料交换',profile:'个人资料',settings:'设置',
  day:'训练日',plan:'计划',done:'全部完成',deviation:'未按计划',partial:'部分完成',skipped:'跳过',modified:'调整计划',
  reason:'原因（可选）',comment:'备注（可选）',save:'保存结果',status:'结果',previous:'已有记录',optional:"附加训练",required:"主要训练",
  optionalHint:'可选部分不影响主要计划的完成状态。',requiredHint:'计划的必做部分。',

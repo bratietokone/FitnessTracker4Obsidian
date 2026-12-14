@@ -1,9 +1,10 @@
 import type { ViewTranslationKey } from './en';
 export const RU_VIEW: Record<ViewTranslationKey,string> = {
+ more:"Ещё",profilePurpose:"Необязательные данные для составления программ с ИИ. Они хранятся локально, пока ты не решишь их экспортировать.",
  cycleLength:"Дней в цикле: {count}",notRecorded:"Не записан",recordedStatus:"Сохранён: {status}",
  activeProgram:"Активная программа",exerciseCount:"Упражнения: {count}",recoveryHint:"Обязательных упражнений нет.",
  invalidStorage:"Одна или несколько папок хранения недопустимы. Исправь их в настройках плагина и открой этот раздел снова.",
- training:'Тренировки',programs:'Программы',progress:'Прогресс',ai:'Работа с ИИ',profile:'Мои данные для ИИ',settings:'Настройки',
+ training:'Тренировки',programs:'Программы',progress:'Прогресс',ai:'Работа с ИИ',profile:'Профиль',settings:'Настройки',
  day:'День тренировки',plan:'План',done:'Всё выполнено',deviation:'Не по плану',partial:'Частично выполнено',skipped:'Пропущено',modified:'Изменил план',
  reason:'Причина (необязательно)',comment:'Комментарий (необязательно)',save:'Сохранить результат',status:'Результат',previous:'Результат уже сохранён',optional:"Дополнительная тренировка",required:"Основная тренировка",
  optionalHint:'Дополнительные блоки выполняются по желанию и не влияют на выполнение основного плана.',requiredHint:'Обязательная часть плана.',

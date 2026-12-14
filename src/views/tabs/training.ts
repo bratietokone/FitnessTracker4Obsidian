@@ -145,17 +145,18 @@ export class TrainingTab {
     const details=root.createEl('details',{cls:'fitness-block '+(block.required?'fitness-required':'fitness-optional')});
     if(block.required)details.open=true;
     const summary=details.createEl('summary');
+    summary.title=this.host.t(block.required?'requiredHint':'optionalHint');
     const isDefaultName=/^(main|optional|основной|дополнительный)$/i.test(block.title.trim());
     decorativeIcon(summary,block.required?'list-checks':'plus-circle','fitness-block-icon');
     const label=summary.createDiv({cls:'fitness-block-label'});
     label.createSpan({text:isDefaultName?this.host.t(block.required?'required':'optional'):block.title+' — '+this.host.t(block.required?'required':'optional')});
-    label.createSpan({text:this.host.t('exerciseCount').replace('{count}',String(block.exercises.length)),cls:'fitness-block-count'});
+    const countText=this.host.t('exerciseCount').replace('{count}',String(block.exercises.length));
+    summary.createSpan({text:String(block.exercises.length),cls:'fitness-block-count',attr:{'aria-label':countText,title:countText}});
     const inner=details.createDiv({cls:'fitness-block-inner'});
-    inner.createEl('p',{text:this.host.t(block.required?'requiredHint':'optionalHint'),cls:'fitness-hint'});
     for(const ex of block.exercises) {
       const row=inner.createDiv({cls:'fitness-exercise'});
       const link=row.createEl('button',{cls:'fitness-exercise-link'});
-      decorativeIcon(link,'activity','fitness-exercise-link-icon');
+      link.title=this.host.t('exerciseHint');
       const description=link.createSpan({cls:'fitness-exercise-description'});
       description.createSpan({text:ex.name,cls:'fitness-exercise-name'});
       const prescription=describePrescription(ex);
@@ -163,7 +164,7 @@ export class TrainingTab {
       decorativeIcon(link,'info','fitness-exercise-info');
       link.addEventListener('click',()=>{void openExerciseDialog(this.host.app,this.host.repo,this.host.renderer,this.host.t,ex);});
     }
-    inner.createEl('p',{text:this.host.t('exerciseHint'),cls:'fitness-hint'});
+
   }
   private drawDeviation(parent:HTMLElement,program:TrainingProgram,workout:Workout,file?:TFile,old?:SessionResult):void {
     parent.querySelector('.fitness-deviation-form')?.remove();

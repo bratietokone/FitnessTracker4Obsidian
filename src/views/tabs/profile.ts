@@ -6,6 +6,7 @@ import { button, field, section } from '../components/controls';
 
 export async function renderProfile(root:HTMLElement,t:ViewText,context:AiContext,locale:()=>UiLocale,saveSettings:()=>Promise<void>):Promise<void> {
     const panel=section(root,t('profile'));
+    panel.createEl('p',{text:t('profilePurpose'),cls:'fitness-muted'});
     const hints={goal:'profileGoalHint',experience:'profileExperienceHint',
       equipment:'profileEquipmentHint',schedule:'profileScheduleHint',
       preferences:'profilePreferencesHint',health:'profileHealthHint'};

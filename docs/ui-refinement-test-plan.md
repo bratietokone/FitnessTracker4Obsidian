@@ -18,14 +18,14 @@ Test **only in a disposable Obsidian vault**, on the latest feature branch artif
 
 - [ ] Program and workout selector share a single neutral card; the borderless native program selector shows the selected title and cycle length. Keyboard and mouse selection work. The workout heading, required/optional cards and result actions follow in the same single column.
 - [ ] The result heading explicitly shows Not recorded or the actual saved status; a fresh separate record draft is not represented as saved. Open note and Record another workout appear as quiet secondary actions below the result buttons.
-- [ ] Five navigation buttons use Lucide icons and an accent underline; only the active button is pressed. Full localized labels stay readable.
-- [ ] Required and optional blocks use neutral surfaces, title/icon and exercise count. Required starts open; optional starts closed.
-- [ ] Exercise rows show a readable name, prescription and info affordance, without independent filled buttons.
+- [ ] Five desktop destinations use Lucide icons and an accent underline. At pane widths of 480 px or less, three primary destinations and More stay in one row. More reveals AI and Profile as two accessible actions below the row, highlights when either is active, and collapses after selection or Escape. Widening restores all five destinations. Full localized labels stay readable.
+- [ ] Required and optional blocks use neutral surfaces, compact title/icon and a numeric count with accessible full label. Required starts open; optional starts closed. Explanations are available as tooltips instead of repeated body paragraphs.
+- [ ] Exercise rows show a readable name, prescription and accent info affordance, without duplicate activity icons. The entire row opens the exercise modal.
 - [ ] Empty recovery days show a compact recovery card. Existing recovery result behavior is unchanged.
 - [ ] Test both themes and narrow panes; status coloring remains exclusive and textual labels remain legible.
-- [ ] Compact desktop typography and smaller icons do not reduce important touch targets below 44 CSS px. Check 390 and 320 px actual pane widths, including narrow desktop split panes. Navigation wraps, the day cycle remains one row (scroll if needed), result buttons stack at 340 px and below, and there is no horizontal page overflow. Native program selection remains at least 16 px on narrow panes/mobile.
+- [ ] Compact desktop typography and smaller icons do not reduce important touch targets below 44 CSS px. Check 390 and 320 px actual pane widths, including narrow desktop split panes. Navigation uses the More disclosure, the day cycle remains one row (scroll if needed), result buttons stack at 340 px and below, and there is no horizontal page overflow. Native program selection remains at least 16 px on narrow panes/mobile.
 - [ ] Desktop narrow-pane E2E is a layout check, not Android/iOS certification; verify real mobile touch, keyboard, scrolling, dialogs and both themes separately before release.
-- [ ] Exercise names are visually identifiable as clickable links; click opens a **modal**.
+- [ ] Exercise rows are visually identifiable by their accent info icon; clicking the name or anywhere in the row opens a **modal**.
 - [ ] An existing exercise note's Markdown, including local image embeds, is rendered in the modal.
 - [ ] **Edit note** opens its source in a new Obsidian tab. For an exercise without a note, the note is only created on choosing Edit.
 - [ ] Both result buttons are neutral when no record is selected, with Lucide icons alongside the text (wrapping only when needed in narrow panes).
@@ -71,3 +71,7 @@ If an item fails, document the exact click path, relevant `data.json` setting va
 - [ ] Check the dates around a daylight-saving transition; counting must follow local calendar dates, not elapsed hours.
 
 **Scope note:** This is a repeated *calendar-day* program cycle. If someone needs fixed weekdays, alternating work shifts, or rest days not represented in their plan, those require a separately defined scheduling mode. Do not silently assume that a three-workout program means Monday/Wednesday/Friday.
+
+## Recent desktop layout regression
+
+At f99a1ba, CI 49400906649 passed and the maintainer's installed Obsidian 1.15.1 E2E run passed 9/9 (5.02 s total). Narrow pane checks at 390 and 320 px passed. The maintainer's next requested refinement removes repeated instructions and redundant icons and introduces compact navigation. New E2E coverage is pending execution.

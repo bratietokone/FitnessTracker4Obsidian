@@ -1,9 +1,10 @@
 /** Canonical translation keys for the workout workspace. */
 export const EN_VIEW = {
+ more:"More",profilePurpose:"Optional information for AI-assisted training plans. It stays local unless you choose to export it.",
  cycleLength:"Cycle length: {count} days",notRecorded:"Not recorded",recordedStatus:"Saved: {status}",
  activeProgram:"Active program",exerciseCount:"Exercises: {count}",recoveryHint:"No required exercises are scheduled.",
  invalidStorage:"One or more storage folders are invalid. Correct them in the plugin settings, then reopen this view.",
- training:'Training',programs:'Programs',progress:'Progress',ai:'Work with AI',profile:'My AI context',settings:'Settings',
+ training:'Training',programs:'Programs',progress:'Progress',ai:'Work with AI',profile:'Profile',settings:'Settings',
  day:'Training day',plan:'Plan',done:'All done',deviation:'Not as planned',partial:'Partially completed',skipped:'Skipped',modified:'Modified',
  reason:'Reason (optional)',comment:'Comment (optional)',save:'Save result',status:'Result',previous:'Existing result',optional:"Additional workout",required:"Main workout",
  optionalHint:'Optional blocks do not affect completion of the required plan.',requiredHint:'Required part of the plan.',
