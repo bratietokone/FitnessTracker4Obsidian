@@ -11,12 +11,18 @@
     "lint": "eslint ."
   },
   "devDependencies": {
-    "obsidian": "^1.14.4",
+    "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.38.0",
-    "typescript": "5.8.3",
-    "esbuild": "^0.25.12",
     "@types/node": "^22.15.3",
+    "esbuild": "^0.25.12",
     "eslint": "^9.39.1",
-    "eslint-plugin-obsidianmd": "^0.4.2"
+    "eslint-plugin-obsidianmd": "0.6.0",
+    "obsidian": "^1.14.4",
+    "typescript": "5.8.3"
+  },
+  "overrides": {
+    "@microsoft/eslint-plugin-sdl": {
+      "eslint-plugin-n": "^17.21.2"
+    }
   }
 }

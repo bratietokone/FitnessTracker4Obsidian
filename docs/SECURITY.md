@@ -64,3 +64,11 @@ To stop using this hook without disturbing any pre-existing configuration, resto
 CI is headless and does not launch Obsidian. Later GUI/E2E scenarios should run with the isolated vault/profile pattern used by Linker on a disposable VM, not the maintainer's personal Obsidian vault. Keep failure screenshots and state dumps private until inspected. External-AI exchange must not transmit optional health data without consent on each export.
 
 No automatic GitHub release or publishing workflow is configured. Version changes and publication require separate approval.
+
+## Development dependency maintenance
+
+The initial local audit on 2026-12-14 (before this update) reported 14 advisories (13 moderate, 1 critical), affecting the development dependency graph, including cross-spawn, minimatch, moment and their dependent lint packages. The existing pre-update local validation, build, seven unit tests, security hook tests and the whole-history Gitleaks scan (44 commits) passed. This is not a claim about the new lockfile's audit status.
+
+Use the same root development dependency versions and lock resolution as Linker4Obsidian, including eslint-plugin-obsidianmd 0.6.0 and the scoped @microsoft/eslint-plugin-sdl override for eslint-plugin-n ^17.21.2. The direct @codemirror/state dependency matches Linker's tested dependency set. Keep the project's own name, version and scripts. The override should be revisited when upgrading the lint tooling. Node 22.13+ is needed for the updated tools. Do not run forced npm audit downgrades.
+
+The new lockfile requires fresh npm ci, audit, lint, typecheck, unit tests, deterministic build and a new Gitleaks scan before acceptance. An audit result is a snapshot, not a guarantee of security. Do not treat a green scaffold test as verification of the separate MVP branches.

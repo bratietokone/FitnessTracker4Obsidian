@@ -33,3 +33,6 @@ Thumbs.db
 
 # The compiled plugin is a release artifact, not source code (Obsidian template).
 main.js
+
+# Local dependency audit reports
+npm-audit-report.json
