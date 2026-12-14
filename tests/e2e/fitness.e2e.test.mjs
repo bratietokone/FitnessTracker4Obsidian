@@ -202,13 +202,35 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       button(row('Editor revised'),'Remove').click();
       await waitUntil({message:'Delete confirmation missing',predicate:()=>[...document.querySelectorAll('.modal')].some(m=>m.textContent.includes('Delete program'))});
       const modal=[...document.querySelectorAll('.modal')].find(m=>m.textContent.includes('Delete program'));
-      button(modal,'Remove').click();
-      await waitUntil({message:'Program not removed',predicate:()=>!app.vault.getAbstractFileByPath(originalFile.path)&&!row('Editor revised')});
+      // The harness owns a temporary vault on /tmp; GIO system trash may
+      // refuse internal mounts. Exercise Obsidian's recoverable local trash
+      // instead, without changing production behavior or a personal vault.
+      if(typeof app.vault.getConfig!=='function'||typeof app.vault.setConfig!=='function')
+        throw new Error('Test vault trash configuration API unavailable');
+      const originalPath=originalFile.path;
+      const previousTrash=app.vault.getConfig('trashOption');
+      let trashed=false;
+      try{
+        await app.vault.setConfig('trashOption','local');
+        if(app.vault.getConfig('trashOption')!=='local')throw new Error('Could not select vault-local trash');
+        button(modal,'Remove').click();
+        await waitUntil({message:'Program not removed',predicate:()=>!app.vault.getAbstractFileByPath(originalPath)&&!row('Editor revised')});
+        const pending=['.trash'];
+        while(pending.length&&!trashed){
+          const trash=await app.vault.adapter.list(pending.pop());
+          pending.push(...trash.folders);
+          for(const path of trash.files){
+            if(await app.vault.adapter.read(path)===updated){trashed=true;break;}
+          }
+        }
+      }finally{
+        await app.vault.setConfig('trashOption',previousTrash);
+      }
       const intact=await app.vault.read(resultFile)===resultText;
       const archiveIntact=archive.length===1 && await app.vault.read(archive[0])===serialize(original);
-      return {activeProtected,updatedVersion,archived,intact,archiveIntact,otherActive:plugin.settings.activeProgramId===other.id};
+      return {activeProtected,updatedVersion,archived,intact,archiveIntact,trashed,otherActive:plugin.settings.activeProgramId===other.id};
     });
-    expect(result).toEqual({activeProtected:true,updatedVersion:2,archived:true,intact:true,archiveIntact:true,otherActive:true});
+    expect(result).toEqual({activeProtected:true,updatedVersion:2,archived:true,intact:true,archiveIntact:true,trashed:true,otherActive:true});
   });
 
   it('reviews AI Markdown before importing and never writes an unconfirmed draft', async () => {

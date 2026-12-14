@@ -27,3 +27,5 @@ PR #1 is closed and superseded; the old feature/mvp-v0.1 branch and merged chore
 ## Additional regression coverage
 
 Added desktop cases for program editing/version archival, active program deletion guard, retention of result files and explicit AI import confirmation. These exercise the existing real Obsidian harness without reinstalling its dependencies. Desktop verification pending.
+
+First extended desktop run at 88ceb87: 6/7 passed, including explicit AI import; deletion hit GIO's unsupported system trash on an internal temporary mount. Test-only correction selects recoverable vault-local trash and checks its contents. No production deletion change. Rerun pending.

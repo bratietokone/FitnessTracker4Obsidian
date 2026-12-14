@@ -29,3 +29,5 @@ npm --prefix tests/e2e audit --package-lock-only
 ```
 
 No desktop result is claimed until the maintainer has executed the suite. Add independent regression scenarios for program editor/version history, deletion, recovery days, deviation forms, repeated sessions, AI exchange review and consent, malformed inputs and narrow layouts in subsequent steps.
+
+The program deletion case selects Obsidian's vault-local trash in the disposable test vault and restores its previous setting afterwards. Linux system trash may reject internal temporary mounts. The test verifies the removed file's contents in the local trash as well as preserved results and archive; production deletion still respects the user's Obsidian trash setting.
