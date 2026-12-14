@@ -577,12 +577,28 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
           };
           for(const size of [700,660,569,480,390,320,700]){
             pane.style.width=size+'px';pane.style.maxWidth=size+'px';
-            await waitUntil({message:'Progress content does not fit at '+size,predicate:()=>selectedVisible()&&labelFits()});
+            // Container queries use the content box, not the requested
+            // border-box width (Obsidian padding and scrollbars may differ).
             const columns=el=>getComputedStyle(el).gridTemplateColumns.split(' ').length;
+            const contentWidth=()=>{
+              const style=getComputedStyle(pane);
+              return pane.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+            };
+            // ResizeObserver is asynchronous; on expansion labels may already
+            // fit the previous, narrower grid before it has added columns.
+            const expectedColumns=()=>{
+              const required=Math.ceil(Math.max(...Array.from(metrics.querySelectorAll('.fitness-fit-slot'),slot=>
+                slot.closest('.fitness-metric').getBoundingClientRect().width-slot.getBoundingClientRect().width+
+                slot.querySelector('.fitness-fit-intrinsic').getBoundingClientRect().width)))+1;
+              const gap=parseFloat(getComputedStyle(metrics).columnGap)||0;
+              return [4,2,1].find(n=>n*required+(n-1)*gap<=metrics.clientWidth)??1;
+            };
+            await waitUntil({message:'Progress content does not fit at '+size,predicate:()=>selectedVisible()&&labelFits()&&columns(metrics)===expectedColumns()});
             const fits=labelFits();
             const shell=pane.querySelector('.fitness-shell');
             const shellBounds=shell.getBoundingClientRect(),paneBounds=pane.getBoundingClientRect();
-            resizeChecks.push({size,metrics:columns(metrics),fields:columns(fields),fits,
+            resizeChecks.push({size,contentWidth:contentWidth(),metrics:columns(metrics),expectedMetrics:expectedColumns(),fields:columns(fields),fits,
+              geometry:{scrollWidth:pane.scrollWidth,clientWidth:pane.clientWidth,shellLeft:shellBounds.left,paneLeft:paneBounds.left,shellRight:shellBounds.right,paneRight:paneBounds.right},
               noOverflow:pane.scrollWidth<=pane.clientWidth+1&&shellBounds.left>=paneBounds.left-1&&shellBounds.right<=paneBounds.right+1,
               preserved:pane.querySelector('.fitness-activity-plot')===currentPlot&&selected.getAttribute('aria-pressed')==='true'&&pane.querySelector('.fitness-activity-detail-date').textContent===interval});
           }
@@ -646,7 +662,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
     expect(result.emptyRate).toBe('—');
     expect(result.customRangeHidden).toBe(true);
     expect(result.resizeChecks.map(c=>c.size)).toEqual([700,660,569,480,390,320,700]);
-    expect(result.resizeChecks.every(c=>[1,2,4].includes(c.metrics)&&c.fields===(c.size>640?2:1)&&c.fits&&c.noOverflow&&c.preserved)).toBe(true);
+    expect(result.resizeChecks.filter(c=>![1,2,4].includes(c.metrics)||c.metrics!==c.expectedMetrics||c.fields!==(c.contentWidth>640?2:1)||!c.fits||!c.noOverflow||!c.preserved)).toEqual([]);
     expect(result.resizeChecks[4].metrics).toBeLessThan(4);
     expect(result.resizeChecks[5].metrics).toBeLessThan(4);
     expect(result.resizeChecks.at(-1).metrics).toBe(result.resizeChecks[0].metrics);
