@@ -59,3 +59,25 @@ test('numeric targets allow fractional time and speed, equal bounds and one-side
     assert.deepEqual(validateProgram(changed),{ok:true});
   }
 });
+
+test('duplicate workout, block and item IDs within a workout are rejected; shared exercise references are allowed',()=>{
+  const base=structuredClone(sample);
+  const day=base.days[0],block=day.blocks[0];
+  block.exercises[0].exerciseId='push-ups';
+  day.blocks.push({id:'extra',title:'Extra',required:false,exercises:[{id:'push-extra',name:'Push-ups',exerciseId:'push-ups'}]});
+  assert.equal(validateProgram(base).ok,true);
+  const duplicateDay=structuredClone(base);
+  duplicateDay.days.push(structuredClone(day));
+  assert.equal(validateProgram(duplicateDay).ok,false);
+  const duplicateBlock=structuredClone(base);
+  duplicateBlock.days[0].blocks[1].id='main';
+  assert.equal(validateProgram(duplicateBlock).ok,false);
+  const duplicateItem=structuredClone(base);
+  duplicateItem.days[0].blocks[1].exercises[0].id='push';
+  assert.equal(validateProgram(duplicateItem).ok,false);
+  const invalidRef=structuredClone(base);
+  invalidRef.days[0].blocks[0].exercises[0].exerciseId='../unsafe';
+  assert.equal(validateProgram(invalidRef).ok,false);
+  const next=structuredClone(day);next.id='day-2';base.days.push(next);
+  assert.equal(validateProgram(base).ok,true);
+});

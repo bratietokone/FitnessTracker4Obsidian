@@ -15,3 +15,7 @@ An explicit update changes only status, deviation type, reason and comment. Sess
 ## Imported prescription validation
 
 Set and repetition counts must be positive safe integers; sets retain the existing maximum of 100. Duration is positive and finite, speed is nonnegative and finite, and incline options are finite angles from 0 to 90 degrees. Both ends of any supplied range must be ordered. Single-sided ranges remain valid; fractional time and speed are supported. YAML workout blocks and block exercises must be explicit arrays (empty arrays are valid); malformed or absent lists and nonpositive program versions are rejected rather than silently replaced. No physiological maximum for time, speed or repetitions is introduced by this validation.
+
+## Identity and filename conflicts
+
+Program IDs are unique among readable active programs (archived versions are excluded); session IDs are unique among readable results, regardless of filename or date. Workout IDs are unique within a program, block IDs within a workout, and prescription item IDs within a workout. A shared exercise reference may recur across items and workouts. Duplicate stored identities are reported with conflicting paths and prevent ambiguous reads and saves; no files are removed or renamed automatically. New program IDs with colliding filename slugs are refused, including after a manual rename. New program and session paths are checked against loaded files and folders using case-insensitive NFC comparison for portability. Existing naming and IDs are otherwise preserved.

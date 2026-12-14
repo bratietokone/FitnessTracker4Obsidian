@@ -13,7 +13,9 @@ export type ImportedPreview = {
 export function importAiPreview(source: string, existing: {program:TrainingProgram;file:TFile}[]): ImportedPreview {
   if(new TextEncoder().encode(source).length > MAX_IMPORT_BYTES) throw new Error('Imported Markdown exceeds 1 MiB');
   const program=loadProgramMarkdown(source);
-  const current=existing.find(p=>p.program.id===program.id);
+  const matches=existing.filter(p=>p.program.id===program.id);
+  if(matches.length>1)throw new Error('Duplicate program ID '+program.id+' in import targets');
+  const current=matches[0];
   const countExercises=program.days.reduce((n,d)=>n+d.blocks.reduce((k,b)=>k+b.exercises.length,0),0);
   const changes:string[]=[];
   if(current){

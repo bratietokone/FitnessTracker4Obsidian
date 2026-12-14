@@ -148,3 +148,11 @@ test('exchange rejects reversed ranges and retains max-only prescriptions',()=>{
   assert.equal(restored.days[0].blocks[0].exercises[0].reps,'8');
   assert.match(restored.days[1].blocks[0].exercises[0].details,/5.5 km\/h/);
 });
+
+test('AI import preview refuses ambiguous replacement candidates',()=>{
+  const {importAiPreview}=loadTypescript('src/ai-exchange/ai.ts');
+  const source=programToAiExchange(program);
+  const entry={program,file:{path:'first.md'}};
+  assert.equal(importAiPreview(source,[entry]).existing,entry);
+  assert.throws(()=>importAiPreview(source,[entry,{program,file:{path:'second.md'}}]),/Duplicate program ID/);
+});

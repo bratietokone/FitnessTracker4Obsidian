@@ -66,22 +66,28 @@ export class FitnessView extends ItemView {
       content.createEl('p',{text:this.t('invalidStorage'),cls:'fitness-storage-error'});
       return;
     }
-    if(this.tab==='training') await this.training.render(content);
-    if(this.tab==='programs') await renderPrograms(content,{
-      app:this.app, repo:this.repo, t:key=>this.t(key), settings:()=>this.plugin.settings,
-      saveSettings:()=>this.plugin.saveSettings(), session:this.session,
-      activeId:()=>this.plugin.settings.activeProgramId||this.chosenProgramId,
-      activate:async(id,resetSelection)=>{
-        this.chosenProgramId=id;
-        if(resetSelection)this.session.resetSelection(false);
-        this.plugin.settings.activeProgramId=id;
-        await this.plugin.saveSettings();await this.draw();
-      },
-      showAI:async()=>{this.tab='ai';await this.draw();}, redraw:()=>this.draw()
-    });
-    if(this.tab==='progress') await this.renderProgress(content);
-    if(this.tab==='ai') await this.ai.render(content);
-    if(this.tab==='profile') await this.renderProfile(content);
+    try {
+      if(this.tab==='training') await this.training.render(content);
+      if(this.tab==='programs') await renderPrograms(content,{
+        app:this.app, repo:this.repo, t:key=>this.t(key), settings:()=>this.plugin.settings,
+        saveSettings:()=>this.plugin.saveSettings(), session:this.session,
+        activeId:()=>this.plugin.settings.activeProgramId||this.chosenProgramId,
+        activate:async(id,resetSelection)=>{
+          this.chosenProgramId=id;
+          if(resetSelection)this.session.resetSelection(false);
+          this.plugin.settings.activeProgramId=id;
+          await this.plugin.saveSettings();await this.draw();
+        },
+        showAI:async()=>{this.tab='ai';await this.draw();}, redraw:()=>this.draw()
+      });
+      if(this.tab==='progress') await this.renderProgress(content);
+      if(this.tab==='ai') await this.ai.render(content);
+      if(this.tab==='profile') await this.renderProfile(content);
+    } catch (error) {
+      this.training.dispose();
+      content.empty();
+      content.createEl('p',{text:String(error),cls:'fitness-storage-error'});
+    }
     shell.createEl('p',{text:this.t('storageHint'),cls:'fitness-footer'});
   }
   private async allPrograms() { return this.repo.readPrograms(); }

@@ -7,6 +7,15 @@ import { validateProgram } from './validation';
 type StorageFolders = { programsFolder: string; resultsFolder: string; exercisesFolder: string };
 type FolderKey = keyof StorageFolders;
 
+function assertUniqueEntries<T>(entries: T[], idOf: (entry:T)=>string, pathOf: (entry:T)=>string, kind:string): void {
+  const seen=new Map<string,string>();
+  for (const entry of entries) {
+    const id=idOf(entry), path=pathOf(entry), previous=seen.get(id);
+    if(previous!==undefined)throw new Error('Duplicate '+kind+' ID '+id+': '+previous+' / '+path);
+    seen.set(id,path);
+  }
+}
+
 export class FitnessRepository {
   constructor(private app: App, private dirs: () => StorageFolders) {}
   getFolder(key: FolderKey): string {
@@ -41,6 +50,12 @@ export class FitnessRepository {
       else if (!(existing instanceof TFolder)) throw new Error('Path collides with a file: '+current);
     }
   }
+  private assertAvailablePath(path: string): void {
+    const key=path.normalize('NFC').toLowerCase();
+    const collision=this.app.vault.getAllLoadedFiles().find(file=>file.path.normalize('NFC').toLowerCase()===key);
+    if(collision || this.app.vault.getAbstractFileByPath(path))
+      throw new Error('File path already exists: '+(collision?.path ?? path));
+  }
   async readPrograms(): Promise<{ program: TrainingProgram; file: TFile }[]> {
     const dir = this.getFolder('programsFolder');
     const files = this.app.vault.getMarkdownFiles().filter(f => this.isManagedFile(f.path,dir,'programsFolder'));
@@ -49,6 +64,7 @@ export class FitnessRepository {
       try { found.push({ program: loadProgramMarkdown(await this.app.vault.read(file)), file }); }
       catch { /* Ignore unrelated Markdown; invalid program is reported upon explicit import. */ }
     }
+    assertUniqueEntries(found,entry=>entry.program.id,entry=>entry.file.path,'program');
     return found;
   }
   async saveProgram(program: TrainingProgram, previousFile?: TFile): Promise<TFile> {
@@ -56,6 +72,11 @@ export class FitnessRepository {
     if (!valid.ok) throw new Error(valid.errors.join('; '));
     const dir = this.getFolder('programsFolder');
     if (previousFile) this.assertFileInFolder(previousFile,'programsFolder');
+    const programs=await this.readPrograms();
+    const existing=programs.find(entry=>entry.program.id===program.id);
+    if(existing && existing.file!==previousFile)throw new Error('Program ID already exists: '+program.id+' ('+existing.file.path+')');
+    if(!previousFile && programs.some(entry=>slug(entry.program.id)===slug(program.id)))
+      throw new Error('Program ID filename collision: '+program.id);
     await this.ensureFolder(dir);
     const data = programToMarkdown(program);
     if (previousFile) {
@@ -72,7 +93,7 @@ export class FitnessRepository {
       return previousFile;
     }
     const path = normalizePath(dir + '/' + slug(program.id) + '.md');
-    if (this.app.vault.getAbstractFileByPath(path)) throw new Error('Program file already exists: '+path);
+    this.assertAvailablePath(path);
     return this.app.vault.create(path,data);
   }
   async deleteProgram(program: TrainingProgram,file: TFile): Promise<void> {
@@ -89,11 +110,15 @@ export class FitnessRepository {
       try { found.push({ result: loadResultMarkdown(await this.app.vault.read(file)), file }); }
       catch { /* Other content remains untouched. */ }
     }
+    assertUniqueEntries(found,entry=>entry.result.id,entry=>entry.file.path,'session');
     return found.sort((a,b) => b.result.occurredAt.localeCompare(a.result.occurredAt));
   }
   async saveResult(result: SessionResult, previousFile?: TFile): Promise<TFile> {
     const dir = this.getFolder('resultsFolder');
     if (previousFile) this.assertFileInFolder(previousFile,'resultsFolder');
+    const results=await this.readResults();
+    const existing=results.find(entry=>entry.result.id===result.id);
+    if(existing && existing.file!==previousFile)throw new Error('Session ID already exists: '+result.id+' ('+existing.file.path+')');
     await this.ensureFolder(dir);
     if (previousFile) {
       this.assertFileInFolder(previousFile,'resultsFolder');
@@ -103,7 +128,7 @@ export class FitnessRepository {
     }
     const date = localDateKey(new Date(result.occurredAt));
     const path = normalizePath(dir+'/'+date+'-'+slug(result.id)+'.md');
-    if (this.app.vault.getAbstractFileByPath(path)) throw new Error('Session already exists');
+    this.assertAvailablePath(path);
     return this.app.vault.create(path,resultToMarkdown(result));
   }
   async createExampleProgram(): Promise<TFile> {

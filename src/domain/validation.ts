@@ -48,17 +48,18 @@ export function validateProgram(raw: unknown): Validation {
       if (item.kind !== undefined && (typeof item.kind !== 'string' || !['training','strength','cardio','mixed','other','recovery'].includes(item.kind))) errors.push('Invalid day kind');
       if (!Array.isArray(item.blocks) || item.blocks.length > 30) { errors.push('Invalid blocks at day '+dayIndex); return; }
       const blockIds = new Set<string>();
+      const exerciseIds = new Set<string>();
       item.blocks.forEach((block: unknown, blockIndex: number) => {
         if (!isObject(block)) { errors.push('Invalid block'); return; }
         if (!validId(block.id) || blockIds.has(block.id)) errors.push('Missing or repeated block id '+blockIndex);
         else blockIds.add(block.id);
         if (!str(block.title) || typeof block.required !== 'boolean') errors.push('Invalid block title/required');
         if (!Array.isArray(block.exercises) || block.exercises.length > 60) { errors.push('Invalid exercise list'); return; }
-        const exerciseIds = new Set<string>();
         block.exercises.forEach((ex: unknown, exIndex: number) => {
           if (!isObject(ex) || !validId(ex.id) || !str(ex.name)) { errors.push('Invalid exercise at '+dayIndex+'/'+blockIndex+'/'+exIndex); return; }
           if (exerciseIds.has(ex.id)) errors.push('Duplicate exercise id '+ex.id);
           exerciseIds.add(ex.id);
+          if (ex.exerciseId !== undefined && !validId(ex.exerciseId)) errors.push('Invalid exercise reference for '+ex.id);
           if (ex.sets !== undefined && (!Number.isSafeInteger(ex.sets) || (ex.sets as number) < 1 || (ex.sets as number) > 100)) errors.push('Invalid sets for '+ex.id);
           if (ex.reps !== undefined && typeof ex.reps !== 'string') errors.push('Invalid reps for '+ex.id);
           if (ex.durationMinutes !== undefined && (typeof ex.durationMinutes !== 'number' || !Number.isFinite(ex.durationMinutes) || ex.durationMinutes <= 0)) errors.push('Invalid duration');
