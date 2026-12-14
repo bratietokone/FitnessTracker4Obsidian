@@ -116,8 +116,10 @@ function downloadBlob(blob:Blob,name:string):void {
   anchor.href=url;anchor.download=name;anchor.click();anchor.remove();
   window.setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-export async function exportAiPackage(language:UiLocale,mode:'create'|'update',customPrompt:string,
-  includeProfile:boolean,includeHealth:boolean,profile:AiContext,program?:TrainingProgram):Promise<void> {
+/** Build the exact local export without performing a download or accessing the vault. */
+export function buildAiPackage(language:UiLocale,mode:'create'|'update',customPrompt:string,
+  includeProfile:boolean,includeHealth:boolean,profile:AiContext,program?:TrainingProgram):Blob {
+  if(mode==='update'&&!program)throw new Error('An existing program is required for update export');
   const msg=MESSAGES[language];
   const prompt=['# '+msg.title,msg.answer,msg.instructions,mode==='update'?msg.update:msg.create,msg.warning,customPrompt.trim()]
     .filter(Boolean).join('\n\n')+'\n';
@@ -135,9 +137,16 @@ export async function exportAiPackage(language:UiLocale,mode:'create'|'update',c
   ];
   if(mode==='update'&&program)files.push({name:'current-program.md',text:programToAiExchange(program)});
   if(includeProfile)files.push({name:'ai-context.md',text:sectionForProfile(profile,includeHealth,language)});
-  downloadBlob(createZip(files),'fitness-ai-package-'+language+'.zip');
+  return createZip(files);
+}
+export async function exportAiPackage(language:UiLocale,mode:'create'|'update',customPrompt:string,
+  includeProfile:boolean,includeHealth:boolean,profile:AiContext,program?:TrainingProgram):Promise<void> {
+  downloadBlob(buildAiPackage(language,mode,customPrompt,includeProfile,includeHealth,profile,program),'fitness-ai-package-'+language+'.zip');
 }
 /** Export only non-health fields unless a distinct, explicit export is added. */
+export function buildAiContext(language:UiLocale,profile:AiContext):Blob {
+  return new Blob([sectionForProfile(profile,false,language)],{type:'text/markdown;charset=utf-8'});
+}
 export async function exportAiContext(language:UiLocale,profile:AiContext):Promise<void> {
-  downloadBlob(new Blob([sectionForProfile(profile,false,language)],{type:'text/markdown;charset=utf-8'}),'ai-context.md');
+  downloadBlob(buildAiContext(language,profile),'ai-context.md');
 }

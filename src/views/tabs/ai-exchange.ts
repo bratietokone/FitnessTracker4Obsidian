@@ -23,6 +23,7 @@ export class AiExchangeTab {
   private aiPrompt = '';
   private includeProfile = false;
   private includeHealth = false;
+  private exporting = false;
   private importText = '';
   private importPreview: ImportedPreview | null = null;
 
@@ -39,23 +40,38 @@ export class AiExchangeTab {
     const check=profileLabel.createEl('input',{type:'checkbox'});check.checked=this.includeProfile;
     check.addEventListener('change',()=>{
       this.includeProfile=check.checked;
-      h.disabled=!check.checked;
+      h.disabled=this.exporting||!check.checked;
       if(!check.checked){h.checked=false;this.includeHealth=false;}
     });
     profileLabel.appendText(' '+this.host.t('includeProfile'));
     const healthLabel=panel.createEl('label',{cls:'fitness-checkbox'});
-    const h=healthLabel.createEl('input',{type:'checkbox'});h.checked=this.includeHealth;h.disabled=!this.includeProfile;
+    const h=healthLabel.createEl('input',{type:'checkbox'});h.checked=this.includeHealth;h.disabled=this.exporting||!this.includeProfile;
     h.addEventListener('change',()=>{this.includeHealth=h.checked;});
     healthLabel.appendText(' '+this.host.t('includeHealth'));
     field(panel,this.host.t('prompt'),this.aiPrompt,v=>this.aiPrompt=v,true);
-    button(panel,this.host.t('exportAi'),async()=>{
-      const {chosen}=await this.host.activeProgram();
-      const lang=this.aiLanguage==='auto'?this.host.locale():this.aiLanguage;
-      if(this.aiMode==='update'&&!chosen){new Notice(this.host.t('choose'));return;}
-      await exportAiPackage(lang,this.aiMode,this.aiPrompt,this.includeProfile,this.includeHealth,
-        this.host.profile(),chosen?.program);
-      this.includeHealth=false;this.aiPrompt='';await this.host.redraw();
+    const exportButton=button(panel,this.host.t('exportAi'),async()=>{
+      if(this.exporting)return;
+      this.exporting=true;
+      exportButton.disabled=true;
+      const mode=this.aiMode, prompt=this.aiPrompt, includeProfile=this.includeProfile;
+      const includeHealth=includeProfile&&this.includeHealth;
+      // Snapshot explicit choices at the click; consume health consent even if export fails.
+      this.includeHealth=false;h.checked=false;
+      h.disabled=true;
+      try {
+        const lang=this.aiLanguage==='auto'?this.host.locale():this.aiLanguage;
+        const profile={...this.host.profile()};
+        const chosen=mode==='update'?(await this.host.activeProgram()).chosen:undefined;
+        if(mode==='update'&&!chosen){new Notice(this.host.t('choose'));return;}
+        await exportAiPackage(lang,mode,prompt,includeProfile,includeHealth,profile,chosen?.program);
+        if(this.aiPrompt===prompt)this.aiPrompt='';
+      } finally {
+        this.exporting=false;
+        this.includeHealth=false;
+        await this.host.redraw();
+      }
     },'fitness-primary');
+    exportButton.disabled=this.exporting;
     const importing=section(root,this.host.t('importAi'));
     field(importing,this.host.t('importText'),this.importText,v=>this.importText=v,true);
     const input=importing.createEl('input',{type:'file'});input.accept='.md,.txt';

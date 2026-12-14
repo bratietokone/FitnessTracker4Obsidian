@@ -166,3 +166,77 @@ test('all session outcomes leave measured values absent unless explicitly record
     assert.equal(loadResultMarkdown(markdown).planSnapshot.blocks[0].exercises[0].sets,2);
   }
 });
+
+const {buildAiPackage,buildAiContext}=loadTypescript('src/ai-exchange/ai.ts');
+const {crc32}=require('node:zlib');
+const profileFixture={goal:'SYNTHETIC_GOAL',experience:'SYNTHETIC_EXPERIENCE',
+  equipment:'SYNTHETIC_EQUIPMENT',schedule:'SYNTHETIC_SCHEDULE',
+  preferences:'SYNTHETIC_PREFERENCES',health:'SYNTHETIC_HEALTH'};
+async function inspectZip(blob){
+  assert.equal(blob.type,'application/zip');
+  const bytes=Buffer.from(await blob.arrayBuffer());
+  const end=bytes.length-22;
+  assert.equal(bytes.readUInt32LE(end),0x06054b50);
+  const count=bytes.readUInt16LE(end+10);
+  const directoryOffset=bytes.readUInt32LE(end+16);
+  assert.equal(directoryOffset+bytes.readUInt32LE(end+12),end);
+  assert.equal(bytes.readUInt16LE(end+8),count);
+  assert.equal(bytes.readUInt16LE(end+20),0);
+  const files=new Map();
+  let pos=directoryOffset;
+  for(let i=0;i<count;i++){
+    assert.equal(bytes.readUInt32LE(pos),0x02014b50);
+    assert.equal(bytes.readUInt16LE(pos+10),0);
+    const crc=bytes.readUInt32LE(pos+16),size=bytes.readUInt32LE(pos+24);
+    assert.equal(bytes.readUInt32LE(pos+20),size);
+    const nameLen=bytes.readUInt16LE(pos+28),extra=bytes.readUInt16LE(pos+30),comment=bytes.readUInt16LE(pos+32);
+    const local=bytes.readUInt32LE(pos+42);
+    const name=bytes.subarray(pos+46,pos+46+nameLen).toString('utf8');
+    assert.match(name,/^[a-z-]+\.md$/);
+    assert.equal(files.has(name),false);
+    assert.equal(bytes.readUInt32LE(local),0x04034b50);
+    assert.equal(bytes.readUInt16LE(local+8),0);
+    assert.equal(bytes.readUInt32LE(local+14),crc);
+    assert.equal(bytes.readUInt32LE(local+18),size);
+    assert.equal(bytes.readUInt32LE(local+22),size);
+    const localNameLen=bytes.readUInt16LE(local+26),localExtra=bytes.readUInt16LE(local+28);
+    assert.equal(bytes.subarray(local+30,local+30+localNameLen).toString('utf8'),name);
+    const start=local+30+localNameLen+localExtra;
+    assert.ok(start+size<=directoryOffset);
+    const payload=bytes.subarray(start,start+size);
+    assert.equal(crc32(payload),crc);
+    files.set(name,payload.toString('utf8'));
+    pos+=46+nameLen+extra+comment;
+  }
+  assert.equal(pos,end);
+  return files;
+}
+test('ZIP export is valid in all four languages and includes no unsolicited profile or program',async()=>{
+  for(const lang of ['en','es','ru','zh-CN']){
+    const files=await inspectZip(buildAiPackage(lang,'create','SYNTHETIC_PROMPT',false,true,profileFixture,program));
+    assert.deepEqual([...files.keys()],['ai-request.md','format-spec.md','example-program.md']);
+    assert.match(files.get('ai-request.md'),/SYNTHETIC_PROMPT/);
+    const contents=[...files.values()].join('\n');
+    for(const value of Object.values(profileFixture))assert.equal(contents.includes(value),false);
+    assert.equal(contents.includes(program.id),false);
+    assert.equal(loadProgramMarkdown(files.get('example-program.md')).id,'example-program');
+  }
+});
+test('ZIP profile and health consent are independent; update includes only the selected program',async()=>{
+  for(const includeProfile of [false,true])for(const includeHealth of [false,true]){
+    const files=await inspectZip(buildAiPackage('ru','update','',includeProfile,includeHealth,profileFixture,program));
+    assert.equal(files.has('current-program.md'),true);
+    assert.equal(loadProgramMarkdown(files.get('current-program.md')).id,program.id);
+    assert.equal(files.has('ai-context.md'),includeProfile);
+    assert.equal([...files.values()].join('\n').includes(profileFixture.health),includeProfile&&includeHealth);
+    assert.equal([...files.values()].join('\n').includes(profileFixture.goal),includeProfile);
+  }
+  assert.throws(()=>buildAiPackage('en','update','',false,false,profileFixture),/existing program/);
+});
+test('standalone context export always excludes the dedicated health field',async()=>{
+  for(const lang of ['en','es','ru','zh-CN']){
+    const blob=buildAiContext(lang,profileFixture);
+    const body=await blob.text();
+    for(const [key,value] of Object.entries(profileFixture))assert.equal(body.includes(value),key!=='health');
+  }
+});
