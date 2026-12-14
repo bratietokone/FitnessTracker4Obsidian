@@ -77,16 +77,43 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       const otherButton=root().querySelectorAll('.fitness-result-button')[1];
       const savedIndicator=root().querySelector('.fitness-result-status.is-complete')?.textContent.trim()==='Saved: Completed';
       const visibleSavedState=getComputedStyle(completeButton).backgroundColor!==getComputedStyle(otherButton).backgroundColor&&getComputedStyle(completeButton).borderTopColor!==getComputedStyle(otherButton).borderTopColor;
+      // Exercise narrow-pane behavior without resizing the host window or emulating a mobile OS.
+      const pane=root();
+      const originalMaxWidth=pane.style.maxWidth;
+      const originalWidth=pane.style.width;
+      const narrowChecks=[];
+      try {
+        for(const width of [390,320]){
+          pane.style.width=width+'px';
+          pane.style.maxWidth=width+'px';
+          await waitUntil({message:'Narrow pane not laid out',predicate:()=>pane.clientWidth<=width&&pane.clientWidth>0});
+          const actions=[...pane.querySelectorAll('.fitness-result-button')];
+          const navButtons=[...pane.querySelectorAll('.fitness-tabs button')];
+          const dayButtons=tiles();
+          const selector=pane.querySelector('.fitness-training-selector > select');
+          const secondary=[...pane.querySelectorAll('.fitness-result-secondary button')];
+          narrowChecks.push({
+            width,
+            noPageOverflow:pane.scrollWidth<=pane.clientWidth+1,
+            touchTargets:[...actions,...navButtons,...dayButtons,selector,...secondary].every(b=>b.getBoundingClientRect().height>=44&&b.getBoundingClientRect().width>=44),
+            dayRow:getComputedStyle(pane.querySelector('.fitness-day-tiles')).flexWrap==='nowrap',
+            stacked:Math.abs(actions[0].getBoundingClientRect().top-actions[1].getBoundingClientRect().top)>1
+          });
+        }
+      } finally {
+        pane.style.width=originalWidth;
+        pane.style.maxWidth=originalMaxWidth;
+      }
       const markdown=await app.vault.read(results()[0]);
       const match=markdown.match(/\x60\x60\x60fitness-result\s*\n([\s\S]*?)\n\x60\x60\x60/);
       if(!match) throw new Error('Missing result data block');
       const saved=JSON.parse(match[1]);
-      return {initial,scheduled,manual,singleRow,navIcons,selectedNav,combinedSelector,dayIcons,integratedSelector,unrecorded,savedIndicator,visibleSavedState,requiredOpen,exerciseRows,resultGrid,recoveryCard,programIdMatches:saved.programId===programId,
+      return {initial,scheduled,manual,singleRow,navIcons,selectedNav,combinedSelector,dayIcons,integratedSelector,unrecorded,savedIndicator,visibleSavedState,narrowChecks,requiredOpen,exerciseRows,resultGrid,recoveryCard,programIdMatches:saved.programId===programId,
         workoutId:saved.workoutId,status:saved.status,version:saved.programVersion,
         snapshotTitle:saved.planSnapshot.title,anchorUnchanged:plugin.settings.programCycleStartDates[programId]===dateKey,
         resultCount:results().length};
     });
-    expect(result).toEqual({initial:'1',scheduled:'2',manual:'1',singleRow:true,navIcons:true,selectedNav:['Training'],combinedSelector:true,dayIcons:true,integratedSelector:true,unrecorded:true,savedIndicator:true,visibleSavedState:true,requiredOpen:true,exerciseRows:true,resultGrid:true,recoveryCard:true,programIdMatches:true,
+    expect(result).toEqual({initial:'1',scheduled:'2',manual:'1',singleRow:true,navIcons:true,selectedNav:['Training'],combinedSelector:true,dayIcons:true,integratedSelector:true,unrecorded:true,savedIndicator:true,visibleSavedState:true,narrowChecks:[{width:390,noPageOverflow:true,touchTargets:true,dayRow:true,stacked:false},{width:320,noPageOverflow:true,touchTargets:true,dayRow:true,stacked:true}],requiredOpen:true,exerciseRows:true,resultGrid:true,recoveryCard:true,programIdMatches:true,
       workoutId:'day-1',status:'done',version:1,snapshotTitle:'Upper body',anchorUnchanged:true,resultCount:1});
   });
 

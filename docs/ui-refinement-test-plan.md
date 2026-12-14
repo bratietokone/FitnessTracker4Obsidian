@@ -23,6 +23,8 @@ Test **only in a disposable Obsidian vault**, on the latest feature branch artif
 - [ ] Exercise rows show a readable name, prescription and info affordance, without independent filled buttons.
 - [ ] Empty recovery days show a compact recovery card. Existing recovery result behavior is unchanged.
 - [ ] Test both themes and narrow panes; status coloring remains exclusive and textual labels remain legible.
+- [ ] Compact desktop typography and smaller icons do not reduce important touch targets below 44 CSS px. Check 390 and 320 px actual pane widths, including narrow desktop split panes. Navigation wraps, the day cycle remains one row (scroll if needed), result buttons stack at 340 px and below, and there is no horizontal page overflow. Native program selection remains at least 16 px on narrow panes/mobile.
+- [ ] Desktop narrow-pane E2E is a layout check, not Android/iOS certification; verify real mobile touch, keyboard, scrolling, dialogs and both themes separately before release.
 - [ ] Exercise names are visually identifiable as clickable links; click opens a **modal**.
 - [ ] An existing exercise note's Markdown, including local image embeds, is rendered in the modal.
 - [ ] **Edit note** opens its source in a new Obsidian tab. For an exercise without a note, the note is only created on choosing Edit.
