@@ -22,13 +22,10 @@ fs.mkdirSync(output, { recursive: true });
 fs.copyFileSync(bundlePath, path.join(output, 'main.js'));
 const candidate=process.env.OBSIDIAN_E2E_COMPAT_VERSION;
 if(candidate){
-  if(!['1.13.4','1.13.7'].includes(candidate)) throw new Error('Unsupported compatibility audit candidate');
-  // Override only the disposable staged manifest; never change the tracked
-  // manifest or normal CI artifact. A normal test run restages the original.
-  fs.writeFileSync(path.join(output,'manifest.json'),JSON.stringify({...manifest,minAppVersion:candidate},null,2)+'\n');
-  console.log('Compatibility audit: test-only manifest floor '+candidate);
-}else{
-  fs.copyFileSync(manifestPath,path.join(output,'manifest.json'));
+  if(!['1.13.4','1.13.7','1.15.1'].includes(candidate)) throw new Error('Unsupported runtime audit candidate');
+  console.log('Runtime audit: requested Obsidian '+candidate+', tracked minimum '+manifest.minAppVersion);
 }
+// Test the actual supported manifest, not an artificially adjusted floor.
+fs.copyFileSync(manifestPath,path.join(output,'manifest.json'));
 fs.copyFileSync(stylesPath, path.join(output, 'styles.css'));
 console.log('Staged Fitness Tracker for E2E:', output);
