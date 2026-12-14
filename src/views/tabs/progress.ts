@@ -5,12 +5,13 @@ import { sessionDay, summarizeSessions } from '../../domain/progress';
 import { calendarOrdinal } from '../../domain/schedule';
 import { ordinalDate, progressPeriods, resolveProgressRange, type ProgressPeriod } from '../../domain/progress-period';
 import type { UiLocale } from '../../locales';
-import { calendarDateFormatter, formatCalendarKey, formatCalendarOrdinal } from '../../locales/dates';
+import { calendarDateFormatter, formatCalendarOrdinal } from '../../locales/dates';
 import { observeFittingGrid, type FittingItem } from '../components/fitting-grid';
 import type { ViewText } from '../../locales/view';
-import { actionButton, decorativeIcon, labeledSelect, pageHeading } from '../components/controls';
+import { decorativeIcon, labeledSelect, pageHeading } from '../components/controls';
 import { renderActivity, renderCompletion } from '../components/progress-chart';
 import { renderDeviationReasons } from '../components/deviation-reasons';
+import { newJournalState, renderJournal, type JournalPreferences } from '../components/journal';
 
 export interface ProgressFilters {
   period:ProgressPeriod;
@@ -20,7 +21,7 @@ export interface ProgressFilters {
   to:string;
 }
 
-export async function renderProgress(root:HTMLElement,app:App,repo:FitnessRepository,t:ViewText,locale:UiLocale,filters:ProgressFilters,activeId:string|undefined,anchors:Record<string,string>,signal:AbortSignal):Promise<void> {
+export async function renderProgress(root:HTMLElement,app:App,repo:FitnessRepository,t:ViewText,locale:UiLocale,filters:ProgressFilters,activeId:string|undefined,anchors:Record<string,string>,signal:AbortSignal,journalPrefs:JournalPreferences):Promise<void> {
   const [programs,entries]=await Promise.all([repo.readPrograms(),repo.readResults()]);
   if(signal.aborted)return;
   const byId=new Map(programs.map(e=>[e.program.id,e.program]));
@@ -31,6 +32,7 @@ export async function renderProgress(root:HTMLElement,app:App,repo:FitnessReposi
   if(filters.programId===undefined||filters.programId!==''&&!names.has(filters.programId))
     filters.programId=activeId&&names.has(activeId)?activeId:programs[0]?.program.id??'';
   const dateFormat=calendarDateFormatter(locale);
+  const journalState=newJournalState();
   const today=localDateKey();
   const day=calendarOrdinal(today)!;
   if(!filters.from)filters.from=ordinalDate(day-29);
@@ -75,6 +77,9 @@ export async function renderProgress(root:HTMLElement,app:App,repo:FitnessReposi
     if(signal.aborted)return;
     disposeContent();
     disposeContent=()=>{};
+    journalState.page=1;
+    const previousJournal=content.querySelector<HTMLDetailsElement>('.fitness-journal');
+    if(previousJournal)journalState.open=previousJournal.open;
     select.title=select.selectedOptions[0]?.textContent??'';
     periodSelect.title=periodSelect.selectedOptions[0]?.textContent??'';
     dates.hidden=filters.period!=='custom';
@@ -110,24 +115,8 @@ export async function renderProgress(root:HTMLElement,app:App,repo:FitnessReposi
     renderCompletion(content,t,counts);
     const disposeChart=renderActivity(content,t,locale,sessions,range);
     disposeContent=()=>{disposeGrid();disposeChart();};
-    renderDeviationReasons(content,t,locale,sessions);
-    const details=content.createEl('details',{cls:'fitness-panel fitness-surface fitness-journal'});
-    const summary=details.createEl('summary');
-    decorativeIcon(summary,'history','fitness-surface-icon');
-    summary.createSpan({text:t('history'),cls:'fitness-journal-title'});
-    summary.createSpan({text:String(results.length),cls:'fitness-muted'});
-    const rows=details.createDiv({cls:'fitness-journal-rows'});
-    if(!results.length)rows.createEl('p',{text:t('empty'),cls:'fitness-muted'});
-    for(const entry of results){
-      const row=rows.createDiv({cls:'fitness-journal-entry'});
-      const text=row.createDiv({cls:'fitness-journal-description'});
-      text.createEl('strong',{text:entry.result.workoutTitle});
-      if(!filters.programId)text.createSpan({text:names.get(entry.result.programId)??entry.result.programId,cls:'fitness-muted'});
-      text.createSpan({text:formatCalendarKey(localDateKey(new Date(entry.result.occurredAt)),dateFormat),cls:'fitness-muted'});
-      const status=text.createSpan({text:t(entry.result.status==='done'?'resultDone':entry.result.status),cls:'fitness-journal-status fitness-status-'+entry.result.status});
-      status.setAttribute('aria-label',t('status')+': '+status.textContent);
-      actionButton(row,t('open'),'file-text',()=>app.workspace.getLeaf('tab').openFile(entry.file));
-    }
+    renderDeviationReasons(content,t,locale,sessions,reason=>journal.showReason(reason));
+    const journal=renderJournal(content,app,t,locale,results,names,!filters.programId,journalState,journalPrefs);
   }
   syncPeriod();
   draw();

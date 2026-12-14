@@ -489,6 +489,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
               const rowSize=Number(pane.querySelector('.fitness-metrics').dataset.columns);
               metricLayouts.push(tops.every((top,i)=>Math.abs(top-tops[Math.floor(i/rowSize)*rowSize])<1));
               const journal=pane.querySelector('.fitness-journal');collapsed=!journal.open;journal.open=true;
+              await waitUntil({message:'Journal did not render',predicate:()=>journal.querySelectorAll('.fitness-journal-entry').length===5});
               journalCount=journal.querySelectorAll('.fitness-journal-entry').length;
             }
             const noOverflow=pane.scrollWidth<=pane.clientWidth+1;
@@ -684,6 +685,94 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
     expect(result.localizedDates).toEqual(['en','ru','es','zh-CN'].map(language=>({language,matches:true,underPeriod:true})));
   });
 
+  it('filters the entire journal and mounts at most the selected page of records', async () => {
+    const result=await run(async ({app,lib:{waitUntil}})=>{
+      const plugin=app.plugins.plugins['fitness-tracker'];
+      const dirs={programsFolder:'E2E-journal/programs',resultsFolder:'E2E-journal/results',exercisesFolder:'E2E-journal/exercises'};
+      for(const path of ['E2E-journal',dirs.programsFolder,dirs.resultsFolder])await app.vault.createFolder(path);
+      const workout={id:'day-1',title:'Regular workout',blocks:[{id:'main',title:'Main',required:true,exercises:[{id:'push',name:'Push-ups',sets:2,reps:'5'}]}]};
+      const rare={...workout,id:'day-2',title:'Rare older workout'};
+      const program={format:'fitness-plan',schemaVersion:1,id:'journal-program',version:1,title:'Journal program',days:[workout,rare]};
+      const fence=String.fromCharCode(96).repeat(3);
+      const serialize=(kind,value)=>fence+kind+'\n'+JSON.stringify(value)+'\n'+fence+'\n';
+      await app.vault.create(dirs.programsFolder+'/program.md',serialize('fitness-plan',program));
+      for(let i=0;i<126;i++){
+        const snapshot=i===125?rare:workout;
+        const status=i===125?'skipped':i===10?'modified':i===20?'partial':'done';
+        const entry={format:'fitness-result',schemaVersion:1,id:'journal-'+i,programId:program.id,programVersion:1,workoutId:snapshot.id,workoutTitle:snapshot.title,occurredAt:new Date(Date.now()-i*86400000).toISOString(),status,planSnapshot:snapshot};
+        if(status!=='done')entry.deviationType=status;
+        if(i===125)entry.reason='Travel';
+        if(i===10)entry.reason='time';
+        await app.vault.create(dirs.resultsFolder+'/'+entry.id+'.md',serialize('fitness-result',entry));
+      }
+      Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:program.id,journalPageSize:25,programCycleStartDates:{}});
+      await plugin.saveSettings();await plugin.openFitnessView();
+      const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0]?.view;
+      await view.refresh();
+      const pane=view.containerEl.querySelector('.fitness-root');
+      const oldWidth=pane.style.width,oldMax=pane.style.maxWidth;
+      const change=(el,value)=>{el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));};
+      const q=selector=>pane.querySelector(selector);
+      const count=()=>pane.querySelectorAll('.fitness-journal-entry').length;
+      const go=label=>[...pane.querySelectorAll('.fitness-tabs button')].find(b=>b.textContent.trim()===label).click();
+      try{
+        pane.style.width='390px';pane.style.maxWidth='390px';go('Progress');
+        await waitUntil({message:'Journal progress not ready',predicate:()=>Boolean(q('.fitness-journal'))});
+        const filters=()=>pane.querySelectorAll('.fitness-progress-selector select');
+        change(filters()[0],program.id);change(filters()[1],'all');
+        const collapsed=!q('.fitness-journal').open&&count()===0;
+        q('.fitness-journal').open=true;
+        await waitUntil({message:'First page not mounted',predicate:()=>count()===25});
+        const firstPage=q('.fitness-journal-shown').textContent;
+        const limits=[...q('.fitness-journal-size').options].map(o=>o.value);
+        q('.fitness-journal-last').click();
+        const lastPage={count:count(),text:q('.fitness-journal-shown').textContent,rare:q('.fitness-journal-entry').textContent.includes('Rare older workout')};
+        q('.fitness-journal-prev').click();
+        const previous=count();
+        q('.fitness-journal-first').click();
+        q('.fitness-journal-next').click();
+        const second=q('.fitness-journal-shown').textContent;
+        change(q('.fitness-journal-size'),'50');
+        const fifty={count:count(),text:q('.fitness-journal-shown').textContent};
+        change(q('.fitness-journal-size'),'100');
+        const hundred=count();
+        await waitUntil({message:'Page size not saved',predicate:()=>plugin.settings.journalPageSize===100});
+        const savedSize=plugin.settings.journalPageSize;
+        const search=q('.fitness-journal-search');
+        search.value='rare older';search.dispatchEvent(new Event('input',{bubbles:true}));
+        const searchResult={count:count(),text:q('.fitness-journal-shown').textContent};
+        q('.fitness-journal-reset').click();
+        const day=q('.fitness-journal-day-filter');
+        change(day,[...day.options].find(o=>o.textContent==='Rare older workout').value);
+        const dayResult=count();
+        change(q('.fitness-journal-status-filter'),'done');
+        const combined=count();
+        q('.fitness-journal-reset').click();
+        const beforeStats=[...pane.querySelectorAll('.fitness-metric-value')].map(e=>e.textContent);
+        const reasonButton=Array.from(pane.querySelectorAll('.fitness-reason-link')).find(b=>b.textContent.includes('Travel'));
+        q('.fitness-journal').open=false;
+        reasonButton.click();
+        const reasonResult={open:q('.fitness-journal').open,count:count(),value:q('.fitness-journal-reason-filter').value,reason:q('.fitness-journal-reason').textContent};
+        const unchanged=JSON.stringify(beforeStats)===JSON.stringify([...pane.querySelectorAll('.fitness-metric-value')].map(e=>e.textContent));
+        const missingButton=Array.from(pane.querySelectorAll('.fitness-reason-link')).find(b=>b.textContent.includes('No reason specified'));
+        missingButton.click();
+        const missingResult={count:count(),value:q('.fitness-journal-reason-filter').value};
+        const noOverflow=pane.scrollWidth<=pane.clientWidth+1;
+        await view.refresh();
+        const reopenedCollapsed=!q('.fitness-journal').open&&count()===0;
+        q('.fitness-journal').open=true;
+        await waitUntil({message:'Saved page size not restored',predicate:()=>count()===100});
+        return {collapsed,firstPage,limits,lastPage,previous,second,fifty,hundred,savedSize,searchResult,dayResult,combined,reasonResult,unchanged,missingResult,noOverflow,reopenedCollapsed,restoredSize:q('.fitness-journal-size').value};
+      }finally{
+        pane.style.width=oldWidth;pane.style.maxWidth=oldMax;
+        plugin.settings.journalPageSize=25;await plugin.saveSettings();
+        go('Training');
+        await waitUntil({message:'Training not restored',predicate:()=>Boolean(q('.fitness-training-selector'))});
+      }
+    });
+    expect(result).toEqual({collapsed:true,firstPage:'Showing 1–25 of 126',limits:['25','50','100'],lastPage:{count:1,text:'Showing 126–126 of 126',rare:true},previous:25,second:'Showing 26–50 of 126',fifty:{count:50,text:'Showing 1–50 of 126'},hundred:100,savedSize:100,searchResult:{count:1,text:'Showing 1–1 of 1'},dayResult:1,combined:0,reasonResult:{open:true,count:1,value:'"Travel"',reason:'Travel'},unchanged:true,missingResult:{count:1,value:'null'},noOverflow:true,reopenedCollapsed:true,restoredSize:'100'});
+  });
+
   it('navigates through More in a narrow pane and restores the desktop destinations', async () => {
     const result=await run(async ({app,lib:{waitUntil}})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];
@@ -723,6 +812,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       const original=app.plugins.plugins[id];
       if(!original) throw new Error('Plugin not enabled');
       original.settings.sameDayPolicy='create';
+      original.settings.journalPageSize=50;
       await original.saveSettings();
       try {
         await app.plugins.disablePlugin(id);
@@ -730,12 +820,12 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         await app.plugins.enablePlugin(id);
         const restored=app.plugins.plugins[id];
         if(!restored) throw new Error('Plugin failed to re-enable');
-        return {absent,newInstance:restored!==original,policy:restored.settings.sameDayPolicy,
+        return {absent,newInstance:restored!==original,policy:restored.settings.sameDayPolicy,journalPageSize:restored.settings.journalPageSize,
           command:Boolean(app.commands.commands[id+':open-fitness-tracker'])};
       } finally {
         if(!app.plugins.plugins[id]) await app.plugins.enablePlugin(id);
       }
     });
-    expect(result).toEqual({absent:true,newInstance:true,policy:'create',command:true});
+    expect(result).toEqual({absent:true,newInstance:true,policy:'create',journalPageSize:50,command:true});
   });
 });

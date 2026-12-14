@@ -492,3 +492,26 @@
 .fitness-reason-track { height:7px; border-radius:5px; background:var(--background-modifier-border); overflow:hidden; margin-top:5px; }
 .fitness-reason-fill { height:100%; width:var(--fitness-reason-width,0%); background:var(--color-orange); border-radius:5px; }
 .fitness-reason-fill.fitness-reason-missing { background:var(--text-muted); }
+
+/* Journal: only current page rows are mounted. */
+.fitness-journal-body,.fitness-journal-filters { min-width:0; }
+.fitness-journal-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.fitness-journal-fields .fitness-field:last-child { grid-column:1/-1; }
+.fitness-secondary-page .fitness-journal-fields .fitness-field,.fitness-secondary-page .fitness-journal-toolbar .fitness-field { min-width:0; margin:4px 0; }
+.fitness-journal-fields select,.fitness-journal-toolbar select { min-width:0; text-overflow:ellipsis; }
+.fitness-journal-toolbar { display:flex; flex-wrap:wrap; align-items:flex-end; gap:8px 12px; }
+.fitness-journal-toolbar .fitness-field { flex:1 1 140px; }
+.fitness-journal-toolbar button { flex:0 1 max-content; }
+.fitness-journal-shown { margin:12px 0 6px; }
+.fitness-journal-description > * { overflow-wrap:break-word; }
+.fitness-journal-navigation { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:6px; margin-top:12px; }
+.fitness-journal-navigation[hidden] { display:none; }
+.fitness-journal-page { flex:1 1 100px; text-align:center; font-size:.8rem; }
+.fitness-secondary-page .fitness-journal-navigation button.fitness-action { min-width:44px; min-height:44px; padding:6px; flex:none; }
+.fitness-secondary-page button.fitness-reason-link { display:block; width:100%; min-width:0; height:auto; min-height:44px; padding:5px 4px; background:transparent; color:var(--text-normal); border:0; border-radius:6px; box-shadow:none; text-align:start; white-space:normal; cursor:pointer; font-weight:normal; }
+.fitness-secondary-page button.fitness-reason-link:hover { background:var(--background-modifier-hover); }
+@container fitness-pane (max-width:480px) {
+  .fitness-journal-fields { grid-template-columns:minmax(0,1fr); }
+  .fitness-journal-navigation .fitness-journal-page { order:-1; flex-basis:100%; }
+  .fitness-journal-search { min-height:44px; font-size:max(16px,1rem); }
+}

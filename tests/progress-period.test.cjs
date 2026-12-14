@@ -61,3 +61,24 @@ test('deviation reasons count only recorded deviations, group custom reasons and
   ]});
   assert.deepEqual(summarizeDeviationReasons(results.slice(0,2)),{total:0,reasons:[]});
 });
+
+const {normalizeJournalPageSize,filterJournal,paginateJournal,journalDayKey}=load('src/domain/journal.ts');
+test('journal limits are restricted and pagination clamps without truncating filtered history',()=>{
+  assert.equal(normalizeJournalPageSize(undefined),25);
+  assert.equal(normalizeJournalPageSize(10),25);
+  assert.equal(normalizeJournalPageSize('100'),25);
+  assert.equal(normalizeJournalPageSize(50),50);
+  assert.equal(normalizeJournalPageSize(100),100);
+  const items=Array.from({length:126},(_,i)=>({result:{programId:i===125?'other':'p',workoutId:'day',status:i===125?'skipped':'done',reason:i===125?'Trip':undefined},searchText:i===125?'rare trip':'regular'}));
+  const filters={query:'',status:'',day:'',reason:undefined};
+  assert.equal(paginateJournal(items,1,25).items.length,25);
+  assert.deepEqual(paginateJournal(items,99,25),{page:6,pages:6,from:126,to:126,items:[items[125]]});
+  assert.equal(paginateJournal(items,1,50).items.length,50);
+  assert.equal(paginateJournal(items,2,100).items.length,26);
+  assert.deepEqual(filterJournal(items,{...filters,query:'RARE trip'}),[items[125]]);
+  assert.deepEqual(filterJournal(items,{...filters,reason:'Trip'}),[items[125]]);
+  assert.equal(filterJournal(items,{...filters,reason:null}).length,0);
+  assert.equal(filterJournal(items,{...filters,day:journalDayKey(items[0].result)}).length,125);
+  assert.deepEqual(filterJournal(items,{...filters,status:'done',reason:'Trip'}),[]);
+  assert.deepEqual(paginateJournal([],4,25),{page:1,pages:1,from:0,to:0,items:[]});
+});

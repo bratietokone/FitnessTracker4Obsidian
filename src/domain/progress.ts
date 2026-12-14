@@ -1,5 +1,6 @@
 import { localDateKey, type SessionResult } from './types';
 import { calendarOrdinal } from './schedule';
+import { deviationReason, isDeviation } from './journal';
 import { activityRanges, type DayRange } from './progress-period';
 
 /** Counts session outcomes, not completed exercises or observed measurements. */
@@ -44,8 +45,8 @@ export function summarizeDeviationReasons(results:readonly SessionResult[]) {
   const counts=new Map<string|null,number>();
   let total=0;
   for(const result of results){
-    if(result.status!=='partial'&&result.status!=='modified'&&result.status!=='skipped')continue;
-    const reason=result.reason?.trim()||null;
+    if(!isDeviation(result))continue;
+    const reason=deviationReason(result);
     counts.set(reason,(counts.get(reason)??0)+1);
     total++;
   }

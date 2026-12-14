@@ -1,4 +1,5 @@
 import { getLanguage, Plugin, WorkspaceLeaf } from 'obsidian';
+import { normalizeJournalPageSize } from './domain/journal';
 import { resolveLocale, t } from './locales';
 import { DEFAULT_SETTINGS, TrackerSettingTab, type TrackerSettings } from './settings';
 import { FitnessView, FITNESS_VIEW_TYPE } from './views/fitness-view';
@@ -8,6 +9,7 @@ export default class FitnessTrackerPlugin extends Plugin {
   async onload(): Promise<void> {
     const stored: Partial<TrackerSettings> = (await this.loadData()) ?? {};
     this.settings = { ...DEFAULT_SETTINGS, ...stored,
+      journalPageSize:normalizeJournalPageSize(stored.journalPageSize),
       aiContext:{...DEFAULT_SETTINGS.aiContext,...(stored.aiContext||{})} };
     this.registerView(FITNESS_VIEW_TYPE, (leaf: WorkspaceLeaf) => new FitnessView(leaf, this));
     this.addRibbonIcon('dumbbell','Fitness Tracker',() => {void this.openFitnessView();});

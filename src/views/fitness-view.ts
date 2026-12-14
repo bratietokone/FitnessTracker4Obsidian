@@ -123,7 +123,10 @@ export class FitnessView extends ItemView {
     this.progressRender=controller;
     try {
       await renderProgress(root,this.app,this.repo,key=>this.t(key),this.locale,this.progressFilters,
-        this.plugin.settings.activeProgramId,this.plugin.settings.programCycleStartDates||{},controller.signal);
+        this.plugin.settings.activeProgramId,this.plugin.settings.programCycleStartDates||{},controller.signal,{
+          pageSize:()=>this.plugin.settings.journalPageSize,
+          savePageSize:async size=>{this.plugin.settings.journalPageSize=size;await this.plugin.saveSettings();}
+        });
     } catch(error) {
       controller.abort();
       if(this.progressRender===controller)this.progressRender=null;
