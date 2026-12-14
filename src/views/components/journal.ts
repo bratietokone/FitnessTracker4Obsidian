@@ -5,7 +5,7 @@ import { deviationReason, filterJournal, isDeviation, journalDayKey, journalPage
 import type { UiLocale } from '../../locales';
 import { calendarDateFormatter, formatCalendarKey } from '../../locales/dates';
 import type { ViewText } from '../../locales/view';
-import { actionButton, decorativeIcon, labeledSelect } from './controls';
+import { actionButton, decorativeIcon, iconAction, labeledSelect } from './controls';
 import { deviationReasonLabel } from './reason-label';
 
 interface StoredEntry {result:SessionResult;file:TFile}
@@ -18,6 +18,7 @@ export function newJournalState():JournalState {
   return {open:false,page:1,query:'',status:'',day:'',reason:undefined};
 }
 const statuses=['done','partial','modified','skipped','recovery'] as const;
+const statusIcons:Record<WorkoutStatus,string>={done:'check-circle',partial:'alert-circle',modified:'alert-circle',skipped:'x-circle',recovery:'coffee'};
 const statusLabel=(t:ViewText,status:WorkoutStatus)=>t(status==='done'?'resultDone':status);
 const reasonValue=(reason:string|null|undefined)=>reason===undefined?'':JSON.stringify(reason);
 
@@ -54,10 +55,16 @@ export function renderJournal(parent:HTMLElement,app:App,t:ViewText,locale:UiLoc
     if(state.reason!==undefined&&!reasons.has(reasonValue(state.reason)))state.reason=undefined;
     const options=(values:Map<string,string>)=>Array.from(values,([value,label])=>({value,label})).sort((a,b)=>a.label.localeCompare(b.label,locale));
     const filters=body.createDiv({cls:'fitness-journal-filters'});
-    const search=filters.createEl('input',{type:'search',placeholder:t('journalSearch'),cls:'fitness-journal-search',attr:{'aria-label':t('journalSearch')}});
+    const searchBox=filters.createDiv({cls:'fitness-journal-search-box'});
+    decorativeIcon(searchBox,'search','fitness-journal-search-icon');
+    const search=searchBox.createEl('input',{type:'search',placeholder:t('journalSearch'),cls:'fitness-journal-search',attr:{'aria-label':t('journalSearch')}});
     search.value=state.query;
     search.addEventListener('input',()=>{state.query=search.value;state.page=1;redraw();});
-    const fields=filters.createDiv({cls:'fitness-journal-fields'});
+    const clear=iconAction(searchBox,t('journalClearSearch'),'x',()=>{
+      state.query='';search.value='';state.page=1;redraw();search.focus();
+    },'fitness-journal-clear-search');
+    const filterPanel=filters.createDiv({cls:'fitness-journal-filter-panel'});
+    const fields=filterPanel.createDiv({cls:'fitness-journal-fields'});
     const status=labeledSelect(fields,t('status'),[{value:'',label:t('journalAllResults')},...statuses.map(value=>({value,label:statusLabel(t,value)}))],state.status,value=>{
       state.status=value as WorkoutStatus|'';state.page=1;redraw();
     });
@@ -70,7 +77,12 @@ export function renderJournal(parent:HTMLElement,app:App,t:ViewText,locale:UiLoc
       state.reason=value?JSON.parse(value) as string|null:undefined;state.page=1;redraw();
     });
     reason.addClass('fitness-journal-reason-filter');
+    const reset=actionButton(filterPanel,t('journalReset'),'rotate-ccw',()=>{
+      Object.assign(state,{query:'',status:'',day:'',reason:undefined,page:1});
+      sync();redraw();search.focus();
+    },'fitness-journal-reset');
     const toolbar=body.createDiv({cls:'fitness-journal-toolbar'});
+    const shown=toolbar.createEl('p',{cls:'fitness-muted fitness-journal-shown',attr:{'aria-live':'polite'}});
     const size=labeledSelect(toolbar,t('journalPageSize'),journalPageSizes.map(value=>({value:String(value),label:String(value)})),String(normalizeJournalPageSize(prefs.pageSize())),value=>{
       const next=normalizeJournalPageSize(Number(value));
       state.page=1;
@@ -78,18 +90,10 @@ export function renderJournal(parent:HTMLElement,app:App,t:ViewText,locale:UiLoc
       redraw();
     });
     size.addClass('fitness-journal-size');
-    const reset=actionButton(toolbar,t('journalReset'),'rotate-ccw',()=>{
-      Object.assign(state,{query:'',status:'',day:'',reason:undefined,page:1});
-      sync();redraw();
-    },'fitness-journal-reset');
-    const shown=body.createEl('p',{cls:'fitness-muted fitness-journal-shown',attr:{'aria-live':'polite'}});
     const rows=body.createDiv({cls:'fitness-journal-rows'});
     const navigation=body.createDiv({cls:'fitness-journal-navigation'});
     function navButton(key:string,icon:string,go:()=>number,cls:string):HTMLButtonElement {
-      const item=actionButton(navigation,'',icon,()=>{state.page=go();redraw();},cls);
-      item.setAttribute('aria-label',t(key));
-      item.title=t(key);
-      return item;
+      return iconAction(navigation,t(key),icon,()=>{state.page=go();redraw();},cls);
     }
     let pageCount=1;
     const first=navButton('journalFirst','chevrons-left',()=>1,'fitness-journal-first');
@@ -109,7 +113,9 @@ export function renderJournal(parent:HTMLElement,app:App,t:ViewText,locale:UiLoc
       first.disabled=prev.disabled=page.page===1;
       next.disabled=last.disabled=page.page===page.pages;
       navigation.hidden=page.pages===1;
-      reset.disabled=!state.query&&!state.status&&!state.day&&state.reason===undefined;
+      reset.hidden=!state.query&&!state.status&&!state.day&&state.reason===undefined;
+      clear.hidden=!state.query;
+      for(const select of [status,day,reason])select.title=select.selectedOptions[0]?.textContent??'';
       rows.empty();
       if(!page.items.length)rows.createEl('p',{text:t(entries.length?'journalNoMatches':'empty'),cls:'fitness-muted'});
       for(const entry of page.items){
@@ -118,10 +124,12 @@ export function renderJournal(parent:HTMLElement,app:App,t:ViewText,locale:UiLoc
         text.createEl('strong',{text:entry.result.workoutTitle});
         if(allPrograms)text.createSpan({text:entry.program,cls:'fitness-muted'});
         text.createSpan({text:entry.date,cls:'fitness-muted'});
-        const result=text.createSpan({text:entry.status,cls:'fitness-journal-status fitness-status-'+entry.result.status});
+        const result=text.createSpan({cls:'fitness-journal-status fitness-status-'+entry.result.status});
+        decorativeIcon(result,statusIcons[entry.result.status],'fitness-journal-status-icon');
+        result.createSpan({text:entry.status});
         result.setAttribute('aria-label',t('status')+': '+entry.status);
         if(entry.reason)text.createSpan({text:entry.reason,cls:'fitness-muted fitness-journal-reason'});
-        actionButton(row,t('open'),'file-text',()=>app.workspace.getLeaf('tab').openFile(entry.file));
+        iconAction(row,t('open'),'file-text',()=>app.workspace.getLeaf('tab').openFile(entry.file),'fitness-journal-open-note');
       }
     };
     redraw();

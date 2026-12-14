@@ -26,6 +26,7 @@ export const ZH_CN_VIEW: Record<ViewTranslationKey,string> = {
  deviationReasonMissing:"未注明原因",
  deviationReasonsHint:"占已记录的部分完成、调整和跳过训练的比例。不包括已完成训练、恢复日和未记录的日期。",
  journalSearch:"搜索训练日志…",
+ journalClearSearch:"清除搜索",
  journalAllResults:"所有结果",
  journalAllDays:"所有训练日",
  journalReason:"偏离原因",

@@ -58,3 +58,12 @@ export function labeledSelect(parent:HTMLElement,label:string,items:{value:strin
   select.setAttribute('aria-label',label);
   return select;
 }
+
+/** Icon-only action retains a localized accessible name and native tooltip. */
+export function iconAction(parent:HTMLElement,label:string,icon:string,onClick:()=>void|Promise<void>,className=''):HTMLButtonElement {
+  const item=button(parent,'',onClick,'fitness-action fitness-icon-action '+className);
+  decorativeIcon(item,icon,'fitness-action-icon');
+  item.setAttribute('aria-label',label);
+  item.title=label;
+  return item;
+}

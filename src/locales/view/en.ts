@@ -26,6 +26,7 @@ export const EN_VIEW = {
  deviationReasonMissing:"No reason specified",
  deviationReasonsHint:"Share of recorded partial, modified and skipped workouts. Completed workouts, recovery and days without records are excluded.",
  journalSearch:"Search journal…",
+ journalClearSearch:"Clear search",
  journalAllResults:"All results",
  journalAllDays:"All days",
  journalReason:"Deviation reason",

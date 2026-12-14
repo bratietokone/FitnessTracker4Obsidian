@@ -26,6 +26,7 @@ export const ES_VIEW: Record<ViewTranslationKey,string> = {
  deviationReasonMissing:"Sin motivo indicado",
  deviationReasonsHint:"Proporción de entrenamientos registrados parciales, modificados u omitidos. Se excluyen los completados, la recuperación y los días sin registros.",
  journalSearch:"Buscar en el diario…",
+ journalClearSearch:"Borrar búsqueda",
  journalAllResults:"Todos los resultados",
  journalAllDays:"Todos los días",
  journalReason:"Motivo de desviación",

@@ -724,6 +724,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         q('.fitness-journal').open=true;
         await waitUntil({message:'First page not mounted',predicate:()=>count()===25});
         const firstPage=q('.fitness-journal-shown').textContent;
+        const initialControls={clearHidden:q('.fitness-journal-clear-search').hidden,resetHidden:q('.fitness-journal-reset').hidden,searchIcon:Boolean(q('.fitness-journal-search-icon svg')),openLabel:q('.fitness-journal-open-note').getAttribute('aria-label'),openTitle:q('.fitness-journal-open-note').title,statusIcon:Boolean(q('.fitness-journal-status-icon svg')),sizeCompact:q('.fitness-journal-size').getBoundingClientRect().width<=80,flatFilters:[...q('.fitness-journal-fields').querySelectorAll('select')].every(s=>getComputedStyle(s).borderTopWidth==='0px'&&getComputedStyle(s).boxShadow==='none')};
         const limits=[...q('.fitness-journal-size').options].map(o=>o.value);
         q('.fitness-journal-last').click();
         const lastPage={count:count(),text:q('.fitness-journal-shown').textContent,rare:q('.fitness-journal-entry').textContent.includes('Rare older workout')};
@@ -741,7 +742,9 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         const search=q('.fitness-journal-search');
         search.value='rare older';search.dispatchEvent(new Event('input',{bubbles:true}));
         const searchResult={count:count(),text:q('.fitness-journal-shown').textContent};
-        q('.fitness-journal-reset').click();
+        const activeControls=!q('.fitness-journal-clear-search').hidden&&!q('.fitness-journal-reset').hidden;
+        q('.fitness-journal-clear-search').click();
+        const cleared={value:search.value,count:count(),clearHidden:q('.fitness-journal-clear-search').hidden,resetHidden:q('.fitness-journal-reset').hidden,focused:search.ownerDocument.activeElement===search};
         const day=q('.fitness-journal-day-filter');
         change(day,[...day.options].find(o=>o.textContent==='Rare older workout').value);
         const dayResult=count();
@@ -758,11 +761,18 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         missingButton.click();
         const missingResult={count:count(),value:q('.fitness-journal-reason-filter').value};
         const noOverflow=pane.scrollWidth<=pane.clientWidth+1;
+        const layouts=[];
+        for(const size of [700,390,320]){
+          pane.style.width=size+'px';pane.style.maxWidth=size+'px';
+          const box=q('.fitness-journal-search-box'),journal=q('.fitness-journal');
+          const open=q('.fitness-journal-open-note'),rect=open.getBoundingClientRect();
+          layouts.push({size,noOverflow:pane.scrollWidth<=pane.clientWidth+1,searchFits:box.scrollWidth<=box.clientWidth+1,searchWidth:search.clientWidth>80,journalFits:journal.scrollWidth<=journal.clientWidth+1,touch:size>480||rect.width>=44&&rect.height>=44});
+        }
         await view.refresh();
         const reopenedCollapsed=!q('.fitness-journal').open&&count()===0;
         q('.fitness-journal').open=true;
         await waitUntil({message:'Saved page size not restored',predicate:()=>count()===100});
-        return {collapsed,firstPage,limits,lastPage,previous,second,fifty,hundred,savedSize,searchResult,dayResult,combined,reasonResult,unchanged,missingResult,noOverflow,reopenedCollapsed,restoredSize:q('.fitness-journal-size').value};
+        return {collapsed,firstPage,limits,lastPage,previous,second,fifty,hundred,savedSize,searchResult,dayResult,combined,reasonResult,unchanged,missingResult,noOverflow,reopenedCollapsed,restoredSize:q('.fitness-journal-size').value,initialControls,activeControls,cleared,layouts};
       }finally{
         pane.style.width=oldWidth;pane.style.maxWidth=oldMax;
         plugin.settings.journalPageSize=25;await plugin.saveSettings();
@@ -770,7 +780,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         await waitUntil({message:'Training not restored',predicate:()=>Boolean(q('.fitness-training-selector'))});
       }
     });
-    expect(result).toEqual({collapsed:true,firstPage:'Showing 1–25 of 126',limits:['25','50','100'],lastPage:{count:1,text:'Showing 126–126 of 126',rare:true},previous:25,second:'Showing 26–50 of 126',fifty:{count:50,text:'Showing 1–50 of 126'},hundred:100,savedSize:100,searchResult:{count:1,text:'Showing 1–1 of 1'},dayResult:1,combined:0,reasonResult:{open:true,count:1,value:'"Travel"',reason:'Travel'},unchanged:true,missingResult:{count:1,value:'null'},noOverflow:true,reopenedCollapsed:true,restoredSize:'100'});
+    expect(result).toEqual({collapsed:true,firstPage:'Showing 1–25 of 126',limits:['25','50','100'],lastPage:{count:1,text:'Showing 126–126 of 126',rare:true},previous:25,second:'Showing 26–50 of 126',fifty:{count:50,text:'Showing 1–50 of 126'},hundred:100,savedSize:100,searchResult:{count:1,text:'Showing 1–1 of 1'},dayResult:1,combined:0,reasonResult:{open:true,count:1,value:'"Travel"',reason:'Travel'},unchanged:true,missingResult:{count:1,value:'null'},noOverflow:true,reopenedCollapsed:true,restoredSize:'100',initialControls:{clearHidden:true,resetHidden:true,searchIcon:true,openLabel:'Open note',openTitle:'Open note',statusIcon:true,sizeCompact:true,flatFilters:true},activeControls:true,cleared:{value:'',count:100,clearHidden:true,resetHidden:true,focused:true},layouts:[700,390,320].map(size=>({size,noOverflow:true,searchFits:true,searchWidth:true,journalFits:true,touch:true}))});
   });
 
   it('navigates through More in a narrow pane and restores the desktop destinations', async () => {

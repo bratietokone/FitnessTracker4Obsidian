@@ -26,6 +26,7 @@ export const RU_VIEW: Record<ViewTranslationKey,string> = {
  deviationReasonMissing:"Причина не указана",
  deviationReasonsHint:"Доля от записанных частичных, изменённых и пропущенных тренировок. Выполненные тренировки, восстановление и дни без записей не учитываются.",
  journalSearch:"Поиск по журналу…",
+ journalClearSearch:"Очистить поиск",
  journalAllResults:"Все результаты",
  journalAllDays:"Все дни",
  journalReason:"Причина отклонения",
