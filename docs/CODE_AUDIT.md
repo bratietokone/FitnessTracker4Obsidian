@@ -13,8 +13,8 @@ Scope: synchronized MVP at 276311b; source, tracked files, dependencies, tests a
 
 ## Follow-up priorities
 
-1. **Data preservation:** Implemented outcome-only updates using Vault.process; preserve frozen identity, plan, measured fields, unknown YAML properties and manual Markdown. Added unit and desktop regression cases; desktop verification pending.
-2. **Vault safety:** validate the actual Vault.configDir (not just the default .obsidian folder), enforce folder boundaries for exercise reads and guard against invalid persisted settings. Test custom config directories and malformed input.
+1. **Data preservation:** Implemented outcome-only updates using Vault.process; preserve frozen identity, plan, measured fields, unknown YAML properties and manual Markdown. Added unit and desktop regression cases; desktop verification passed: 4/4 at 200ef47 (2026-12-14).
+2. **Vault safety:** Implemented actual Vault.configDir validation, literal folder boundaries, stale/moved-file checks and fail-closed invalid settings UI. Added unit, mocked repository and desktop regression tests; desktop verification pending.
 3. **Architecture:** split fitness-view.ts by tab, modal and session controller, and move inline LANG translations into canonical locale modules; avoid arbitrary line limits. Establish E2E coverage first.
 4. **Lifecycle/UI:** investigate detachLeavesOfType on unload, multiple panes, asynchronous redraws and rollover while the view remains open. Address remaining Obsidian lint advisories without disabling safeguards.
 5. **Storage/validation:** review imported target bounds, duplicate IDs and sanitized filename collisions, preservation of results after program deletion, and program update rollback. Charts must use measured data only.
@@ -22,4 +22,4 @@ Scope: synchronized MVP at 276311b; source, tracked files, dependencies, tests a
 
 ## Repository cleanup
 
-PR #1 is closed and superseded; the old feature/mvp-v0.1 branch and merged chore/ci-security-tests branch are candidates for removal after verifying their tips. The active feat/mvp-foundation branch and main must remain. Retained CI artifacts and historical logs were already audited; normal expiration is preferable to erasing useful diagnostic history. No history rewriting or release.
+PR #1 is closed and superseded; the old feature/mvp-v0.1 branch and merged chore/ci-security-tests branch were removed by the maintainer; verified only main and feat/mvp-foundation remain. The active feat/mvp-foundation branch and main must remain. Retained CI artifacts and historical logs were already audited; normal expiration is preferable to erasing useful diagnostic history. No history rewriting or release.

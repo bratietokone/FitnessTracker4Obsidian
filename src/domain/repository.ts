@@ -1,13 +1,37 @@
 import { App, TFile, TFolder, normalizePath } from 'obsidian';
-import { isValidVaultFolder } from '../storage/paths';
+import { exerciseFilename, isValidVaultFolder, isVaultFileInFolder } from '../storage/paths';
 import { loadProgramMarkdown, loadResultMarkdown, programToMarkdown, resultToMarkdown, updateResultMarkdown } from './markdown';
 import { identifier, localDateKey, slug, type TrainingProgram, type SessionResult } from './types';
 import { validateProgram } from './validation';
 
+type StorageFolders = { programsFolder: string; resultsFolder: string; exercisesFolder: string };
+type FolderKey = keyof StorageFolders;
+
 export class FitnessRepository {
-  constructor(private app: App, private dirs: () => { programsFolder: string; resultsFolder: string; exercisesFolder: string }) {}
+  constructor(private app: App, private dirs: () => StorageFolders) {}
+  getFolder(key: FolderKey): string {
+    const path = this.dirs()[key];
+    if (!isValidVaultFolder(path,this.app.vault.configDir)) throw new Error('Invalid storage folder: '+key);
+    return path;
+  }
+  storageReady(): boolean {
+    const dirs=this.dirs();
+    return [dirs.programsFolder,dirs.resultsFolder,dirs.exercisesFolder].every(path=>isValidVaultFolder(path,this.app.vault.configDir));
+  }
+  private isManagedFile(path: string, folder: string, key: FolderKey): boolean {
+    return isVaultFileInFolder(path,folder,this.app.vault.configDir) &&
+      (key !== 'programsFolder' || !path.slice(folder.length+1).toLowerCase().startsWith('_history/'));
+  }
+  assertFileInFolder(file: TFile, key: FolderKey): void {
+    const folder=this.getFolder(key);
+    if (!this.isManagedFile(file.path,folder,key) || this.app.vault.getAbstractFileByPath(file.path)!==file)
+      throw new Error('File is no longer in the configured storage folder');
+  }
+  exercisePath(id: string): string {
+    return this.getFolder('exercisesFolder')+'/'+exerciseFilename(id);
+  }
   async ensureFolder(path: string): Promise<void> {
-    if (!isValidVaultFolder(path)) throw new Error('Unsafe directory: ' + path);
+    if (!isValidVaultFolder(path,this.app.vault.configDir)) throw new Error('Unsafe storage directory');
     const parts = path.split('/');
     let current = '';
     for (const segment of parts) {
@@ -18,9 +42,8 @@ export class FitnessRepository {
     }
   }
   async readPrograms(): Promise<{ program: TrainingProgram; file: TFile }[]> {
-    const dir = this.dirs().programsFolder;
-    if (!isValidVaultFolder(dir)) throw new Error('Unsafe program folder');
-    const files = this.app.vault.getMarkdownFiles().filter(f => f.path.startsWith(dir + '/') && !f.path.startsWith(dir + '/_history/'));
+    const dir = this.getFolder('programsFolder');
+    const files = this.app.vault.getMarkdownFiles().filter(f => this.isManagedFile(f.path,dir,'programsFolder'));
     const found: { program: TrainingProgram; file: TFile }[] = [];
     for (const file of files) {
       try { found.push({ program: loadProgramMarkdown(await this.app.vault.read(file)), file }); }
@@ -31,7 +54,8 @@ export class FitnessRepository {
   async saveProgram(program: TrainingProgram, previousFile?: TFile): Promise<TFile> {
     const valid = validateProgram(program);
     if (!valid.ok) throw new Error(valid.errors.join('; '));
-    const dir = this.dirs().programsFolder;
+    const dir = this.getFolder('programsFolder');
+    if (previousFile) this.assertFileInFolder(previousFile,'programsFolder');
     await this.ensureFolder(dir);
     const data = programToMarkdown(program);
     if (previousFile) {
@@ -43,6 +67,7 @@ export class FitnessRepository {
       await this.ensureFolder(history);
       const path=normalizePath(history+'/'+slug(previous.id)+'-v'+previous.version+'-'+identifier('backup')+'.md');
       await this.app.vault.create(path,before);
+      this.assertFileInFolder(previousFile,'programsFolder');
       await this.app.vault.modify(previousFile,data);
       return previousFile;
     }
@@ -50,20 +75,28 @@ export class FitnessRepository {
     if (this.app.vault.getAbstractFileByPath(path)) throw new Error('Program file already exists: '+path);
     return this.app.vault.create(path,data);
   }
+  async deleteProgram(program: TrainingProgram,file: TFile): Promise<void> {
+    this.assertFileInFolder(file,'programsFolder');
+    const current=loadProgramMarkdown(await this.app.vault.read(file));
+    if(current.id!==program.id) throw new Error('Program ID mismatch');
+    this.assertFileInFolder(file,'programsFolder');
+    await this.app.fileManager.trashFile(file);
+  }
   async readResults(): Promise<{ result: SessionResult; file: TFile }[]> {
-    const dir = this.dirs().resultsFolder;
-    if (!isValidVaultFolder(dir)) throw new Error('Unsafe results directory');
+    const dir = this.getFolder('resultsFolder');
     const found: { result: SessionResult; file: TFile }[] = [];
-    for (const file of this.app.vault.getMarkdownFiles().filter(f => f.path.startsWith(dir + '/'))) {
+    for (const file of this.app.vault.getMarkdownFiles().filter(f => this.isManagedFile(f.path,dir,'resultsFolder'))) {
       try { found.push({ result: loadResultMarkdown(await this.app.vault.read(file)), file }); }
       catch { /* Other content remains untouched. */ }
     }
     return found.sort((a,b) => b.result.occurredAt.localeCompare(a.result.occurredAt));
   }
   async saveResult(result: SessionResult, previousFile?: TFile): Promise<TFile> {
-    const dir = this.dirs().resultsFolder;
+    const dir = this.getFolder('resultsFolder');
+    if (previousFile) this.assertFileInFolder(previousFile,'resultsFolder');
     await this.ensureFolder(dir);
     if (previousFile) {
+      this.assertFileInFolder(previousFile,'resultsFolder');
       // Vault.process reads the latest contents and applies a single atomic text update.
       await this.app.vault.process(previousFile, markdown => updateResultMarkdown(markdown,result.id,result));
       return previousFile;

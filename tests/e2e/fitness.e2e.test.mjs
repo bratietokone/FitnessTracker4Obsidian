@@ -122,6 +122,42 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       measured:[{exerciseId:'push',reps:5}],notes:true,metadata:true,unchanged:true,newVersion:2,newTitle:'Revised workout',newSets:4,newMeasured:null,total:2});
   });
 
+  it('blocks invalid persisted storage paths and rejects files moved outside their configured folder', async () => {
+    const result=await run(async ({app,lib:{waitUntil}})=>{
+      const plugin=app.plugins.plugins['fitness-tracker'];
+      const saved={programsFolder:plugin.settings.programsFolder,resultsFolder:plugin.settings.resultsFolder,exercisesFolder:plugin.settings.exercisesFolder};
+      await plugin.openFitnessView();
+      const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0]?.view;
+      const config=app.vault.configDir;
+      const sentinel=config+'/fitness-e2e-sentinel';
+      const rejected=async callback=>{try{await callback();return false;}catch{return true;}};
+      try{
+        const before=app.vault.getAbstractFileByPath(sentinel);
+        plugin.settings.exercisesFolder=sentinel;
+        await plugin.saveSettings();
+        await view.refresh();
+        await waitUntil({message:'Invalid storage not reported',predicate:()=>Boolean(view.containerEl.querySelector('.fitness-storage-error'))});
+        const blockedView=!view.containerEl.querySelector('.fitness-result-buttons');
+        const blockedCreate=await rejected(()=>view.repo.ensureFolder(sentinel));
+        const blockedExercise=await rejected(()=>view.repo.exercisePath('fixture'));
+        const unchanged=app.vault.getAbstractFileByPath(sentinel)===before;
+        Object.assign(plugin.settings,saved);
+        await plugin.saveSettings();
+        await view.refresh();
+        const fixture=await app.vault.create('E2E-unrelated-note.md','Unrelated fixture');
+        const blockedFile=await rejected(()=>view.repo.assertFileInFolder(fixture,'resultsFolder'));
+        const blockedWrite=await rejected(()=>view.repo.saveResult({id:'fixture'},fixture));
+        const intact=await app.vault.read(fixture)==='Unrelated fixture';
+        return {blockedView,blockedCreate,blockedExercise,unchanged,blockedFile,blockedWrite,intact};
+      }finally{
+        Object.assign(plugin.settings,saved);
+        await plugin.saveSettings();
+        await view.refresh();
+      }
+    });
+    expect(result).toEqual({blockedView:true,blockedCreate:true,blockedExercise:true,unchanged:true,blockedFile:true,blockedWrite:true,intact:true});
+  });
+
   it('persists settings and re-registers the command after re-enabling', async () => {
     const result=await run(async ({app}) => {
       const id='fitness-tracker';

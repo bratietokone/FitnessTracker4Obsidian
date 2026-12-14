@@ -16,6 +16,7 @@ export const FITNESS_VIEW_TYPE = 'fitness-tracker-view';
 type Tab = 'training' | 'programs' | 'progress' | 'ai' | 'profile';
 const LANG: Record<UiLocale, Record<string, string>> = {
 en: {
+ invalidStorage:"One or more storage folders are invalid. Correct them in the plugin settings, then reopen this view.",
  training:'Training',programs:'Programs',progress:'Progress',ai:'Work with AI',profile:'My AI context',settings:'Settings',
  day:'Training day',plan:'Plan',done:'All done',deviation:'Not as planned',partial:'Partially completed',skipped:'Skipped',modified:'Modified',
  reason:'Reason (optional)',comment:'Comment (optional)',save:'Save result',status:'Result',previous:'Existing result',optional:"Additional workout",required:"Main workout",
@@ -67,6 +68,7 @@ en: {
   reset:'New attempt',main:"Main workout",editJson:'Advanced Markdown',measured:'Measurements (optional)',notes:'Notes'
 },
 ru: {
+ invalidStorage:"Одна или несколько папок хранения недопустимы. Исправь их в настройках плагина и открой этот раздел снова.",
  training:'Тренировки',programs:'Программы',progress:'Прогресс',ai:'Работа с ИИ',profile:'Мои данные для ИИ',settings:'Настройки',
  day:'День тренировки',plan:'План',done:'Всё выполнено',deviation:'Не по плану',partial:'Частично выполнено',skipped:'Пропущено',modified:'Изменил план',
  reason:'Причина (необязательно)',comment:'Комментарий (необязательно)',save:'Сохранить результат',status:'Результат',previous:'Результат уже сохранён',optional:"Дополнительная тренировка",required:"Основная тренировка",
@@ -118,6 +120,7 @@ ru: {
   reset:'Новая тренировка',main:"Основная тренировка",editJson:'Редактировать Markdown',measured:'Замеры (необязательно)',notes:'Примечания'
 },
 es:{
+ invalidStorage:"Una o más carpetas no son válidas. Corrígelas en los ajustes del plugin y vuelve a abrir esta vista.",
  training:'Entrenamientos',programs:'Programas',progress:'Progreso',ai:'Trabajar con IA',profile:'Mis datos para IA',settings:'Ajustes',
  day:'Día de entrenamiento',plan:'Plan',done:'Todo completado',deviation:'No según el plan',partial:'Completado parcialmente',skipped:'Omitido',modified:'Plan modificado',
  reason:'Motivo (opcional)',comment:'Comentario (opcional)',save:'Guardar resultado',status:'Resultado',previous:'Resultado guardado',optional:"Entrenamiento adicional",required:"Entrenamiento principal",
@@ -169,6 +172,7 @@ es:{
   reset:'Nueva sesión',main:"Entrenamiento principal",editJson:'Editar Markdown',measured:'Mediciones (opcional)',notes:'Notas'
 },
 'zh-CN':{
+ invalidStorage:"一个或多个存储文件夹无效。请在插件设置中更正后重新打开此视图。",
  training:'训练',programs:'训练计划',progress:'进度',ai:'AI 资料交换',profile:'我的 AI 资料',settings:'设置',
  day:'训练日',plan:'计划',done:'全部完成',deviation:'未按计划',partial:'部分完成',skipped:'跳过',modified:'调整计划',
  reason:'原因（可选）',comment:'备注（可选）',save:'保存结果',status:'结果',previous:'已有记录',optional:"附加训练",required:"主要训练",
@@ -289,6 +293,10 @@ export class FitnessView extends ItemView {
     const tabs: Tab[]=['training','programs','progress','ai','profile'];
     for(const tab of tabs)this.button(nav,this.t(tab),async()=>{this.tab=tab;this.importPreview=null;await this.draw();},this.tab===tab?'is-selected':'');
     const content=shell.createDiv({cls:'fitness-content'});
+    if (!this.repo.storageReady()) {
+      content.createEl('p',{text:this.t('invalidStorage'),cls:'fitness-storage-error'});
+      return;
+    }
     if(this.tab==='training') await this.renderTraining(content);
     if(this.tab==='programs') await this.renderPrograms(content);
     if(this.tab==='progress') await this.renderProgress(content);
@@ -490,9 +498,10 @@ export class FitnessView extends ItemView {
   }
 
   private async openExercise(ex:Prescription):Promise<void> {
-    const dir=this.plugin.settings.exercisesFolder;
-    const filename=(ex.exerciseId||ex.id).replace(/[^a-zA-Z0-9_-]/g,'-').toLowerCase();
-    const path=dir+'/'+filename+'.md';
+    const exerciseId=ex.exerciseId||ex.id;
+    const dir=this.repo.getFolder('exercisesFolder');
+    const path=this.repo.exercisePath(exerciseId);
+    const filename=path.slice(dir.length+1,-3);
     const current=this.app.vault.getAbstractFileByPath(path);
     if(current && !(current instanceof TFile))throw new Error('Exercise path is not a Markdown file');
     const file=current instanceof TFile?current:undefined;
@@ -501,6 +510,7 @@ export class FitnessView extends ItemView {
     modal.setTitle(ex.name);
     const preview=modal.contentEl.createDiv({cls:'fitness-exercise-preview markdown-rendered'});
     if(file){
+      this.repo.assertFileInFolder(file,'exercisesFolder');
       const markdown=await this.app.vault.read(file);
       const body=markdown.replace(/^---\s*\n[\s\S]*?\n---\s*\n/,'');
       await MarkdownRenderer.render(this.app,body,preview,file.path,this);
@@ -509,7 +519,12 @@ export class FitnessView extends ItemView {
     }
     const actions=modal.contentEl.createDiv({cls:'fitness-row fitness-dialog-actions'});
     this.button(actions,this.t('editExercise'),async()=>{
+      if(this.repo.exercisePath(exerciseId)!==path)throw new Error('Exercise storage folder changed');
       let target=file;
+      if(target){
+        this.repo.assertFileInFolder(target,'exercisesFolder');
+        if(target.path!==path)throw new Error('Exercise file moved');
+      }
       if(!target){
         await this.repo.ensureFolder(dir);
         target=await this.app.vault.create(path,[
@@ -594,7 +609,7 @@ export class FitnessView extends ItemView {
     this.button(actions,this.t('remove'),async()=>{
       const nowActive=this.plugin.settings.activeProgramId||this.chosenProgramId;
       if(program.id===nowActive){new Notice(this.t('activeDeleteHint'));modal.close();return;}
-      await this.app.fileManager.trashFile(file);
+      await this.repo.deleteProgram(program,file);
       modal.close();await this.draw();
     },'fitness-danger-action');
     this.button(actions,this.t('cancel'),()=>modal.close());

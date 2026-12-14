@@ -63,9 +63,9 @@ export class TrackerSettingTab extends PluginSettingTab {
     new Setting(containerEl).setName(label('folders')).setHeading();
     const addPath=(key:'programsFolder'|'resultsFolder'|'exercisesFolder',title:TranslationKey)=>{
       new Setting(containerEl).setName(label(title)).setDesc(label('folderHelp'))
-        .addText(input=>input.setValue(this.tracker.settings[key])
+        .addText(input=>input.setValue(typeof this.tracker.settings[key]==='string'?this.tracker.settings[key]:'')
           .onChange(async value=>{
-            if(!isValidVaultFolder(value)){new Notice(label('invalidFolder'));return;}
+            if(!isValidVaultFolder(value,this.app.vault.configDir)){new Notice(label('invalidFolder'));return;}
             this.tracker.settings[key]=value;
             await this.tracker.saveSettings();
           }));
