@@ -1,5 +1,16 @@
 import type { ViewTranslationKey } from './en';
 export const RU_VIEW: Record<ViewTranslationKey,string> = {
+ makeActive:"Сделать активной",
+ changedCount:"С отклонениями",
+ progressChartHint:"Физический прогресс оценивается по фактическим замерам, а не плановым повторениям. Встроенных графиков пока нет; Obsidian Bases можно настроить отдельно.",
+ aiPrepare:"Подготовка материалов",
+ aiMode:"Задача",
+ autoLanguage:"Автоматически",
+ existingProgram:"Существующая программа",
+ reviewChanges:"Изменения для проверки: {count}",
+ profileTraining:"Данные о тренировках",
+ profileHealth:"Здоровье (необязательно)",
+ profileExportHint:"Экспорт профиля не включает сведения о здоровье. Их можно разово добавить в пакет для ИИ с явного согласия." ,
  more:"Ещё",profilePurpose:"Необязательные данные для составления программ с ИИ. Они хранятся локально, пока ты не решишь их экспортировать.",
  cycleLength:"Дней в цикле: {count}",notRecorded:"Не записан",recordedStatus:"Сохранён: {status}",
  activeProgram:"Активная программа",exerciseCount:"Упражнения: {count}",recoveryHint:"Обязательных упражнений нет.",

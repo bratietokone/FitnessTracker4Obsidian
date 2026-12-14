@@ -31,3 +31,30 @@ export function section(parent: HTMLElement,title:string): HTMLElement {
   section.createEl('h3',{text:title});
   return section;
 }
+
+/** Shared page heading and neutral card for secondary workspace screens. */
+export function pageHeading(parent:HTMLElement,title:string):HTMLElement {
+  const heading=parent.createDiv({cls:'fitness-page-heading fitness-secondary-heading'});
+  heading.createEl('h3',{text:title});
+  return heading;
+}
+export function surface(parent:HTMLElement,title:string,icon:string):HTMLElement {
+  const card=parent.createDiv({cls:'fitness-panel fitness-surface'});
+  const header=card.createDiv({cls:'fitness-surface-heading'});
+  decorativeIcon(header,icon,'fitness-surface-icon');
+  header.createEl('h3',{text:title});
+  return card;
+}
+export function actionButton(parent:HTMLElement,label:string,icon:string,onClick:()=>void|Promise<void>,className=''):HTMLButtonElement {
+  const item=button(parent,'',onClick,'fitness-action '+className);
+  decorativeIcon(item,icon,'fitness-action-icon');
+  item.createSpan({text:label});
+  return item;
+}
+export function labeledSelect(parent:HTMLElement,label:string,items:{value:string;label:string}[],value:string,changed:(value:string)=>void):HTMLSelectElement {
+  const holder=parent.createEl('label',{cls:'fitness-field'});
+  holder.createSpan({text:label,cls:'fitness-field-caption'});
+  const select=choose(holder,items,value,changed);
+  select.setAttribute('aria-label',label);
+  return select;
+}

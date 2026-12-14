@@ -1,5 +1,16 @@
 import type { ViewTranslationKey } from './en';
 export const ZH_CN_VIEW: Record<ViewTranslationKey,string> = {
+ makeActive:"设为当前计划",
+ changedCount:"调整 / 部分完成",
+ progressChartHint:"体能进度应基于实际测量，而不是计划次数。此视图暂未内置图表；可单独配置 Obsidian Bases。",
+ aiPrepare:"准备资料",
+ aiMode:"任务",
+ autoLanguage:"自动",
+ existingProgram:"现有计划",
+ reviewChanges:"待审核的变更：{count}",
+ profileTraining:"训练资料",
+ profileHealth:"健康（可选）",
+ profileExportHint:"导出个人资料不包含健康信息。明确同意后，可在 AI 资料包中仅本次包含健康信息。" ,
  more:"更多",profilePurpose:"用于 AI 辅助制定训练计划的可选信息。除非主动导出，否则仅保存在本地。",
  cycleLength:"周期天数：{count}",notRecorded:"未记录",recordedStatus:"已保存：{status}",
  activeProgram:"当前训练计划",exerciseCount:"动作：{count}",recoveryHint:"没有必做的训练动作。",

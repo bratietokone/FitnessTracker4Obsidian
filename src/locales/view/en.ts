@@ -1,5 +1,16 @@
 /** Canonical translation keys for the workout workspace. */
 export const EN_VIEW = {
+ makeActive:"Make active",
+ changedCount:"Changed / partial",
+ progressChartHint:"Physical progress must use recorded measurements, not planned repetitions. Charts are not yet built into this view; Obsidian Bases can be configured separately.",
+ aiPrepare:"Prepare materials",
+ aiMode:"Task",
+ autoLanguage:"Automatic",
+ existingProgram:"Existing program",
+ reviewChanges:"Changes to review: {count}",
+ profileTraining:"Training context",
+ profileHealth:"Health (optional)",
+ profileExportHint:"Exporting this profile does not include health details. Health can be included once through the AI package with explicit consent." ,
  more:"More",profilePurpose:"Optional information for AI-assisted training plans. It stays local unless you choose to export it.",
  cycleLength:"Cycle length: {count} days",notRecorded:"Not recorded",recordedStatus:"Saved: {status}",
  activeProgram:"Active program",exerciseCount:"Exercises: {count}",recoveryHint:"No required exercises are scheduled.",

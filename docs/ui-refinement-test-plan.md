@@ -74,4 +74,14 @@ If an item fails, document the exact click path, relevant `data.json` setting va
 
 ## Recent desktop layout regression
 
-At f99a1ba, CI 49400906649 passed and the maintainer's installed Obsidian 1.15.1 E2E run passed 9/9 (5.02 s total). Narrow pane checks at 390 and 320 px passed. The maintainer's next requested refinement removes repeated instructions and redundant icons and introduces compact navigation. New E2E coverage is pending execution.
+At f99a1ba, CI 49400906649 passed and the maintainer's installed Obsidian 1.15.1 E2E run passed 9/9 (5.02 s total). Narrow pane checks at 390 and 320 px passed. At 5e36cbd, CI 49402576881 passed and all 10/10 E2E tests passed on installed Obsidian 1.15.1 (4.40 s total), including compact navigation and exercise modal. The maintainer accepted the workout visual direction on 2026-12-14.
+
+## Shared visual standard (accepted workout screen, extended to other tabs)
+
+Use compact inherited typography, small Lucide icons, neutral rounded surfaces, semantic accent and status colors, and restrained borders. Use native controls, responsive pane-width layouts, and preserve the existing workflow. No external UI library or dependencies.
+
+- [ ] Programs: independent cards, clear active-state action, compact creation actions, cycle controls and protected deletion.
+- [ ] Progress: four existing outcome counts, program selector, collapsed journal with readable rows. No new calculations, period filters or measurement charts in this visual pass.
+- [ ] AI: clear export/import cards, labeled native selects, explicit consent, neutral review panel and existing confirmation workflow.
+- [ ] Profile: training context and optional health fields separate; clearly explain export scope.
+- [ ] Check the four pages in both themes and at 700, 390 and 320 CSS px, including long names and touch targets. New E2E test covers desktop and narrow-pane layout; actual mobile verification remains open.

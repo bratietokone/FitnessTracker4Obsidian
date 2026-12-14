@@ -1,5 +1,16 @@
 import type { ViewTranslationKey } from './en';
 export const ES_VIEW: Record<ViewTranslationKey,string> = {
+ makeActive:"Activar",
+ changedCount:"Con cambios / parcial",
+ progressChartHint:"El progreso físico debe basarse en mediciones registradas, no en repeticiones previstas. Esta vista aún no incluye gráficos; Obsidian Bases se puede configurar por separado.",
+ aiPrepare:"Preparar materiales",
+ aiMode:"Tarea",
+ autoLanguage:"Automático",
+ existingProgram:"Programa existente",
+ reviewChanges:"Cambios por revisar: {count}",
+ profileTraining:"Datos de entrenamiento",
+ profileHealth:"Salud (opcional)",
+ profileExportHint:"La exportación del perfil no incluye datos de salud. Se pueden incluir una sola vez en el paquete para IA con consentimiento explícito." ,
  more:"Más",profilePurpose:"Datos opcionales para elaborar planes con IA. Se guardan localmente hasta que decidas exportarlos.",
  cycleLength:"Días del ciclo: {count}",notRecorded:"Sin registrar",recordedStatus:"Guardado: {status}",
  activeProgram:"Programa activo",exerciseCount:"Ejercicios: {count}",recoveryHint:"No hay ejercicios obligatorios previstos.",

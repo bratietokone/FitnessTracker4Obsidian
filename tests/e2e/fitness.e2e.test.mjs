@@ -259,7 +259,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       const archive=app.vault.getMarkdownFiles().filter(f=>f.path.startsWith(dirs.programsFolder+'/_history/'));
       const archived=archive.length===1 && await app.vault.read(archive[0])===serialize(original);
       const updatedVersion=JSON.parse(updated.match(/\x60{3}fitness-plan\s*\n([\s\S]*?)\n\x60{3}/)[1]).version;
-      button(row('Editor alternative'),'Active').click();
+      button(row('Editor alternative'),'Make active').click();
       await waitUntil({message:'Active program not changed',predicate:()=>plugin.settings.activeProgramId===other.id && Boolean(row('Editor revised'))&&!button(row('Editor revised'),'Remove').disabled});
       button(row('Editor revised'),'Remove').click();
       await waitUntil({message:'Delete confirmation missing',predicate:()=>[...document.querySelectorAll('.modal')].some(m=>m.textContent.includes('Delete program'))});
@@ -437,6 +437,67 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
     expect(result.rejected).toBe(true);
     expect(result.path).toBe('E2E-settings/results');
     expect(result.policy).toBe(result.expectedPolicy);
+  });
+
+  it('renders the secondary pages without horizontal overflow and preserves recorded outcome counts', async () => {
+    const result=await run(async ({app,lib:{waitUntil}})=>{
+      const plugin=app.plugins.plugins['fitness-tracker'];
+      const dirs={programsFolder:'E2E-layout/programs',resultsFolder:'E2E-layout/results',exercisesFolder:'E2E-layout/exercises'};
+      for(const path of ['E2E-layout',dirs.programsFolder,dirs.resultsFolder])await app.vault.createFolder(path);
+      const workout={id:'day-1',title:'Long workout title for the narrow pane',blocks:[{id:'main',title:'Main',required:true,exercises:[{id:'push',name:'Push-ups',sets:2,reps:'5'}]}]};
+      const program={format:'fitness-plan',schemaVersion:1,id:'layout-program',version:1,title:'Long program title for narrow pane verification',days:[workout]};
+      const fence=String.fromCharCode(96).repeat(3);
+      const serialize=(kind,value)=>fence+kind+'\n'+JSON.stringify(value)+'\n'+fence+'\n';
+      await app.vault.create(dirs.programsFolder+'/layout-program.md',serialize('fitness-plan',program));
+      for(const [i,status] of ['done','partial','modified','skipped','recovery'].entries()){
+        const snapshot=status==='recovery'?{id:'day-2',title:'Recovery',kind:'recovery',blocks:[]}:workout;
+        const entry={format:'fitness-result',schemaVersion:1,id:'layout-result-'+i,programId:program.id,programVersion:1,workoutId:snapshot.id,workoutTitle:snapshot.title,occurredAt:new Date(Date.now()-i*86400000).toISOString(),status,planSnapshot:snapshot};
+        if(['partial','modified','skipped'].includes(status))entry.deviationType=status;
+        await app.vault.create(dirs.resultsFolder+'/'+entry.id+'.md',serialize('fitness-result',entry));
+      }
+      Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:program.id,programCycleStartDates:{}});
+      await plugin.saveSettings();await plugin.openFitnessView();
+      const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0]?.view;
+      await view.refresh();
+      const pane=view.containerEl.querySelector('.fitness-root');
+      const width=pane.style.width,max=pane.style.maxWidth;
+      const nav=()=>pane.querySelector('.fitness-tabs');
+      const go=async(label,selector)=>{
+        const target=[...nav().querySelectorAll('button')].find(b=>b.textContent.trim()===label);
+        if(!target.getClientRects().length)nav().querySelector('.fitness-tab-more').click();
+        target.click();
+        await waitUntil({message:label+' not ready',predicate:()=>Boolean(pane.querySelector(selector))});
+      };
+      const checks=[];
+      let counts,collapsed,journalCount,activeProtected;
+      try{
+        for(const size of [700,390,320]){
+          pane.style.width=size+'px';pane.style.maxWidth=size+'px';
+          for(const [label,selector] of [['Programs','.fitness-program-list .fitness-program-entry'],['Progress','.fitness-metrics'],['Work with AI','.fitness-ai-consent'],['Profile','.fitness-content textarea']]){
+            await go(label,selector);
+            if(label==='Programs')activeProtected=pane.querySelector('.fitness-program-active .fitness-danger-action').disabled;
+            if(label==='Progress'){
+              counts=[...pane.querySelectorAll('.fitness-metric-value')].map(el=>Number(el.textContent));
+              const journal=pane.querySelector('.fitness-journal');collapsed=!journal.open;journal.open=true;
+              journalCount=journal.querySelectorAll('.fitness-journal-entry').length;
+            }
+            const noOverflow=pane.scrollWidth<=pane.clientWidth+1;
+            const targets=[...pane.querySelectorAll('.fitness-content button.fitness-action')].filter(b=>b.getClientRects().length>0);
+            checks.push({size,label,noOverflow,touch:size>480||targets.every(b=>b.getBoundingClientRect().height>=44&&b.getBoundingClientRect().width>=44)});
+          }
+        }
+        return {checks,counts,collapsed,journalCount,activeProtected};
+      }finally{
+        pane.style.width=width;pane.style.maxWidth=max;
+        await go('Training','.fitness-training-selector');
+      }
+    });
+    expect(result.counts).toEqual([1,2,1,1]);
+    expect(result.collapsed).toBe(true);
+    expect(result.journalCount).toBe(5);
+    expect(result.activeProtected).toBe(true);
+    expect(result.checks).toHaveLength(12);
+    expect(result.checks.every(c=>c.noOverflow&&c.touch)).toBe(true);
   });
 
   it('navigates through More in a narrow pane and restores the desktop destinations', async () => {

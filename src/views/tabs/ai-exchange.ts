@@ -5,7 +5,7 @@ import type { FitnessRepository } from '../../domain/repository';
 import type { UiLocale } from '../../locales';
 import type { ViewText } from '../../locales/view';
 import type { ProgramSelection } from '../types';
-import { button, choose, field, section } from '../components/controls';
+import { actionButton, field, labeledSelect, pageHeading, surface } from '../components/controls';
 
 interface AiExchangeHost {
   repo: FitnessRepository;
@@ -60,13 +60,16 @@ export class AiExchangeTab {
     }
   }
   async render(root:HTMLElement):Promise<void> {
-    const panel=section(root,this.host.t('ai'));
-    choose(panel,[{value:'create',label:this.host.t('aiCreate')},{value:'update',label:this.host.t('aiUpdate')}],this.aiMode,
+    root.addClass('fitness-secondary-page');
+    pageHeading(root,this.host.t('ai'));
+    const panel=surface(root,this.host.t('aiPrepare'),'package');
+    labeledSelect(panel,this.host.t('aiMode'),[{value:'create',label:this.host.t('aiCreate')},{value:'update',label:this.host.t('aiUpdate')}],this.aiMode,
       value=>{this.aiMode=value as 'create'|'update';void this.host.redraw();});
     const languages:[UiLocale,string][]=[['en','English'],['es','Español'],['ru','Русский'],['zh-CN','简体中文']];
-    choose(panel,[{value:'auto',label:'Auto' },...languages.map(([value,label])=>({value,label}))],this.aiLanguage,
+    labeledSelect(panel,this.host.t('language'),[{value:'auto',label:this.host.t('autoLanguage')},...languages.map(([value,label])=>({value,label}))],this.aiLanguage,
       value=>{this.aiLanguage=value as UiLocale|'auto';});
-    const profileLabel=panel.createEl('label',{cls:'fitness-checkbox'});
+    const consent=panel.createDiv({cls:'fitness-ai-consent'});
+    const profileLabel=consent.createEl('label',{cls:'fitness-checkbox'});
     const check=profileLabel.createEl('input',{type:'checkbox'});check.checked=this.includeProfile;
     check.addEventListener('change',()=>{
       this.includeProfile=check.checked;
@@ -74,12 +77,12 @@ export class AiExchangeTab {
       if(!check.checked){h.checked=false;this.includeHealth=false;}
     });
     profileLabel.appendText(' '+this.host.t('includeProfile'));
-    const healthLabel=panel.createEl('label',{cls:'fitness-checkbox'});
+    const healthLabel=consent.createEl('label',{cls:'fitness-checkbox'});
     const h=healthLabel.createEl('input',{type:'checkbox'});h.checked=this.includeHealth;h.disabled=this.exporting||!this.includeProfile;
     h.addEventListener('change',()=>{this.includeHealth=h.checked;});
     healthLabel.appendText(' '+this.host.t('includeHealth'));
     field(panel,this.host.t('prompt'),this.aiPrompt,v=>this.aiPrompt=v,true);
-    const exportButton=button(panel,this.host.t('exportAi'),async()=>{
+    const exportButton=actionButton(panel,this.host.t('exportAi'),'download',async()=>{
       if(this.exporting)return;
       this.exporting=true;
       exportButton.disabled=true;
@@ -102,9 +105,12 @@ export class AiExchangeTab {
       }
     },'fitness-primary');
     exportButton.disabled=this.exporting;
-    const importing=section(root,this.host.t('importAi'));
+    const importing=surface(root,this.host.t('importAi'),'file-up');
     const source=field(importing,this.host.t('importText'),this.importText,v=>this.setImportText(v),true);
-    const input=importing.createEl('input',{type:'file'});input.accept='.md,.txt';
+    const upload=importing.createEl('label',{cls:'fitness-field'});
+    upload.createSpan({text:this.host.t('file'),cls:'fitness-field-caption'});
+    const input=upload.createEl('input',{type:'file',cls:'fitness-file-input'});input.accept='.md,.txt';
+    input.setAttribute('aria-label',this.host.t('file'));
     input.addEventListener('change',()=>{
       const file=input.files?.[0];if(!file)return;
       this.setImportText('');
@@ -123,7 +129,7 @@ export class AiExchangeTab {
         new Notice(this.host.t('invalid')+': '+String(error));
       });
     });
-    button(importing,this.host.t('review'),async()=>{
+    actionButton(importing,this.host.t('review'),'list-checks',async()=>{
       if(this.readingFile||this.applyingImport)return;
       this.resetPreview();
       const revision=this.importRevision, text=this.importText;
@@ -146,24 +152,24 @@ export class AiExchangeTab {
     const panel=root.createDiv({cls:'fitness-review'});
     this.importReviewEl=panel;
     panel.createEl('h4',{text:preview.program.title});
-    panel.createEl('p',{text:'ID: '+preview.program.id+' · '+preview.program.days.length+' days · '+preview.countExercises+' exercises'});
-    if(preview.existing)panel.createEl('p',{text:'Existing: '+preview.existing.program.title+' · v'+preview.existing.program.version});
+    panel.createEl('p',{text:'ID: '+preview.program.id+' · '+this.host.t('cycleLength').replace('{count}',String(preview.program.days.length))+' · '+this.host.t('exerciseCount').replace('{count}',String(preview.countExercises)),cls:'fitness-muted'});
+    if(preview.existing)panel.createEl('p',{text:this.host.t('existingProgram')+': '+preview.existing.program.title+' · v'+preview.existing.program.version,cls:'fitness-muted'});
     for(const d of preview.program.days)panel.createEl('p',{text:d.title+': '+d.blocks.map(b=>b.title+' ('+b.exercises.length+')').join(', ')});
     const changes=panel.createEl('details');changes.open=true;
-    changes.createEl('summary',{text:'Changes to review: '+preview.changes.length});
+    changes.createEl('summary',{text:this.host.t('reviewChanges').replace('{count}',String(preview.changes.length))});
     const list=changes.createEl('ul');
     for(const item of preview.changes)list.createEl('li',{text:item});
     const actions=panel.createDiv({cls:'fitness-row'});
-    button(actions,this.host.t('newCopy'),()=>this.confirmImport(preview,async()=>{
+    actionButton(actions,this.host.t('newCopy'),'copy',()=>this.confirmImport(preview,async()=>{
       const clone:TrainingProgram=JSON.parse(JSON.stringify(preview.program));
       clone.id=identifier('program');clone.version=1;
       await this.host.repo.saveProgram(clone);
     }));
-    if(preview.existing)button(actions,this.host.t('replace'),()=>this.confirmImport(preview,async()=>{
+    if(preview.existing)actionButton(actions,this.host.t('replace'),'check',()=>this.confirmImport(preview,async()=>{
       const current=preview.existing!;
       const updated={...preview.program,id:current.program.id,version:current.program.version+1};
       await this.host.repo.saveProgram(updated,current.file,current.program);
     }),'fitness-primary');
-    else button(actions,this.host.t('apply'),()=>this.confirmImport(preview,()=>this.host.repo.saveProgram(preview.program)),'fitness-primary');
+    else actionButton(actions,this.host.t('apply'),'check',()=>this.confirmImport(preview,()=>this.host.repo.saveProgram(preview.program)),'fitness-primary');
   }
 }
