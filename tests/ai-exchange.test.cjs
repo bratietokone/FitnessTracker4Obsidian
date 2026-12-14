@@ -119,3 +119,32 @@ test('result update fails closed on identity mismatch, ambiguous fences or unsaf
   assert.throws(()=>updateResultMarkdown(text+text,originalSession.id,{status:'done'}),/fitness-result block/);
   assert.throws(()=>updateResultMarkdown(text.replace('status: partial','status: >-\n  partial'),originalSession.id,{status:'done'}),/multiline/);
 });
+
+test('exchange refuses invalid versions and malformed nested lists instead of discarding data',()=>{
+  const valid=programToAiExchange(program);
+  for(const version of ['0','-1','1.5']){
+    assert.throws(()=>loadProgramMarkdown(valid.replace(/^version: 1$/m,'version: '+version)),/version/);
+  }
+  const header=valid.slice(0,valid.indexOf('```fitness-plan'));
+  const exchange=(workouts)=>header+'```fitness-plan\n'+YAML.stringify({workouts}).trimEnd()+'\n```\n';
+  const day={workout_id:'day-1',name:'Day',kind:'strength'};
+  const block={id:'main',name:'Main',required:true};
+  for(const blocks of [undefined,null,{},'incorrect']){
+    assert.throws(()=>loadProgramMarkdown(exchange([{...day,blocks}])),/blocks list/);
+  }
+  for(const exercises of [undefined,null,{},'incorrect']){
+    assert.throws(()=>loadProgramMarkdown(exchange([{...day,blocks:[{...block,exercises}]}])),/exercises list/);
+  }
+});
+test('exchange rejects reversed ranges and retains max-only prescriptions',()=>{
+  const changed=structuredClone(program);
+  const ex=changed.days[0].blocks[0].exercises[0];
+  ex.target={type:'reps',sets_max:2,reps_min:12,reps_max:8};
+  assert.throws(()=>loadProgramMarkdown(programToAiExchange(changed)),/range/);
+  ex.target={type:'reps',sets_max:2,reps_max:8};
+  const cardio=changed.days[1].blocks[0].exercises[0];
+  cardio.target={type:'cardio',minutes_max:20,speed_kmh_max:5.5};
+  const restored=loadProgramMarkdown(programToAiExchange(changed));
+  assert.equal(restored.days[0].blocks[0].exercises[0].reps,'8');
+  assert.match(restored.days[1].blocks[0].exercises[0].details,/5.5 km\/h/);
+});

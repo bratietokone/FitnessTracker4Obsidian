@@ -26,3 +26,36 @@ test('no executable parser or eval for AI data',()=>{
   assert.equal(parseProgramJson(JSON.stringify(sample)).id,'test-program');
   assert.throws(()=>parseProgramJson('{ invalid json '));
 });
+
+test('numeric targets reject invalid bounds, fractional counts and inverted ranges',()=>{
+  const invalid=[
+    {type:'reps',sets_min:0},{type:'reps',sets_max:101},{type:'reps',sets_min:1.5},
+    {type:'reps',sets_min:3,sets_max:2},{type:'reps',reps_min:0},
+    {type:'reps',reps_max:2.5},{type:'reps',reps_min:12,reps_max:8},
+    {type:'reps',reps_max:Number.MAX_SAFE_INTEGER+1},
+    {type:'duration',minutes_min:10,minutes_max:5},{type:'duration',minutes_min:0},
+    {type:'cardio',minutes_min:20,minutes_max:10},
+    {type:'cardio',speed_kmh_min:6,speed_kmh_max:4},
+    {type:'cardio',speed_kmh_min:-1},{type:'cardio',speed_kmh_max:Infinity},
+    {type:'cardio',incline_deg_options:[91]},{type:'cardio',minutes_min:'5'},
+    {type:['reps']}
+  ];
+  for(const target of invalid){
+    const changed=structuredClone(sample);
+    changed.days[0].blocks[0].exercises[0].target=target;
+    assert.equal(validateProgram(changed).ok,false,JSON.stringify(target));
+  }
+});
+test('numeric targets allow fractional time and speed, equal bounds and one-sided ranges',()=>{
+  const valid=[
+    {type:'reps',sets_min:1,sets_max:100,reps_max:12},
+    {type:'duration',minutes_min:0.25,minutes_max:0.25},
+    {type:'cardio',minutes_max:15.5,speed_kmh_min:0,speed_kmh_max:5.5,incline_deg_options:[0,8.5,90]},
+    {type:'instruction',text:'Rest'}
+  ];
+  for(const target of valid){
+    const changed=structuredClone(sample);
+    changed.days[0].blocks[0].exercises[0].target=target;
+    assert.deepEqual(validateProgram(changed),{ok:true});
+  }
+});

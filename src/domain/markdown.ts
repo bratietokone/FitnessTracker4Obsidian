@@ -28,7 +28,7 @@ export function loadProgramMarkdown(markdown:string):TrainingProgram {
   const raw=extract(markdown,'fitness-plan');
   const meta=frontmatter(markdown);
   if(meta.ft_type==='program_exchange'){
-    if(typeof meta.program_id!=='string'||typeof meta.name!=='string'||!Number.isInteger(meta.version))
+    if(typeof meta.program_id!=='string'||typeof meta.name!=='string'||typeof meta.version!=='number'||!Number.isSafeInteger(meta.version)||meta.version<1)
       throw new Error('AI Exchange frontmatter requires program_id, name and version');
     if(meta.ft_schema!==1 || (meta.schedule_mode!==undefined&&meta.schedule_mode!=='manual'))throw new Error('Unsupported AI Exchange format or schedule mode');
     if((markdown.match(new RegExp('\\x60{3}fitness-plan','g'))||[]).length!==1)throw new Error('AI file must contain exactly one fitness-plan block');
@@ -36,38 +36,41 @@ export function loadProgramMarkdown(markdown:string):TrainingProgram {
     if(!Array.isArray(parsed.workouts)||!parsed.workouts.length)throw new Error('Missing workouts list');
     const days:Workout[]=list(parsed.workouts).map((value,i)=>{
       const day=record(value);
-      if(!['strength','cardio','mixed','other','recovery'].includes(String(day.kind)))throw new Error('Unsupported workout kind in day '+(i+1));
-      const blocks:Block[]=list(day.blocks).map((v,j)=>{
+      if(typeof day.kind!=='string'||!['strength','cardio','mixed','other','recovery'].includes(day.kind))throw new Error('Unsupported workout kind in day '+(i+1));
+      if(!Array.isArray(day.blocks))throw new Error('Invalid blocks list in workout '+(i+1));
+      const blocks:Block[]=day.blocks.map((v:unknown,j:number)=>{
         const block=record(v);
         if(typeof block.required!=='boolean')throw new Error('Block required flag must be boolean');
-        const exercises:Prescription[]=list(block.exercises).map((e,k)=>{
+        if(!Array.isArray(block.exercises))throw new Error('Invalid exercises list in block '+(j+1));
+        const exercises:Prescription[]=block.exercises.map((e:unknown,k:number)=>{
           const ex=record(e),target=record(ex.target);
-          if(!['reps','duration','cardio','instruction'].includes(String(target.type)))throw new Error('Unsupported target type');
+          if(typeof target.type!=='string'||!['reps','duration','cardio','instruction'].includes(target.type))throw new Error('Unsupported target type');
           const result:Prescription={
             id:id(ex.item_id,'item_id for exercise '+(k+1)),name:str(ex.name,'Exercise'),
             target:target,
             exerciseId:id(ex.exercise_id,'exercise_id for exercise '+(k+1))
           };
           if(target.type==='reps'){
-            result.sets=num(target.sets_max)||num(target.sets_min);
+            result.sets=num(target.sets_max)??num(target.sets_min);
             const low=num(target.reps_min),high=num(target.reps_max);
             if(low!==undefined)result.reps=high!==undefined&&high!==low?low+'–'+high:String(low);
-          }else if(target.type==='duration')result.durationMinutes=num(target.minutes_max)||num(target.minutes_min);
+            else if(high!==undefined)result.reps=String(high);
+          }else if(target.type==='duration')result.durationMinutes=num(target.minutes_max)??num(target.minutes_min);
           else if(target.type==='cardio'){
-            result.durationMinutes=num(target.minutes_max)||num(target.minutes_min);
+            result.durationMinutes=num(target.minutes_max)??num(target.minutes_min);
             const speed=num(target.speed_kmh_min), hi=num(target.speed_kmh_max);
             const incline=list(target.incline_deg_options).filter(x=>typeof x==='number').join(', ');
-            result.details=[speed!==undefined?'Speed '+speed+(hi!==undefined&&hi!==speed?'–'+hi:'')+' km/h':'',incline?'Incline '+incline+'°':''].filter(Boolean).join(' · ');
+            result.details=[speed!==undefined?'Speed '+speed+(hi!==undefined&&hi!==speed?'–'+hi:'')+' km/h':hi!==undefined?'Speed '+hi+' km/h':'',incline?'Incline '+incline+'°':''].filter(Boolean).join(' · ');
           }else if(target.type==='instruction')result.details=str(target.text);
           return result;
         });
         return {id:id(block.id,'block.id for block '+(j+1)),title:str(block.name,'Block '+(j+1)),required:block.required===true,exercises};
       });
       return {id:id(day.workout_id,'workout_id for day '+(i+1)),title:str(day.name,'Day '+(i+1)),
-        kind:['strength','cardio','mixed','other','recovery'].includes(String(day.kind))?day.kind as Workout['kind']:'other',workday:typeof day.workday==='boolean'?day.workday:undefined,notes:str(day.notes),blocks};
+        kind:day.kind as Workout['kind'],workday:typeof day.workday==='boolean'?day.workday:undefined,notes:str(day.notes),blocks};
     });
     const program:TrainingProgram={format:'fitness-plan',schemaVersion:1,id:id(meta.program_id,'program_id'),
-      version:num(meta.version)||1,title:str(meta.name,'Imported program'),days};
+      version:meta.version,title:str(meta.name,'Imported program'),days};
     const checked=validateProgram(program);
     if(!checked.ok)throw new Error(checked.errors.join('; '));
     return program;

@@ -11,3 +11,7 @@ External AI transfer is a localized single-file exchange format, distinct from t
 ## Existing session edits
 
 An explicit update changes only status, deviation type, reason and comment. Session ID, timestamp, program version, workout identity, frozen plan and measured values remain those in the existing result file, including edits made since the view loaded. Unknown frontmatter and manual Markdown are preserved. The unchanged generated comment prefix is synchronized; edited prose is left intact even if it differs from the structured comment. Ambiguous result blocks or unsafe managed YAML syntax are rejected without rewriting the file. A separate new session uses the current plan version and has no fabricated measurements.
+
+## Imported prescription validation
+
+Set and repetition counts must be positive safe integers; sets retain the existing maximum of 100. Duration is positive and finite, speed is nonnegative and finite, and incline options are finite angles from 0 to 90 degrees. Both ends of any supplied range must be ordered. Single-sided ranges remain valid; fractional time and speed are supported. YAML workout blocks and block exercises must be explicit arrays (empty arrays are valid); malformed or absent lists and nonpositive program versions are rejected rather than silently replaced. No physiological maximum for time, speed or repetitions is introduced by this validation.
