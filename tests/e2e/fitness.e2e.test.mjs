@@ -7,11 +7,15 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
   const run = (callback, input = {}) => evalInObsidian({vaultPath: vault.path, callback, input});
 
   it('loads the plugin and registers its command', async () => {
-    const status = await run(({app}) => ({
+    const {version,...status} = await run(({app,obsidianModule}) => ({
+      version:obsidianModule.apiVersion,
       enabled: app.plugins.enabledPlugins.has('fitness-tracker'),
       instance: Boolean(app.plugins.plugins['fitness-tracker']),
       command: Boolean(app.commands.commands['fitness-tracker:open-fitness-tracker'])
     }));
+    expect(version).toMatch(/^\d+\.\d+\.\d+/);
+    console.log('Running Obsidian API version:',version);
+    if(process.env.OBSIDIAN_E2E_COMPAT_VERSION)expect(version).toBe(process.env.OBSIDIAN_E2E_COMPAT_VERSION);
     expect(status).toEqual({enabled:true, instance:true, command:true});
   });
 

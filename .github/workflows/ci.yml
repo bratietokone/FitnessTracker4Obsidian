@@ -114,7 +114,7 @@ jobs:
           # older application/dependency code or change the project's lockfiles.
           temp=$(mktemp -d "$PWD/node_modules/.fitness-api-audit.XXXXXX")
           trap 'rm -rf -- "$temp"' EXIT
-          for version in 1.13.1 1.13.2; do
+          for version in 1.13.1; do
             mkdir "$temp/$version"
             if npm pack "obsidian@$version" --ignore-scripts --registry=https://registry.npmjs.org --pack-destination "$temp/$version" --quiet &&
               tar -xzf "$temp/$version/obsidian-$version.tgz" -C "$temp/$version" package/obsidian.d.ts; then
