@@ -10,7 +10,7 @@ function extract(text:string, type:string):string {
   return found[1].trim();
 }
 function frontmatter(text:string):Record<string,unknown>{
-  const match=/^---\s*\n([\s\S]*?)\n---\s*\n/.exec(text);
+  const match=/^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*\r?\n/.exec(text);
   const value=match?parseYaml(match[1]):{};
   return value && typeof value==='object' && !Array.isArray(value)?value as Record<string,unknown>:{};
 }
