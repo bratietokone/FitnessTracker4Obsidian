@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { evalInObsidian } from 'obsidian-integration-testing';
 import { getTemporaryVault } from 'obsidian-integration-testing/vitest-global-setup-plugin';
+import { withOwnedDownloads, readStoredZip } from './owned-downloads.mjs';
 
 describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
   const vault = getTemporaryVault();
@@ -281,6 +282,68 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
     });
     expect(result).toEqual({noWrite:true,reviewed:true,invalidated:true,invalidNoWrite:true,imported:true,count:1});
   });
+
+  it('downloads actual AI ZIPs locally and consumes health consent once', async () => {
+    await withOwnedDownloads(async download=>{
+      await run(async ({app,lib:{waitUntil}})=>{
+        const plugin=app.plugins.plugins['fitness-tracker'];
+        Object.assign(plugin.settings,{
+          language:'en',programsFolder:'E2E-export/programs',resultsFolder:'E2E-export/results',
+          exercisesFolder:'E2E-export/exercises',activeProgramId:'',programCycleStartDates:{},
+          aiContext:{goal:'SYNTHETIC_E2E_GOAL',experience:'',equipment:'',schedule:'',preferences:'',health:'SYNTHETIC_E2E_HEALTH'}
+        });
+        await plugin.saveSettings();
+        await plugin.openFitnessView();
+        const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0]?.view;
+        await view.refresh();
+        const root=()=>view.containerEl.querySelector('.fitness-root');
+        const tab=[...root().querySelectorAll('.fitness-tabs button')].find(b=>b.textContent.trim()==='Work with AI');
+        if(!tab)throw Error('AI tab missing');
+        tab.click();
+        await waitUntil({message:'Export form missing',predicate:()=>[...root().querySelectorAll('button')].some(b=>b.textContent.trim()==='Prepare AI package')});
+        const fields=()=>[...root().querySelectorAll('input[type=checkbox]')];
+        if(fields().length!==2)throw Error('Expected two consent fields');
+        // Explicitly initialize the view even if an earlier test selected a mode.
+        const selects=[...root().querySelectorAll('select')];
+        selects[0].value='create';selects[0].dispatchEvent(new Event('change',{bubbles:true}));
+        await waitUntil({message:'Create mode missing',predicate:()=>root().querySelectorAll('select')[0]?.value==='create'});
+        const [profile,health]=fields();
+        if(profile.checked)profile.click();
+        if(health.checked||!health.disabled)throw Error('Health consent should be off without profile');
+      });
+
+      const trigger=(consent)=>run(async ({app,lib:{waitUntil},consent})=>{
+        const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0]?.view;
+        const root=()=>view.containerEl.querySelector('.fitness-root');
+        const button=()=>[...root().querySelectorAll('button')].find(b=>b.textContent.trim()==='Prepare AI package');
+        const fields=()=>[...root().querySelectorAll('input[type=checkbox]')];
+        await waitUntil({message:'Export button not ready',predicate:()=>button()&&!button().disabled&&fields().length===2});
+        const [profile,health]=fields();
+        if(consent==='both'){
+          if(!profile.checked)profile.click();
+          if(health.disabled)throw Error('Health option not enabled');
+          if(!health.checked)health.click();
+        }else if(consent==='repeat'){
+          if(!profile.checked||health.checked)throw Error('Health consent was not consumed');
+        }else if(profile.checked||health.checked)throw Error('Unexpected default consent');
+        const before=button();
+        before.click();
+        await waitUntil({message:'Export did not finish',predicate:()=>button()&&button()!==before&&!button().disabled});
+        if(fields()[1].checked)throw Error('Health consent remained enabled after export');
+      },{consent});
+      const first=readStoredZip(await download(()=>trigger('none'),'fitness-ai-package-en.zip'));
+      expect([...first.keys()]).toEqual(['ai-request.md','format-spec.md','example-program.md']);
+      expect([...first.values()].join('\n')).not.toContain('SYNTHETIC_E2E_');
+      const second=readStoredZip(await download(()=>trigger('both'),'fitness-ai-package-en.zip'));
+      expect([...second.keys()]).toEqual([...first.keys(),'ai-context.md']);
+      expect(second.get('ai-context.md')).toContain('SYNTHETIC_E2E_GOAL');
+      expect(second.get('ai-context.md')).toContain('SYNTHETIC_E2E_HEALTH');
+      const third=readStoredZip(await download(()=>trigger('repeat'),'fitness-ai-package-en.zip'));
+      expect([...third.keys()]).toEqual([...second.keys()]);
+      expect(third.get('ai-context.md')).toContain('SYNTHETIC_E2E_GOAL');
+      expect([...third.values()].join('\n')).not.toContain('SYNTHETIC_E2E_HEALTH');
+    });
+  },60000);
 
   it('renders searchable native settings and rejects an invalid folder change', async () => {
     const result=await run(async ({app,lib:{waitUntil}})=>{
