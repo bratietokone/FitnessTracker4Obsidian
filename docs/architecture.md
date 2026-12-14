@@ -1,6 +1,6 @@
 # Architecture — design baseline
 
-Status: **draft**. The approved browser UI prototype v0.7 is the visual reference; the current TypeScript plugin is only a development scaffold.
+Status: **draft**. The approved browser UI prototype v0.7 is the visual reference; the MVP is implemented in the feature branch and awaits desktop regression testing.
 
 ## Principles
 
@@ -11,12 +11,12 @@ Status: **draft**. The approved browser UI prototype v0.7 is the visual referenc
 - The plugin **never calls an AI API**. It exports a localized package for any external AI and validates/previews the returned Markdown before user-approved import.
 - English is canonical; Spanish, Russian and Simplified Chinese UI translations match English keys, analogous to Linker. Generated filenames, schema keys and IDs are English-only; display content may be localized.
 - AI-profile fields are optional. Voluntary health details require explicit consent **on every export**; no automatic network transmission.
-- Prefer platform-neutral Obsidian Vault APIs. No Node/Electron-only functionality is required in the scaffold.
+- Prefer platform-neutral Obsidian Vault APIs. Use platform-neutral Obsidian APIs for the MVP.
 
 ## Modules
 
-`src/main.ts` handles lifecycle; `src/settings.ts` handles configuration; `src/locales/` contains UI text; `src/storage/` begins safe-path handling. Implement `src/programs/`, `src/results/`, `src/exercises/`, `src/ai-exchange/`, and `src/views/` in separate reviewed PRs rather than committing inert placeholder modules.
+`src/main.ts` handles lifecycle; `src/settings.ts` handles configuration; `src/locales/` contains settings translations; `src/storage/paths.ts` validates paths. `src/domain/` holds program and session types, validation, serialization, calendar scheduling and the vault repository. `src/ai-exchange/` prepares external AI packets and validates previews. `src/views/fitness-view.ts` currently combines five tabs and their dialogs; split it into logical view and controller modules after establishing desktop regression tests. Consolidate the inline view translations into locale modules.
 
-Program and AI Exchange formats are described in earlier design drafts but **are not yet implemented or finalized in this repository**. The external one-file AI format and internal multi-file vault storage remain different concepts.
+Program and AI Exchange formats are implemented in the MVP; treat schema v1 as a development contract pending review and migration testing. The external one-file AI format and internal multi-file vault storage remain different concepts.
 
 Do not publish a release until explicitly authorized after CI and local Obsidian testing.

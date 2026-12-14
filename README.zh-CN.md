@@ -2,11 +2,11 @@
 
 **语言：** [English](README.md) | [Русский](README.ru.md) | [Español](README.es.md) | [简体中文](README.zh-CN.md)
 
-> **未发布的开发框架。** 目前尚不能记录训练。
+> **开发分支中的未发布 MVP。** main 分支仍为初始框架。
 
-Fitness Tracker 计划支持本地 Markdown 训练计划、通过两个按钮记录训练结果、为每次训练保存独立的 Markdown 文件，以及为任何外部 AI 生成资料包；不内置聊天或 AI API。
+Fitness Tracker 支持本地 Markdown 训练计划、通过两个按钮记录训练结果、为每次训练保存独立的 Markdown 文件，以及为任何外部 AI 生成资料包；不内置聊天或 AI API。
 
-训练编辑器、历史记录、Bases 图表及四种语言支持均属于未来功能，**尚未实现**。
+MVP 已包含训练计划编辑、训练结果记录、日历周期、基础历史记录和外部 AI 交换。详细指标和 Bases 集成仍待开发。请在独立测试仓库中验证构建。
 
 ## 开发
 

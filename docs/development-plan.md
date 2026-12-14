@@ -12,4 +12,4 @@ Each step requires a separate scope discussion, feature branch, PR, CI and local
 | 5 | Progress, history, exercise cards, Bases views | Charts use only measured data, collapsed journal |
 | 6 | QA, documentation and release readiness | Explicit approval for any version/release changes |
 
-The current stage is 0. No actual workout logging, program import or AI exchange is implemented.
+The MVP branch contains initial implementations of stages 1–5, including repeating calendar cycles, basic history and external AI exchange. The immediate priority is desktop regression coverage, then correction of the audit findings, modular UI/localization and completion of measured progress. The main branch still contains the scaffold until the MVP is explicitly accepted.
