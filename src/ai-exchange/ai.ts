@@ -19,6 +19,10 @@ export function importAiPreview(source: string, existing: {program:TrainingProgr
   const countExercises=program.days.reduce((n,d)=>n+d.blocks.reduce((k,b)=>k+b.exercises.length,0),0);
   const changes:string[]=[];
   if(current){
+    if(current.program.title!==program.title)changes.push('~ Program title: '+current.program.title+' → '+program.title);
+    if((current.program.description??'')!==(program.description??''))changes.push('~ Program description');
+    if(JSON.stringify(current.program.days.map(day=>day.id))!==JSON.stringify(program.days.map(day=>day.id)))
+      changes.push('~ Workout order or membership');
     const old=new Map(current.program.days.map(day=>[day.id,day]));
     const next=new Map(program.days.map(day=>[day.id,day]));
     for(const day of program.days){

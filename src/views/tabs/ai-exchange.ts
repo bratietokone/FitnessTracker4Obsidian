@@ -26,9 +26,39 @@ export class AiExchangeTab {
   private exporting = false;
   private importText = '';
   private importPreview: ImportedPreview | null = null;
+  private importReviewEl: HTMLElement | null = null;
+  private importRevision = 0;
+  private readingFile = false;
+  private applyingImport = false;
 
   constructor(private readonly host:AiExchangeHost) {}
-  resetPreview():void { this.importPreview=null; }
+  resetPreview():void {
+    this.importRevision++;
+    this.importPreview=null;
+    this.importReviewEl?.remove();
+    this.importReviewEl=null;
+    this.readingFile=false;
+  }
+  private setImportText(text:string):void {
+    this.resetPreview();
+    this.importText=text;
+  }
+  private async confirmImport(preview:ImportedPreview,save:()=>Promise<unknown>):Promise<void> {
+    if(this.applyingImport||this.importPreview!==preview)return;
+    // The confirmation is single-use, even if a save fails.
+    this.resetPreview();
+    const revision=this.importRevision;
+    this.applyingImport=true;
+    try {
+      await save();
+      if(this.importRevision===revision){
+        this.importText='';
+        await this.host.showPrograms();
+      }
+    } finally {
+      this.applyingImport=false;
+    }
+  }
   async render(root:HTMLElement):Promise<void> {
     const panel=section(root,this.host.t('ai'));
     choose(panel,[{value:'create',label:this.host.t('aiCreate')},{value:'update',label:this.host.t('aiUpdate')}],this.aiMode,
@@ -73,21 +103,48 @@ export class AiExchangeTab {
     },'fitness-primary');
     exportButton.disabled=this.exporting;
     const importing=section(root,this.host.t('importAi'));
-    field(importing,this.host.t('importText'),this.importText,v=>this.importText=v,true);
+    const source=field(importing,this.host.t('importText'),this.importText,v=>this.setImportText(v),true);
     const input=importing.createEl('input',{type:'file'});input.accept='.md,.txt';
     input.addEventListener('change',()=>{
       const file=input.files?.[0];if(!file)return;
+      this.setImportText('');
+      source.value='';
+      const revision=this.importRevision;
+      input.value='';
       if(file.size>MAX_IMPORT_BYTES){new Notice('Maximum import size: 1 MiB');return;}
-      void file.text().then(text=>{this.importText=text;this.importPreview=null;void this.host.redraw();});
+      this.readingFile=true;
+      void file.text().then(text=>{
+        if(this.importRevision!==revision)return;
+        this.setImportText(text);
+        return this.host.redraw();
+      }).catch(error=>{
+        if(this.importRevision!==revision)return;
+        this.readingFile=false;
+        new Notice(this.host.t('invalid')+': '+String(error));
+      });
     });
     button(importing,this.host.t('review'),async()=>{
-      try{const {programs}=await this.host.activeProgram();this.importPreview=importAiPreview(this.importText,programs);await this.host.redraw();}
-      catch(error){new Notice(this.host.t('invalid')+': '+String(error));}
+      if(this.readingFile||this.applyingImport)return;
+      this.resetPreview();
+      const revision=this.importRevision, text=this.importText;
+      try{
+        const {programs}=await this.host.activeProgram();
+        if(this.importRevision!==revision)return;
+        this.importPreview=importAiPreview(text,programs);
+        await this.host.redraw();
+      }catch(error){
+        if(this.importRevision===revision){
+          this.resetPreview();
+          new Notice(this.host.t('invalid')+': '+String(error));
+        }
+      }
     });
+    this.importReviewEl=null;
     if(this.importPreview)this.renderImportReview(importing,this.importPreview);
   }
   private renderImportReview(root:HTMLElement,preview:ImportedPreview):void {
     const panel=root.createDiv({cls:'fitness-review'});
+    this.importReviewEl=panel;
     panel.createEl('h4',{text:preview.program.title});
     panel.createEl('p',{text:'ID: '+preview.program.id+' · '+preview.program.days.length+' days · '+preview.countExercises+' exercises'});
     if(preview.existing)panel.createEl('p',{text:'Existing: '+preview.existing.program.title+' · v'+preview.existing.program.version});
@@ -97,21 +154,16 @@ export class AiExchangeTab {
     const list=changes.createEl('ul');
     for(const item of preview.changes)list.createEl('li',{text:item});
     const actions=panel.createDiv({cls:'fitness-row'});
-    button(actions,this.host.t('newCopy'),async()=>{
+    button(actions,this.host.t('newCopy'),()=>this.confirmImport(preview,async()=>{
       const clone:TrainingProgram=JSON.parse(JSON.stringify(preview.program));
       clone.id=identifier('program');clone.version=1;
       await this.host.repo.saveProgram(clone);
-      this.importPreview=null;this.importText='';await this.host.showPrograms();
-    });
-    if(preview.existing)button(actions,this.host.t('replace'),async()=>{
+    }));
+    if(preview.existing)button(actions,this.host.t('replace'),()=>this.confirmImport(preview,async()=>{
       const current=preview.existing!;
       const updated={...preview.program,id:current.program.id,version:current.program.version+1};
       await this.host.repo.saveProgram(updated,current.file,current.program);
-      this.importPreview=null;this.importText='';await this.host.showPrograms();
-    },'fitness-primary');
-    else button(actions,this.host.t('apply'),async()=>{
-      await this.host.repo.saveProgram(preview.program);
-      this.importPreview=null;this.importText='';await this.host.showPrograms();
-    },'fitness-primary');
+    }),'fitness-primary');
+    else button(actions,this.host.t('apply'),()=>this.confirmImport(preview,()=>this.host.repo.saveProgram(preview.program)),'fitness-primary');
   }
 }

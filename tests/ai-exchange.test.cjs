@@ -240,3 +240,33 @@ test('standalone context export always excludes the dedicated health field',asyn
     for(const [key,value] of Object.entries(profileFixture))assert.equal(body.includes(value),key!=='health');
   }
 });
+
+test('native and exchange imports reject multiple, incomplete or malformed plan fences',()=>{
+  const {importAiPreview}=loadTypescript('src/ai-exchange/ai.ts');
+  for(const valid of [programToMarkdown(program),programToAiExchange(program)]){
+    for(const source of [
+      valid+valid,valid+'\n```FITNESS-PLAN\n',valid.replace(/```\s*$/,'````'),
+      valid.replace('```fitness-plan','prefix ```fitness-plan')
+    ])assert.throws(()=>importAiPreview(source,[]),/exactly one fitness-plan/);
+    assert.equal(importAiPreview(valid.replace(/\n/g,'\r\n'),[]).program.id,program.id);
+  }
+});
+test('import limit counts UTF-8 bytes before parsing, including multibyte text',()=>{
+  const {importAiPreview,MAX_IMPORT_BYTES}=loadTypescript('src/ai-exchange/ai.ts');
+  const valid=programToMarkdown(program);
+  const bytes=Buffer.byteLength(valid);
+  assert.equal(importAiPreview(valid+' '.repeat(MAX_IMPORT_BYTES-bytes),[]).program.id,program.id);
+  assert.throws(()=>importAiPreview(valid+' '.repeat(MAX_IMPORT_BYTES-bytes+1),[]),/1 MiB/);
+  assert.throws(()=>importAiPreview(valid+'界'.repeat(Math.ceil(MAX_IMPORT_BYTES/3)),[]),/1 MiB/);
+});
+test('import diff reports metadata and workout reordering, not just changed workouts',()=>{
+  const {importAiPreview}=loadTypescript('src/ai-exchange/ai.ts');
+  const changed=structuredClone(program);
+  changed.title='Updated title';
+  changed.description='Updated description';
+  changed.days.reverse();
+  const preview=importAiPreview(programToMarkdown(changed),[{program,file:{path:'existing.md'}}]);
+  assert.ok(preview.changes.some(x=>x.includes('Program title')));
+  assert.ok(preview.changes.some(x=>x.includes('Program description')));
+  assert.ok(preview.changes.some(x=>x.includes('Workout order')));
+});

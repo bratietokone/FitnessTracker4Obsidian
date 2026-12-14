@@ -261,13 +261,25 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       await waitUntil({message:'Review missing',predicate:()=>Boolean(root().querySelector('.fitness-review'))});
       const noWrite=programs().length===0;
       const reviewed=root().querySelector('.fitness-review').textContent.includes(program.title);
-      button('Import program',root().querySelector('.fitness-review')).click();
+      const staleButton=button('Import program',root().querySelector('.fitness-review'));
+      set('invalid edited Markdown');
+      staleButton.click();
+      const invalidated=!root().querySelector('.fitness-review')&&programs().length===0;
+      button('Review program').click();
+      await waitUntil({message:'Invalid draft was not reported',predicate:()=>[...document.querySelectorAll('.notice')].some(n=>n.textContent.includes('Invalid program'))});
+      const invalidNoWrite=!root().querySelector('.fitness-review')&&programs().length===0;
+      set(markdown);
+      button('Review program').click();
+      await waitUntil({message:'Fresh review missing',predicate:()=>Boolean(root().querySelector('.fitness-review'))});
+      const confirm=button('Import program',root().querySelector('.fitness-review'));
+      confirm.click();
+      confirm.click();
       await waitUntil({message:'Confirmed import missing',predicate:()=>programs().length===1&&Boolean(root().querySelector('.fitness-program-entry'))});
       const data=await app.vault.read(programs()[0]);
       const restored=JSON.parse(data.match(/\x60{3}fitness-plan\s*\n([\s\S]*?)\n\x60{3}/)[1]);
-      return {noWrite,reviewed,imported:restored.id===program.id&&restored.title===program.title,count:programs().length};
+      return {noWrite,reviewed,invalidated,invalidNoWrite,imported:restored.id===program.id&&restored.title===program.title,count:programs().length};
     });
-    expect(result).toEqual({noWrite:true,reviewed:true,imported:true,count:1});
+    expect(result).toEqual({noWrite:true,reviewed:true,invalidated:true,invalidNoWrite:true,imported:true,count:1});
   });
 
   it('renders searchable native settings and rejects an invalid folder change', async () => {

@@ -3,11 +3,13 @@ import { parseProgramJson, validateResult, validateProgram } from './validation'
 import { withSessionOutcome, type SessionOutcome } from './session';
 import type { TrainingProgram, SessionResult, Workout, Block, Prescription } from './types';
 
-const fence = (type: string) => new RegExp('\\x60{3}' + type + '\\s*\\n([\\s\\S]*?)\\n\\x60{3}', 'i');
 function extract(text:string, type:string):string {
-  const found=fence(type).exec(text);
-  if(!found)throw new Error('Missing '+type+' fenced block');
-  return found[1].trim();
+  const opening=new RegExp('^\\x60{3}'+type+'[ \\t]*\\r?$','gmi');
+  const block=new RegExp('^\\x60{3}'+type+'[ \\t]*\\r?\\n([\\s\\S]*?)\\r?\\n\\x60{3}[ \\t]*(?=\\r?$)','gmi');
+  const matches=[...text.matchAll(block)];
+  if(matches.length!==1 || [...text.matchAll(opening)].length!==1)
+    throw new Error('Expected exactly one '+type+' fenced block');
+  return matches[0][1].trim();
 }
 function frontmatter(text:string):Record<string,unknown>{
   const match=/^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*\r?\n/.exec(text);
@@ -31,7 +33,6 @@ export function loadProgramMarkdown(markdown:string):TrainingProgram {
     if(typeof meta.program_id!=='string'||typeof meta.name!=='string'||typeof meta.version!=='number'||!Number.isSafeInteger(meta.version)||meta.version<1)
       throw new Error('AI Exchange frontmatter requires program_id, name and version');
     if(meta.ft_schema!==1 || (meta.schedule_mode!==undefined&&meta.schedule_mode!=='manual'))throw new Error('Unsupported AI Exchange format or schedule mode');
-    if((markdown.match(new RegExp('\\x60{3}fitness-plan','g'))||[]).length!==1)throw new Error('AI file must contain exactly one fitness-plan block');
     const parsed=record(parseYaml(raw));
     if(!Array.isArray(parsed.workouts)||!parsed.workouts.length)throw new Error('Missing workouts list');
     const days:Workout[]=list(parsed.workouts).map((value,i)=>{
