@@ -158,6 +158,92 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
     expect(result).toEqual({blockedView:true,blockedCreate:true,blockedExercise:true,unchanged:true,blockedFile:true,blockedWrite:true,intact:true});
   });
 
+  it('edits and archives a program without changing saved results, and protects the active program from deletion', async () => {
+    const result=await run(async ({app,lib:{waitUntil}})=>{
+      const plugin=app.plugins.plugins['fitness-tracker'];
+      const dirs={programsFolder:'E2E-editor/programs',resultsFolder:'E2E-editor/results',exercisesFolder:'E2E-editor/exercises'};
+      for(const path of ['E2E-editor',dirs.programsFolder,dirs.resultsFolder]) await app.vault.createFolder(path);
+      const workout={id:'day-1',title:'Original day',kind:'recovery',blocks:[]};
+      const make=(id,title)=>({format:'fitness-plan',schemaVersion:1,id,version:1,title,days:[workout]});
+      const original=make('editor-original','Editor original');
+      const other=make('editor-other','Editor alternative');
+      const fence=String.fromCharCode(96).repeat(3);
+      const serialize=p=>['---','type: fitness-program','---','',fence+'fitness-plan',JSON.stringify(p,null,2),fence,''].join('\n');
+      const originalFile=await app.vault.create(dirs.programsFolder+'/editor-original.md',serialize(original));
+      await app.vault.create(dirs.programsFolder+'/editor-other.md',serialize(other));
+      const session={format:'fitness-result',schemaVersion:1,id:'editor-history',programId:original.id,programVersion:1,workoutId:workout.id,workoutTitle:workout.title,occurredAt:new Date().toISOString(),status:'recovery',planSnapshot:workout};
+      const resultText=['---','type: fitness-result','---','',fence+'fitness-result',JSON.stringify(session,null,2),fence,''].join('\n');
+      const resultFile=await app.vault.create(dirs.resultsFolder+'/editor-history.md',resultText);
+      Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:original.id,programCycleStartDates:{},sameDayPolicy:'update'});
+      await plugin.saveSettings();
+      await plugin.openFitnessView();
+      const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0]?.view;
+      await view.refresh();
+      const root=()=>view.containerEl.querySelector('.fitness-root');
+      const button=(container,text)=>[...container.querySelectorAll('button')].find(b=>b.textContent.trim()===text);
+      const row=title=>[...root().querySelectorAll('.fitness-program-entry')].find(r=>r.querySelector('strong')?.textContent===title);
+      button(root(),'Programs').click();
+      await waitUntil({message:'Program rows missing',predicate:()=>Boolean(row('Editor original')&&row('Editor alternative'))});
+      const activeProtected=button(row('Editor original'),'Remove').disabled;
+      button(row('Editor original'),'Edit program').click();
+      await waitUntil({message:'Editor did not open',predicate:()=>Boolean(document.querySelector('.fitness-editor-modal'))});
+      const editor=document.querySelector('.fitness-editor-modal');
+      const titleInput=editor.querySelector('input');
+      titleInput.value='Editor revised';
+      titleInput.dispatchEvent(new Event('input',{bubbles:true}));
+      button(editor,'Save result').click();
+      await waitUntil({message:'Updated program not shown',predicate:()=>Boolean(row('Editor revised'))});
+      const updated=await app.vault.read(originalFile);
+      const archive=app.vault.getMarkdownFiles().filter(f=>f.path.startsWith(dirs.programsFolder+'/_history/'));
+      const archived=archive.length===1 && await app.vault.read(archive[0])===serialize(original);
+      const updatedVersion=JSON.parse(updated.match(/\x60{3}fitness-plan\s*\n([\s\S]*?)\n\x60{3}/)[1]).version;
+      button(row('Editor alternative'),'Active').click();
+      await waitUntil({message:'Active program not changed',predicate:()=>plugin.settings.activeProgramId===other.id && Boolean(row('Editor revised'))&&!button(row('Editor revised'),'Remove').disabled});
+      button(row('Editor revised'),'Remove').click();
+      await waitUntil({message:'Delete confirmation missing',predicate:()=>[...document.querySelectorAll('.modal')].some(m=>m.textContent.includes('Delete program'))});
+      const modal=[...document.querySelectorAll('.modal')].find(m=>m.textContent.includes('Delete program'));
+      button(modal,'Remove').click();
+      await waitUntil({message:'Program not removed',predicate:()=>!app.vault.getAbstractFileByPath(originalFile.path)&&!row('Editor revised')});
+      const intact=await app.vault.read(resultFile)===resultText;
+      const archiveIntact=archive.length===1 && await app.vault.read(archive[0])===serialize(original);
+      return {activeProtected,updatedVersion,archived,intact,archiveIntact,otherActive:plugin.settings.activeProgramId===other.id};
+    });
+    expect(result).toEqual({activeProtected:true,updatedVersion:2,archived:true,intact:true,archiveIntact:true,otherActive:true});
+  });
+
+  it('reviews AI Markdown before importing and never writes an unconfirmed draft', async () => {
+    const result=await run(async ({app,lib:{waitUntil}})=>{
+      const plugin=app.plugins.plugins['fitness-tracker'];
+      const dirs={programsFolder:'E2E-import/programs',resultsFolder:'E2E-import/results',exercisesFolder:'E2E-import/exercises'};
+      Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:'',programCycleStartDates:{}});
+      await plugin.saveSettings();
+      await plugin.openFitnessView();
+      const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0]?.view;
+      await view.refresh();
+      const root=()=>view.containerEl.querySelector('.fitness-root');
+      const button=(text,container=root())=>[...container.querySelectorAll('button')].find(b=>b.textContent.trim()===text);
+      button('Work with AI',root().querySelector('.fitness-tabs')).click();
+      await waitUntil({message:'AI form missing',predicate:()=>Boolean(button('Review program'))});
+      const program={format:'fitness-plan',schemaVersion:1,id:'review-fixture',version:1,title:'Imported fixture',days:[{id:'day-1',title:'Recovery',kind:'recovery',blocks:[]}]};
+      const fence=String.fromCharCode(96).repeat(3);
+      const markdown=['---','type: fitness-program','---','',fence+'fitness-plan',JSON.stringify(program,null,2),fence,''].join('\n');
+      const input=()=>[...root().querySelectorAll('textarea')].at(-1);
+      const set=text=>{const el=input();el.value=text;el.dispatchEvent(new Event('input',{bubbles:true}));};
+      const programs=()=>app.vault.getMarkdownFiles().filter(f=>f.path.startsWith(dirs.programsFolder+'/'));
+      set(markdown);
+      button('Review program').click();
+      await waitUntil({message:'Review missing',predicate:()=>Boolean(root().querySelector('.fitness-review'))});
+      const noWrite=programs().length===0;
+      const reviewed=root().querySelector('.fitness-review').textContent.includes(program.title);
+      button('Import program',root().querySelector('.fitness-review')).click();
+      await waitUntil({message:'Confirmed import missing',predicate:()=>programs().length===1&&Boolean(root().querySelector('.fitness-program-entry'))});
+      const data=await app.vault.read(programs()[0]);
+      const restored=JSON.parse(data.match(/\x60{3}fitness-plan\s*\n([\s\S]*?)\n\x60{3}/)[1]);
+      return {noWrite,reviewed,imported:restored.id===program.id&&restored.title===program.title,count:programs().length};
+    });
+    expect(result).toEqual({noWrite:true,reviewed:true,imported:true,count:1});
+  });
+
   it('persists settings and re-registers the command after re-enabling', async () => {
     const result=await run(async ({app}) => {
       const id='fitness-tracker';
