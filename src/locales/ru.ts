@@ -13,6 +13,5 @@ export const RU: Record<TranslationKey, string> = {
   sameDayAsk: 'Всегда спрашивать (рекомендуется)',
   sameDayUpdate: 'Обновлять последнюю запись за сегодня',
   sameDayCreate: 'Всегда создавать отдельную запись',
-  statusCommand: 'Показать состояние разработки',
-  statusMessage: 'Fitness Tracker пока не выпущен. Функции тренировок ещё не реализованы.'
+  openCommand: 'Открыть тренировки'
 };

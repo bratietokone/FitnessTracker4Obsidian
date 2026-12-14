@@ -222,7 +222,6 @@ export class FitnessView extends ItemView {
   private tab: Tab = 'training';
   private repo: FitnessRepository;
   private chosenProgramId: string | null = null;
-  private chosenWorkoutId: string | null = null;
   private manualWorkoutSelection: {programId:string;date:string;workoutId:string} | null = null;
   private dayTilesObserver: ResizeObserver | null = null;
   private deviation: 'partial' | 'skipped' | 'modified' | null = null;
@@ -312,7 +311,7 @@ export class FitnessView extends ItemView {
   }
   private choosePrograms(parent:HTMLElement,programs:{program:TrainingProgram;file:TFile}[],chosen:string|undefined):void {
     this.choose(parent,programs.map(p=>({value:p.program.id,label:p.program.title})),chosen||'',
-      id=>{this.chosenProgramId=id;this.chosenWorkoutId=null;this.manualWorkoutSelection=null;this.newSessionDraft=false;this.deviation=null;this.plugin.settings.activeProgramId=id;
+      id=>{this.chosenProgramId=id;this.manualWorkoutSelection=null;this.newSessionDraft=false;this.deviation=null;this.plugin.settings.activeProgramId=id;
         void this.plugin.saveSettings().then(()=>this.draw());});
   }
   private async renderTraining(root:HTMLElement): Promise<void> {
@@ -340,13 +339,11 @@ export class FitnessView extends ItemView {
     const manualWorkout=manual?.programId===program.id&&manual.date===today?
       program.days.find(d=>d.id===manual.workoutId):undefined;
     const workout=manualWorkout||scheduledWorkout;
-    this.chosenWorkoutId=workout.id;
     const select=this.section(root,this.t('chooseDay'));
     const tiles=select.createDiv({cls:'fitness-day-tiles'});
     program.days.forEach((day,index)=>{
       const tile=this.button(tiles,'',()=>{
         this.manualWorkoutSelection={programId:program.id,date:today,workoutId:day.id};
-        this.chosenWorkoutId=day.id;
         this.newSessionDraft=false;this.deviation=null;
         void this.draw();
       },'fitness-day-tile'+(day.id===workout.id?' is-selected':''));
@@ -558,7 +555,7 @@ export class FitnessView extends ItemView {
       const active=entry.program.id===activeId;
       this.button(buttons,this.t('active'),async()=>{
         this.chosenProgramId=entry.program.id;
-        this.chosenWorkoutId=null;this.manualWorkoutSelection=null;this.newSessionDraft=false;
+        this.manualWorkoutSelection=null;this.newSessionDraft=false;
         this.plugin.settings.activeProgramId=entry.program.id;
         await this.plugin.saveSettings();await this.draw();
       },active?'is-selected':'');

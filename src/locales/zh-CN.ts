@@ -13,6 +13,5 @@ export const ZH_CN: Record<TranslationKey, string> = {
   sameDayAsk: '每次询问（推荐）',
   sameDayUpdate: '更新今天的最新记录',
   sameDayCreate: '始终创建独立记录',
-  statusCommand: '显示开发状态',
-  statusMessage: 'Fitness Tracker 尚未发布，训练功能尚未实现。'
+  openCommand: '打开训练视图'
 };

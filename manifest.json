@@ -3,7 +3,7 @@
   "name": "Fitness Tracker",
   "version": "0.0.1",
   "minAppVersion": "1.14.4",
-  "description": "Development scaffold for a local-first Markdown workout tracker.",
+  "description": "Create training plans, record workouts, and exchange Markdown with external AI tools.",
   "author": "bratietokone",
   "isDesktopOnly": false
 }

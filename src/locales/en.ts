@@ -13,7 +13,6 @@ export const EN = {
   sameDayAsk: 'Ask every time (recommended)',
   sameDayUpdate: "Update today's latest result",
   sameDayCreate: 'Always create a separate record',
-  statusCommand: 'Show development status',
-  statusMessage: 'Fitness Tracker is an unreleased scaffold. Workout features are not yet available.'
+  openCommand: 'Open workout view'
 } as const;
 export type TranslationKey = keyof typeof EN;

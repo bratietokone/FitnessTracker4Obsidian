@@ -13,6 +13,5 @@ export const ES: Record<TranslationKey, string> = {
   sameDayAsk: 'Preguntar siempre (recomendado)',
   sameDayUpdate: 'Actualizar el último resultado de hoy',
   sameDayCreate: 'Crear siempre otro registro',
-  statusCommand: 'Mostrar el estado de desarrollo',
-  statusMessage: 'Fitness Tracker está en desarrollo. Aún no se pueden registrar entrenamientos.'
+  openCommand: 'Abrir vista de entrenamiento'
 };

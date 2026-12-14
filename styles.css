@@ -167,34 +167,6 @@
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23e0e0e0' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 
-/* Program day tiles: same width as other training panels, responsive without horizontal scrolling. */
-.fitness-day-tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
-  gap: 9px;
-}
-.fitness-day-tiles button.fitness-day-tile {
-  min-width: 0; min-height: 76px; width: 100%; white-space: normal;
-  border: 1px solid var(--background-modifier-border);
-  background: var(--background-primary); box-shadow: none;
-  display: flex; flex-direction: column; align-items: flex-start;
-  justify-content: center; gap: 5px; padding: 11px 12px;
-  color: var(--text-normal); text-align: left;
-}
-.fitness-day-tiles button.fitness-day-tile:hover {
-  border-color: var(--interactive-accent);
-  background: var(--background-modifier-hover);
-}
-.fitness-day-tiles button.fitness-day-tile.is-selected,
-.fitness-day-tiles button.fitness-day-tile.is-selected:hover {
-  border-color: var(--interactive-accent);
-  background: color-mix(in srgb, var(--interactive-accent) 12%, var(--background-primary));
-  color: var(--text-normal);
-}
-.fitness-day-index { font-size: .73rem; font-weight: 600; color: var(--text-muted); }
-.fitness-day-name { font-size: .94rem; line-height: 1.25; font-weight: 600; overflow-wrap: anywhere; }
-.fitness-day-tile.is-selected .fitness-day-index { color: var(--text-accent); }
-
 /* Look like text links, never like Obsidian's default filled buttons. */
 .fitness-root button.fitness-exercise-link,
 .fitness-root button.fitness-exercise-link:hover,
@@ -222,15 +194,6 @@
 .fitness-dialog-actions { justify-content: flex-end; gap: 9px; margin-top: 16px; }
 .fitness-dialog-actions .fitness-btn, .fitness-dialog-actions button { min-height: 34px; }
 
-@media (max-width: 420px) {
-  .fitness-day-tiles { grid-template-columns: repeat(2, minmax(0,1fr)); }
-  .fitness-day-tiles button.fitness-day-tile { min-height: 68px; padding: 9px; }
-  .fitness-day-name { font-size: .89rem; }
-}
-@media (max-width: 290px) {
-  .fitness-day-tiles { grid-template-columns: minmax(0, 1fr); }
-}
-
 /* One-row adaptive cycle. Each day keeps its number; long titles can disappear.
    Extreme day counts scroll horizontally rather than squeezing numbers away. */
 .fitness-day-tiles {
@@ -245,6 +208,10 @@
   scrollbar-width: thin;
 }
 .fitness-day-tiles button.fitness-day-tile {
+  display: flex; flex-direction: column; white-space: normal;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary); box-shadow: none;
+  color: var(--text-normal);
   flex: 1 1 0;
   min-width: 32px;
   width: 0;
@@ -257,6 +224,16 @@
   overflow: hidden;
   gap: 4px;
 }
+.fitness-day-tiles button.fitness-day-tile:hover {
+  border-color: var(--interactive-accent);
+  background: var(--background-modifier-hover);
+}
+.fitness-day-tiles button.fitness-day-tile.is-selected,
+.fitness-day-tiles button.fitness-day-tile.is-selected:hover {
+  border-color: var(--interactive-accent);
+  background: color-mix(in srgb, var(--interactive-accent) 12%, var(--background-primary));
+  color: var(--text-normal);
+}
 .fitness-day-index {
   font-size: .95rem;
   font-weight: 700;
@@ -267,6 +244,7 @@
 .fitness-day-name {
   width: 100%;
   font-size: .75rem;
+  line-height: 1.25;
   font-weight: 500;
   white-space: nowrap;
   overflow: hidden;

@@ -27,7 +27,7 @@ test('accepts safe user-chosen vault-relative folders', () => {
 test('rejects vault escapes, config paths and malformed folder names', () => {
   for (const folder of [
     '', '../outside', 'Fitness/../outside', '/home/user/vault',
-    'C:/Users/Example', '.obsidian/plugins', '.OBSIDIAn/plugins',
+    '/root', 'C:/secret', 'C:/Users/Example', '.obsidian/plugins', '.OBSIDIAn/plugins',
     'Fitness\\results', 'Fitness//results', 'Fitness/./results',
     'Fitness/', ' Fitness/results', 'Fitness/results ',
     'Fitness/\u0000'
@@ -46,7 +46,7 @@ test('resolves Obsidian languages, English fallback and manual override', () => 
 });
 test('all supported languages have nonempty translations', () => {
   for (const locale of ['en', 'es', 'ru', 'zh-CN']) {
-    for (const key of ['language', 'folders', 'programs', 'results', 'exercises', 'statusCommand']) {
+    for (const key of ['language', 'folders', 'programs', 'results', 'exercises', 'openCommand']) {
       const translation = t(locale, key);
       assert.ok(typeof translation === 'string' && translation.trim().length > 0, locale + ':' + key);
     }

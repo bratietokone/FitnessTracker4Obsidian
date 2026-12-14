@@ -1,4 +1,4 @@
-import { getLanguage, Notice, Plugin, WorkspaceLeaf } from 'obsidian';
+import { getLanguage, Plugin, WorkspaceLeaf } from 'obsidian';
 import { resolveLocale, t } from './locales';
 import { DEFAULT_SETTINGS, TrackerSettingTab, type TrackerSettings } from './settings';
 import { FitnessView, FITNESS_VIEW_TYPE } from './views/fitness-view';
@@ -13,13 +13,8 @@ export default class FitnessTrackerPlugin extends Plugin {
     this.addRibbonIcon('dumbbell','Fitness Tracker',() => {void this.openFitnessView();});
     this.addCommand({
       id:'open-fitness-tracker',
-      name:'Open Fitness Tracker',
+      name:t(resolveLocale(this.settings.language,getLanguage()),'openCommand'),
       callback:()=>{void this.openFitnessView();}
-    });
-    this.addCommand({
-      id:'show-development-status',
-      name:t(resolveLocale(this.settings.language,getLanguage()),'statusCommand'),
-      callback:()=>new Notice('Fitness Tracker MVP testing build. Not released.')
     });
     this.addSettingTab(new TrackerSettingTab(this.app,this));
   }
