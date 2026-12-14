@@ -79,3 +79,16 @@ test('exercise identifiers cannot escape their folder or be silently normalized 
   assert.equal(exerciseFilename('Push-Ups_1'),'push-ups_1.md');
   for(const id of ['','../note','a/b','a\\b','..','a b','a.md','я']) assert.throws(()=>exerciseFilename(id));
 });
+
+test('workspace translations share the canonical key set and have nonempty text', () => {
+  const {EN_VIEW}=loadTypescript('src/locales/view/en.ts');
+  const {viewText}=loadTypescript('src/locales/view/index.ts');
+  for(const [locale,exportName] of [['en','EN_VIEW'],['es','ES_VIEW'],['ru','RU_VIEW'],['zh-CN','ZH_CN_VIEW']]){
+    const messages=loadTypescript('src/locales/view/'+locale+'.ts')[exportName];
+    assert.deepEqual(Object.keys(messages).sort(),Object.keys(EN_VIEW).sort());
+    for(const [key,value] of Object.entries(messages)){
+      assert.ok(typeof value==='string'&&value.trim().length>0,locale+':'+key);
+      assert.equal(viewText(locale,key),value);
+    }
+  }
+});

@@ -1,6 +1,6 @@
 # Architecture — design baseline
 
-Status: **draft**. The approved browser UI prototype v0.7 is the visual reference; the MVP is implemented in the feature branch and awaits desktop regression testing.
+Status: **draft**. The approved browser UI prototype v0.7 is the visual reference; the MVP is implemented in the feature branch and has passed the initial seven desktop regression cases (2f88a80).
 
 ## Principles
 
@@ -15,7 +15,7 @@ Status: **draft**. The approved browser UI prototype v0.7 is the visual referenc
 
 ## Modules
 
-`src/main.ts` handles lifecycle; `src/settings.ts` handles configuration; `src/locales/` contains settings translations; `src/storage/paths.ts` validates paths. `src/domain/` holds program and session types, validation, serialization, calendar scheduling and the vault repository. `src/ai-exchange/` prepares external AI packets and validates previews. `src/views/fitness-view.ts` currently combines five tabs and their dialogs; split it into logical view and controller modules after establishing desktop regression tests. Consolidate the inline view translations into locale modules.
+`src/main.ts` handles lifecycle; `src/settings.ts` handles configuration; `src/locales/` contains settings translations and a typed workspace namespace in view/ (canonical English keys, three matching translations); `src/storage/paths.ts` validates paths. `src/domain/` holds program and session types, validation, serialization, calendar scheduling and the vault repository. `src/ai-exchange/` prepares external AI packets and validates previews. `src/views/fitness-view.ts` coordinates the workspace, shared program selection, training and program tabs. `src/views/components/controls.ts` contains shared native DOM controls; `dialogs/` contains the exercise and program dialogs; `tabs/` contains independent AI exchange (own state), progress and profile rendering. The next refactoring step extracts the remaining training/session and program-list components. Preserve the existing DOM/CSS, vault API boundaries and behavior; verify with the desktop suite.
 
 Program and AI Exchange formats are implemented in the MVP; treat schema v1 as a development contract pending review and migration testing. The external one-file AI format and internal multi-file vault storage remain different concepts.
 

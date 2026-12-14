@@ -1,0 +1,27 @@
+import { Notice } from 'obsidian';
+
+export function button(parent: HTMLElement, label: string, onClick: () => void | Promise<void>, className = ''): HTMLButtonElement {
+  const b = parent.createEl('button',{text:label,cls:'fitness-btn '+className});
+  b.addEventListener('click', () => { void Promise.resolve(onClick()).catch(error => new Notice(String(error))); });
+  return b;
+}
+export function field(parent: HTMLElement, label: string, initial: string, changed: (value: string) => void, multiline = false): HTMLInputElement | HTMLTextAreaElement {
+  const holder=parent.createDiv({cls:'fitness-field'});
+  holder.createEl('label',{text:label});
+  const input = multiline ? holder.createEl('textarea') : holder.createEl('input');
+  input.value=initial;
+  input.addEventListener('input',()=>changed(input.value));
+  return input;
+}
+export function choose(parent: HTMLElement, items: {value:string;label:string}[], value:string, changed:(value:string)=>void): HTMLSelectElement {
+  const select=parent.createEl('select',{cls:'fitness-select'});
+  for(const item of items) select.createEl('option',{value:item.value,text:item.label});
+  select.value=value;
+  select.addEventListener('change',()=>changed(select.value));
+  return select;
+}
+export function section(parent: HTMLElement,title:string): HTMLElement {
+  const section=parent.createDiv({cls:'fitness-panel'});
+  section.createEl('h3',{text:title});
+  return section;
+}
