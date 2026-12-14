@@ -156,3 +156,13 @@ test('AI import preview refuses ambiguous replacement candidates',()=>{
   assert.equal(importAiPreview(source,[entry]).existing,entry);
   assert.throws(()=>importAiPreview(source,[entry,{program,file:{path:'second.md'}}]),/Duplicate program ID/);
 });
+
+test('all session outcomes leave measured values absent unless explicitly recorded',()=>{
+  for(const status of ['done','partial','skipped','modified','recovery']){
+    const result=createSessionResult(program,program.days[0],{status});
+    const markdown=resultToMarkdown(result);
+    assert.equal(loadResultMarkdown(markdown).measured,undefined);
+    assert.doesNotMatch(markdown,/^\s*"measured":/m);
+    assert.equal(loadResultMarkdown(markdown).planSnapshot.blocks[0].exercises[0].sets,2);
+  }
+});

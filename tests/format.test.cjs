@@ -10,7 +10,7 @@ function getModule(path) {
   loadedModule._compile(bundled.outputFiles[0].text,path);
   return loadedModule.exports;
 }
-const {validateProgram,parseProgramJson}=getModule('src/domain/validation.ts');
+const {validateProgram,parseProgramJson,validateResult}=getModule('src/domain/validation.ts');
 const sample={
   format:'fitness-plan',schemaVersion:1,id:'test-program',version:1,title:'Test',days:[{
     id:'day-1',title:'Day',blocks:[{id:'main',title:'Main',required:true,exercises:[
@@ -80,4 +80,47 @@ test('duplicate workout, block and item IDs within a workout are rejected; share
   assert.equal(validateProgram(invalidRef).ok,false);
   const next=structuredClone(day);next.id='day-2';base.days.push(next);
   assert.equal(validateProgram(base).ok,true);
+});
+
+const resultFixture={
+  format:'fitness-result',schemaVersion:1,id:'session-a',programId:sample.id,programVersion:1,
+  workoutId:'day-1',workoutTitle:'Day',occurredAt:'2026-11-08T08:00:00+03:00',
+  status:'done',planSnapshot:sample.days[0]
+};
+test('results accept absent observations and actual zero or fractional measurements without filling in the plan',()=>{
+  assert.equal(validateResult(resultFixture),true);
+  assert.equal(validateResult({...resultFixture,measured:[]}),true);
+  const measured=[{exerciseId:'push',reps:0,weightKg:0,durationMinutes:0.25,speedKmh:5.5,inclineDegrees:0},
+    {exerciseId:'walk',inclineDegrees:-5},{exerciseId:'extra',reps:7}];
+  const result={...resultFixture,measured};
+  assert.equal(validateResult(result),true);
+  assert.deepEqual(result.measured,measured);
+  assert.equal(resultFixture.measured,undefined);
+});
+test('malformed actual measurement data is rejected rather than coerced',()=>{
+  for(const measured of [null,{},'8',[null],[{exerciseId:'../bad',reps:8}],
+    [{exerciseId:'push',reps:'8'}],[{exerciseId:'push',reps:-1}],[{exerciseId:'push',reps:1.5}],
+    [{exerciseId:'push',weightKg:Infinity}],[{exerciseId:'push',durationMinutes:NaN}],
+    [{exerciseId:'push',speedKmh:-1}],[{exerciseId:'push',inclineDegrees:91}]]){
+    assert.equal(validateResult({...resultFixture,measured}),false,JSON.stringify(measured));
+  }
+});
+test('invalid session identity, version, status and timestamps are rejected',()=>{
+  for(const changes of [{programVersion:0},{programVersion:'1'},{status:['done']},
+    {occurredAt:'not-a-date'},{occurredAt:'2026-02-30T08:00:00Z'},{occurredAt:'2026-11-08'},
+    {occurredAt:'2026-11-08T24:00:00Z'},{occurredAt:'2026-11-08T08:00:00'},
+    {planSnapshot:{id:'another-day',blocks:[]}},{planSnapshot:{id:'day-1'}}]){
+    assert.equal(validateResult({...resultFixture,...changes}),false,JSON.stringify(changes));
+  }
+  assert.equal(validateResult({...resultFixture,occurredAt:'2026-11-08T08:00:00.123Z'}),true);
+});
+test('progress counts outcomes only, regardless of planned or observed repetitions',()=>{
+  const {summarizeSessions}=getModule('src/domain/progress.ts');
+  const results=['done','partial','skipped','modified','recovery','done'].map((status,i)=>({
+    ...resultFixture,id:'session-'+i,status,
+    ...(i===1?{measured:[{exerciseId:'push',reps:0}]}:{})
+  }));
+  assert.deepEqual(summarizeSessions(results),{done:2,changed:2,skipped:1,recovery:1});
+  assert.deepEqual(summarizeSessions([]),{done:0,changed:0,skipped:0,recovery:0});
+  assert.equal(results[0].measured,undefined);
 });

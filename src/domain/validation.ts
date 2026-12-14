@@ -1,4 +1,5 @@
 import type { TrainingProgram, SessionResult, Workout, Prescription } from './types';
+import { calendarOrdinal } from './schedule';
 export type Validation = { ok: true } | { ok: false; errors: string[] };
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 const str = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0;
@@ -80,12 +81,36 @@ export function parseProgramJson(text: string): TrainingProgram {
   if (!result.ok) throw new Error(result.errors.join('\n'));
   return value as TrainingProgram;
 }
+/** An observation is explicit data, never derived from the planned prescription. */
+function validMeasurements(raw: unknown): boolean {
+  if (raw===undefined) return true;
+  if (!Array.isArray(raw)) return false;
+  return raw.every((entry:unknown)=>{
+    if(!isObject(entry) || !validId(entry.exerciseId))return false;
+    for(const key of ['reps','weightKg','durationMinutes','speedKmh','inclineDegrees']){
+      const value=entry[key];
+      if(value===undefined)continue;
+      if(typeof value!=='number' || !Number.isFinite(value))return false;
+      if(key==='inclineDegrees'){
+        if(value < -90 || value > 90)return false;
+      }else if(value<0 || (key==='reps' && !Number.isSafeInteger(value)))return false;
+    }
+    return true;
+  });
+}
+function validTimestamp(raw: unknown): boolean {
+  if(typeof raw!=='string')return false;
+  const match=/^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.exec(raw);
+  return match!==null && calendarOrdinal(match[1])!==null && Number.isFinite(Date.parse(raw));
+}
 export function validateResult(raw: unknown): raw is SessionResult {
   if (!isObject(raw)) return false;
   return raw.format === 'fitness-result' && raw.schemaVersion === 1 && validId(raw.id) &&
-    validId(raw.programId) && validId(raw.workoutId) && str(raw.workoutTitle) &&
-    str(raw.occurredAt) && ['done','partial','skipped','modified','recovery'].includes(String(raw.status)) &&
-    isObject(raw.planSnapshot);
+    validId(raw.programId) && Number.isSafeInteger(raw.programVersion) && (raw.programVersion as number)>0 &&
+    validId(raw.workoutId) && str(raw.workoutTitle) && validTimestamp(raw.occurredAt) &&
+    typeof raw.status==='string' && ['done','partial','skipped','modified','recovery'].includes(raw.status) &&
+    isObject(raw.planSnapshot) && raw.planSnapshot.id===raw.workoutId &&
+    Array.isArray(raw.planSnapshot.blocks) && validMeasurements(raw.measured);
 }
 export function cloneWorkout(workout: Workout): Workout {
   return JSON.parse(JSON.stringify(workout)) as Workout;

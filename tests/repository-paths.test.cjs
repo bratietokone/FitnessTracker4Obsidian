@@ -224,3 +224,21 @@ test('deleting a program keeps all results and archived plan versions unchanged'
     assert.equal(texts.get(f),text);
   }
 });
+
+test('invalid new result is rejected before creating any file',async()=>{
+  const {repo,dirs,session,files,texts}=writableFixture();
+  const count=files.size;
+  await assert.rejects(repo.saveResult({...session,measured:[{exerciseId:'push',reps:'8'}]}),/Invalid workout result/);
+  await assert.rejects(repo.saveResult({...session,occurredAt:'bad-date'}),/Invalid workout result/);
+  assert.equal(files.size,count);
+  assert.equal(texts.size,0);
+});
+test('result chronology uses actual instants across UTC offsets and leaves invalid notes untouched',async()=>{
+  const {repo,putResult,dirs,session,texts}=writableFixture();
+  putResult(dirs.resultsFolder+'/earlier.md',{...session,id:'earlier',occurredAt:'2026-11-08T10:00:00+03:00'});
+  putResult(dirs.resultsFolder+'/later.md',{...session,id:'later',occurredAt:'2026-11-08T08:00:00Z'});
+  const invalid=putResult(dirs.resultsFolder+'/invalid.md',{...session,id:'invalid',measured:[{exerciseId:'push',reps:'8'}]});
+  const before=texts.get(invalid);
+  assert.deepEqual((await repo.readResults()).map(entry=>entry.result.id),['later','earlier']);
+  assert.equal(texts.get(invalid),before);
+});

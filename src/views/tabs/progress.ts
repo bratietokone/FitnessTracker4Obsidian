@@ -1,6 +1,7 @@
 import { App } from 'obsidian';
 import type { FitnessRepository } from '../../domain/repository';
 import { localDateKey } from '../../domain/types';
+import { summarizeSessions } from '../../domain/progress';
 import type { ViewText } from '../../locales/view';
 import type { ProgramEntry, ProgramSelection } from '../types';
 import { button, section } from '../components/controls';
@@ -10,13 +11,7 @@ export async function renderProgress(root:HTMLElement,app:App,repo:FitnessReposi
     if(!chosen) {section(root,t('noPrograms'));return;}
     const top=section(root,t('choose'));choosePrograms(top,programs,chosen.program.id);
     const results=(await repo.readResults()).filter(e=>e.result.programId===chosen.program.id);
-    const counts={done:0,changed:0,skipped:0,recovery:0};
-    for(const r of results) {
-      if(r.result.status==='done')counts.done++;
-      else if(r.result.status==='recovery')counts.recovery++;
-      else if(r.result.status==='skipped')counts.skipped++;
-      else counts.changed++;
-    }
+    const counts=summarizeSessions(results.map(entry=>entry.result));
     const summary=section(root,t('totals'));
     summary.createEl('p',{text:counts.done+' / '+counts.changed+' / '+counts.skipped+'  ('+counts.recovery+' '+t('recovery')+')'});
     const details=root.createEl('details',{cls:'fitness-panel fitness-journal'});

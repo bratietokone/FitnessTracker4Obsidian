@@ -2,7 +2,7 @@ import { App, TFile, TFolder, normalizePath } from 'obsidian';
 import { exerciseFilename, isValidVaultFolder, isVaultFileInFolder } from '../storage/paths';
 import { loadProgramMarkdown, loadResultMarkdown, programToMarkdown, resultToMarkdown, updateResultMarkdown } from './markdown';
 import { identifier, localDateKey, slug, type TrainingProgram, type SessionResult } from './types';
-import { validateProgram } from './validation';
+import { validateProgram, validateResult } from './validation';
 
 type StorageFolders = { programsFolder: string; resultsFolder: string; exercisesFolder: string };
 type FolderKey = keyof StorageFolders;
@@ -125,11 +125,12 @@ export class FitnessRepository {
       catch { /* Other content remains untouched. */ }
     }
     assertUniqueEntries(found,entry=>entry.result.id,entry=>entry.file.path,'session');
-    return found.sort((a,b) => b.result.occurredAt.localeCompare(a.result.occurredAt));
+    return found.sort((a,b) => Date.parse(b.result.occurredAt)-Date.parse(a.result.occurredAt));
   }
   async saveResult(result: SessionResult, previousFile?: TFile): Promise<TFile> {
     const dir = this.getFolder('resultsFolder');
     if (previousFile) this.assertFileInFolder(previousFile,'resultsFolder');
+    if (!previousFile && !validateResult(result)) throw new Error('Invalid workout result');
     const results=await this.readResults();
     const existing=results.find(entry=>entry.result.id===result.id);
     if(existing && existing.file!==previousFile)throw new Error('Session ID already exists: '+result.id+' ('+existing.file.path+')');
