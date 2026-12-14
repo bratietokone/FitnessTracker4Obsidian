@@ -485,7 +485,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
               const values=[...pane.querySelectorAll('.fitness-metric-value')];
               counts=values.map(el=>Number(el.textContent));
               const tops=values.map(el=>el.getBoundingClientRect().top);
-              const rowSize=size>640?4:2;
+              const rowSize=Number(pane.querySelector('.fitness-metrics').dataset.columns);
               metricLayouts.push(tops.every((top,i)=>Math.abs(top-tops[Math.floor(i/rowSize)*rowSize])<1));
               const journal=pane.querySelector('.fitness-journal');collapsed=!journal.open;journal.open=true;
               journalCount=journal.querySelectorAll('.fitness-journal-entry').length;
@@ -552,9 +552,10 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         change(selects()[1],'custom');
         const inputs=pane.querySelectorAll('.fitness-progress-dates input');
         change(inputs[0],'2020-01-02');change(inputs[1],'2020-01-01');
-        const invalidNoCounts=!pane.querySelector('.fitness-metrics');
+        const invalidNoCounts=!pane.querySelector('.fitness-metrics')&&!pane.querySelector('.fitness-progress-range').hidden;
         change(inputs[0],'2020-01-01');
         const empty=read();
+        const customRangeHidden=pane.querySelector('.fitness-progress-range').hidden;
         const emptyRate=pane.querySelector('.fitness-completion-value').textContent;
         change(selects()[0],program.id);change(selects()[1],'30');
         // Real transition: keep the same rendered chart, selection and filters
@@ -569,28 +570,50 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
           const interval=pane.querySelector('.fitness-activity-detail-date').textContent;
           const fields=pane.querySelector('.fitness-progress-fields');
           const metrics=pane.querySelector('.fitness-metrics');
+          const labelFits=()=>[...metrics.querySelectorAll('.fitness-fit-slot')].every(el=>el.querySelector('.fitness-fit-intrinsic').getBoundingClientRect().width<=el.clientWidth+1);
           const selectedVisible=()=>{
             const a=currentPlot.getBoundingClientRect(),b=selected.getBoundingClientRect();
             return b.left>=a.left-1&&b.right<=a.left+currentPlot.clientWidth+1;
           };
-          for(const size of [700,569,480,390,320,700]){
+          for(const size of [700,660,569,480,390,320,700]){
             pane.style.width=size+'px';pane.style.maxWidth=size+'px';
-            await waitUntil({message:'Selected interval clipped at '+size,predicate:selectedVisible});
+            await waitUntil({message:'Progress content does not fit at '+size,predicate:()=>selectedVisible()&&labelFits()});
             const columns=el=>getComputedStyle(el).gridTemplateColumns.split(' ').length;
-            const labels=[...metrics.querySelectorAll('.fitness-metric-label > span:last-child')];
-            const fits=labels.every(el=>el.scrollWidth<=el.clientWidth+1);
+            const fits=labelFits();
             const shell=pane.querySelector('.fitness-shell');
             const shellBounds=shell.getBoundingClientRect(),paneBounds=pane.getBoundingClientRect();
             resizeChecks.push({size,metrics:columns(metrics),fields:columns(fields),fits,
               noOverflow:pane.scrollWidth<=pane.clientWidth+1&&shellBounds.left>=paneBounds.left-1&&shellBounds.right<=paneBounds.right+1,
               preserved:pane.querySelector('.fitness-activity-plot')===currentPlot&&selected.getAttribute('aria-pressed')==='true'&&pane.querySelector('.fitness-activity-detail-date').textContent===interval});
           }
+          const before=Number(metrics.dataset.columns);
+          const intrinsic=metrics.querySelector('.fitness-fit-intrinsic');
+          intrinsic.style.fontSize='2rem';
+          await waitUntil({message:'Grid did not adapt to larger label',predicate:()=>labelFits()&&Number(metrics.dataset.columns)<=before});
+          intrinsic.style.fontSize='';
+          await waitUntil({message:'Grid did not restore after font change',predicate:()=>labelFits()&&Number(metrics.dataset.columns)===before});
         }finally{
           plugin.settings.language='en';
           pane.style.width='700px';pane.style.maxWidth='700px';
           await view.refresh();
         }
-        return {checks,counts,collapsed,journalCount,activeProtected,selectThemes,metricLayouts,chartSelection,chartDates,ticks,consistentSelectors,defaultPeriod,defaultRate,activity,allTime,allPrograms,cycleDisabled,otherProgram,activeUnchanged,invalidNoCounts,empty,emptyRate,resizeChecks};
+        const localizedDates=[];
+        try{
+          for(const [language,locale] of [['en','en-US'],['ru','ru-RU'],['es','es-ES'],['zh-CN','zh-CN']]){
+            plugin.settings.language=language;
+            await view.refresh();
+            const scope=pane.querySelector('.fitness-progress-range');
+            const now=new Date();
+            const today=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate());
+            const formatter=new Intl.DateTimeFormat(locale,{day:'2-digit',month:'2-digit',year:'numeric',timeZone:'UTC'});
+            const expected=formatter.format(new Date(today-29*86400000))+' — '+formatter.format(new Date(today));
+            localizedDates.push({language,matches:scope.textContent===expected,underPeriod:scope.parentElement.contains(selects()[1])});
+          }
+        }finally{
+          plugin.settings.language='en';
+          await view.refresh();
+        }
+        return {checks,counts,collapsed,journalCount,activeProtected,selectThemes,metricLayouts,chartSelection,chartDates,ticks,consistentSelectors,defaultPeriod,defaultRate,activity,allTime,allPrograms,cycleDisabled,otherProgram,activeUnchanged,invalidNoCounts,empty,emptyRate,customRangeHidden,resizeChecks,localizedDates};
       }finally{
         pane.style.width=width;pane.style.maxWidth=max;
         await go('Training','.fitness-training-selector');
@@ -621,7 +644,13 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
     expect(result.invalidNoCounts).toBe(true);
     expect(result.empty).toEqual([0,0,0,0]);
     expect(result.emptyRate).toBe('—');
-    expect(result.resizeChecks).toEqual([700,569,480,390,320,700].map(size=>({size,metrics:size>640?4:2,fields:size>640?2:1,fits:true,noOverflow:true,preserved:true})));
+    expect(result.customRangeHidden).toBe(true);
+    expect(result.resizeChecks.map(c=>c.size)).toEqual([700,660,569,480,390,320,700]);
+    expect(result.resizeChecks.every(c=>[1,2,4].includes(c.metrics)&&c.fields===(c.size>640?2:1)&&c.fits&&c.noOverflow&&c.preserved)).toBe(true);
+    expect(result.resizeChecks[4].metrics).toBeLessThan(4);
+    expect(result.resizeChecks[5].metrics).toBeLessThan(4);
+    expect(result.resizeChecks.at(-1).metrics).toBe(result.resizeChecks[0].metrics);
+    expect(result.localizedDates).toEqual(['en','ru','es','zh-CN'].map(language=>({language,matches:true,underPeriod:true})));
   });
 
   it('navigates through More in a narrow pane and restores the desktop destinations', async () => {

@@ -2,6 +2,7 @@ import { activityByRange, recordedCompletion, type OutcomeCounts } from '../../d
 import { ordinalDate, type DayRange } from '../../domain/progress-period';
 import type { SessionResult } from '../../domain/types';
 import type { UiLocale } from '../../locales';
+import { calendarDateFormatter, formatCalendarOrdinal } from '../../locales/dates';
 import type { ViewText } from '../../locales/view';
 import { surface } from './controls';
 
@@ -34,9 +35,9 @@ export function renderActivity(parent:HTMLElement,t:ViewText,locale:UiLocale,res
   const step=Math.max(1,Math.ceil(maximum/4));
   const ceiling=Math.ceil(maximum/step)*step;
   const multiYear=ordinalDate(range.start).slice(0,4)!==ordinalDate(range.end).slice(0,4);
-  const short=new Intl.DateTimeFormat(locale,{day:'2-digit',month:'2-digit',...(multiYear?{year:'2-digit' as const}:{}),timeZone:'UTC'});
-  const full=new Intl.DateTimeFormat(locale,{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
-  const format=(day:number,formatter:Intl.DateTimeFormat)=>formatter.format(new Date(day*86400000));
+  const short=calendarDateFormatter(locale,{day:'2-digit',month:'2-digit',...(multiYear?{year:'2-digit' as const}:{})});
+  const full=calendarDateFormatter(locale,{day:'numeric',month:'short',year:'numeric'});
+  const format=formatCalendarOrdinal;
   card.createEl('p',{text:t('activityAxis'),cls:'fitness-activity-axis-title fitness-muted'});
   const legend=card.createDiv({cls:'fitness-activity-legend'});
   for(const [key,label] of outcomes){

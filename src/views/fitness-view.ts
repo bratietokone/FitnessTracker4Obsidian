@@ -62,6 +62,7 @@ export class FitnessView extends ItemView {
     this.training.dispose();
     const root=this.containerEl.children[1] as HTMLElement;
     root.empty(); root.addClass('fitness-root');
+    root.lang=this.locale;
     const shell=root.createDiv({cls:'fitness-shell'});
     const header=shell.createDiv({cls:'fitness-header'});
     decorativeIcon(header,'dumbbell','fitness-brand-icon');
@@ -77,7 +78,7 @@ export class FitnessView extends ItemView {
     try {
       if(this.tab==='training') await this.training.render(content);
       if(this.tab==='programs') await renderPrograms(content,{
-        app:this.app, repo:this.repo, t:key=>this.t(key), settings:()=>this.plugin.settings,
+        app:this.app, repo:this.repo, t:key=>this.t(key), locale:this.locale, settings:()=>this.plugin.settings,
         saveSettings:()=>this.plugin.saveSettings(), session:this.session,
         activeId:()=>this.plugin.settings.activeProgramId||this.chosenProgramId,
         activate:async(id,resetSelection)=>{

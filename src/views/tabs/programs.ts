@@ -4,6 +4,8 @@ import { calendarOrdinal } from '../../domain/schedule';
 import { loadProgramMarkdown } from '../../domain/markdown';
 import type { FitnessRepository } from '../../domain/repository';
 import type { TrackerSettings } from '../../settings';
+import type { UiLocale } from '../../locales';
+import { calendarDateFormatter, formatCalendarKey } from '../../locales/dates';
 import type { ViewText } from '../../locales/view';
 import type { SessionController } from '../session-controller';
 import { actionButton, pageHeading } from '../components/controls';
@@ -15,6 +17,7 @@ interface ProgramsHost {
   settings:()=>TrackerSettings;
   saveSettings:()=>Promise<void>;
   t:ViewText;
+  locale:UiLocale;
   session:SessionController;
   activeId:()=>string|null;
   activate:(id:string,resetSelection:boolean)=>Promise<void>;
@@ -24,6 +27,7 @@ interface ProgramsHost {
 
 export async function renderPrograms(root:HTMLElement,host:ProgramsHost):Promise<void> {
     const list=await host.repo.readPrograms();
+    const dateFormat=calendarDateFormatter(host.locale);
     root.addClass('fitness-secondary-page');
     pageHeading(root,host.t('programs'));
     const actions=root.createDiv({cls:'fitness-row fitness-page-actions'});
@@ -58,11 +62,12 @@ export async function renderPrograms(root:HTMLElement,host:ProgramsHost):Promise
       if(active)remove.title=host.t('activeDeleteHint');
       const anchorBox=row.createEl('details',{cls:'fitness-cycle-options'});
       const current=(host.settings().programCycleStartDates||{})[entry.program.id]||localDateKey();
-      anchorBox.createEl('summary',{text:host.t('cycleConfigure')+' · '+host.t('cycleStart')+': '+current});
+      anchorBox.createEl('summary',{text:host.t('cycleConfigure')+' · '+host.t('cycleStart')+': '+formatCalendarKey(current,dateFormat)});
       const holder=anchorBox.createDiv({cls:'fitness-cycle-input-row'});
       const label=holder.createEl('label',{text:host.t('cycleStart')});
       const input=label.createEl('input',{type:'date'});
       input.value=current;
+      input.lang=host.locale;
       input.setAttribute('aria-label',host.t('cycleStart'));
       input.addEventListener('change',()=>{
         const value=input.value;

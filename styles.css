@@ -360,7 +360,8 @@
   min-width:0; max-width:100%; margin:0; padding:8px 10px; border-radius:9px; box-shadow:none;
   background:var(--background-primary); color:var(--text-normal); font-size:.85rem; line-height:1.3; white-space:normal;
 }
-.fitness-secondary-page button.fitness-action span { min-width:0; overflow-wrap:anywhere; }
+.fitness-secondary-page button.fitness-action span { min-width:0; overflow-wrap:normal; word-break:normal; }
+.fitness-page-actions button.fitness-action,.fitness-program-actions button.fitness-action { flex-basis:max-content; }
 .fitness-secondary-page button.fitness-action .fitness-action-icon { flex:none; }
 .fitness-secondary-page button.fitness-action:hover:not(:disabled) { background:var(--background-modifier-hover); }
 .fitness-secondary-page button.fitness-action.fitness-primary { background:var(--interactive-accent); color:var(--text-on-accent); border-color:transparent; }
@@ -386,10 +387,13 @@
 .fitness-progress-fields select { min-width:0; max-width:100%; }
 .fitness-root .fitness-progress-fields select.fitness-select { font-size:1rem; font-weight:600; min-height:38px; height:auto; border:0; box-shadow:none; background-color:transparent; padding:4px 28px 4px 0; background-position:right 5px center; cursor:pointer; text-overflow:ellipsis; }
 .fitness-root .fitness-progress-fields select.fitness-select:hover { background-color:var(--background-modifier-hover); }
-.fitness-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin:10px 0; }
+.fitness-metrics { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; margin:10px 0; }
+.fitness-fitting-grid[data-columns='4'] { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.fitness-fitting-grid[data-columns='2'] { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .fitness-secondary-page .fitness-metric { margin:0; display:flex; flex-direction:column; gap:6px; }
 .fitness-metric-label { display:flex; align-items:flex-start; gap:6px; font-size:.8rem; color:var(--text-muted); line-height:1.35; }
-.fitness-metric-label > span:last-child { flex:1; min-width:0; overflow-wrap:anywhere; }
+.fitness-metric-label > .fitness-fit-slot { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.fitness-fit-intrinsic { display:inline-block; width:max-content; max-width:none; white-space:nowrap; overflow-wrap:normal; word-break:normal; }
 .fitness-metric-value { margin-top:auto; font-size:1.45rem; line-height:1.2; font-variant-numeric:tabular-nums; }
 .fitness-metric-done .fitness-metric-icon { color:var(--color-green); }
 .fitness-metric-changed .fitness-metric-icon { color:var(--color-orange); }
@@ -416,11 +420,10 @@
 .fitness-review .fitness-row { margin-top:10px; }
 @container fitness-pane (max-width: 480px) {
   .fitness-secondary-page button.fitness-action { min-height:44px; min-width:44px; }
-  .fitness-page-actions button.fitness-action { flex:1 1 120px; }
-  .fitness-program-actions button.fitness-action { flex:1 1 115px; }
+  .fitness-page-actions button.fitness-action { flex:1 1 max-content; }
+  .fitness-program-actions button.fitness-action { flex:1 1 max-content; }
   .fitness-program-actions .fitness-danger-action { margin-inline-start:0; }
   .fitness-program-list .fitness-cycle-options summary { min-height:44px; }
-  .fitness-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .fitness-root .fitness-progress-fields select.fitness-select { min-height:44px; font-size:max(16px,1rem); }
   .fitness-secondary-page .fitness-field textarea,.fitness-secondary-page .fitness-field input,.fitness-secondary-page .fitness-field select { font-size:max(16px,1rem); min-height:44px; }
   .fitness-ai-consent .fitness-checkbox { min-height:44px; }
@@ -432,7 +435,8 @@
 .fitness-progress-dates { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
 .fitness-progress-dates[hidden] { display:none; }
 .fitness-progress-dates .fitness-field { min-width:0; margin:0 0 6px; }
-.fitness-progress-range { margin:4px 0 0; font-variant-numeric:tabular-nums; }
+.fitness-progress-range { display:block; margin:4px 0 0; font-variant-numeric:tabular-nums; overflow-wrap:normal; }
+.fitness-progress-range[hidden] { display:none; }
 .fitness-completion-value { font-size:1.55rem; font-variant-numeric:tabular-nums; }
 .fitness-completion-bar { display:flex; height:10px; overflow:hidden; border-radius:6px; }
 .fitness-chart-segment { display:block; flex:var(--fitness-share,0) 1 0; min-height:0; min-width:0; }
@@ -470,7 +474,6 @@
 @container fitness-pane (max-width: 640px) {
   .fitness-shell { padding-inline:12px; }
   .fitness-progress-fields { grid-template-columns:minmax(0,1fr); gap:8px; }
-  .fitness-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 @container fitness-pane (max-width: 360px) {
   .fitness-activity-detail-values { grid-template-columns:minmax(0,1fr); }
