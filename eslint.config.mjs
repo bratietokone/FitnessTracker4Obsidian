@@ -10,6 +10,8 @@ const securityRules = new Set([
   "no-unsanitized/property",
   "obsidianmd/regex-lookbehind",
   "obsidianmd/no-forbidden-elements",
+  "obsidianmd/no-static-styles-assignment",
+  "obsidianmd/no-unsupported-api",
 ]);
 
 const recommended = obsidianmd.configs.recommended.map(config => ({
@@ -51,6 +53,8 @@ export default defineConfig([
       },
     },
     rules: {
+      "obsidianmd/no-static-styles-assignment": "error",
+      "obsidianmd/no-unsupported-api": "error",
       "no-undef": "off",
       "@typescript-eslint/no-unsafe-member-access": "off",
       "@typescript-eslint/no-unsafe-assignment": "off",

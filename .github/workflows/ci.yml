@@ -1,28 +1,97 @@
 name: CI
 
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
 permissions:
   contents: read
 
-on:
-  push:
-  pull_request:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan Git history for secrets (redacted)
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker pull "$GITLEAKS_IMAGE"
+          docker run --rm --network none \
+            -e GIT_CONFIG_COUNT=1 \
+            -e GIT_CONFIG_KEY_0=safe.directory \
+            -e GIT_CONFIG_VALUE_0=/repo \
+            -v "$GITHUB_WORKSPACE:/repo:ro" \
+            "$GITLEAKS_IMAGE" git /repo --log-opts='--all' --redact=100 --no-banner
+      - name: Test optional local security hook
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin=$(mktemp -d)
+          trap 'rm -rf -- "$bin"' EXIT
+          cat > "$bin/gitleaks" <<'EOF'
+          #!/bin/sh
+          exec docker run --rm --network none \
+            -e GIT_CONFIG_COUNT=1 \
+            -e GIT_CONFIG_KEY_0=safe.directory \
+            -e GIT_CONFIG_VALUE_0=/repo \
+            -v "$PWD:/repo:ro" -w /repo \
+            "$GITLEAKS_IMAGE" "$@"
+          EOF
+          chmod +x "$bin/gitleaks"
+          PATH="$bin:$PATH" bash tests/security-hook.test.sh
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
       - run: npm ci --no-audit --no-fund
+      - name: Audit production and development dependency lock (advisory)
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm audit --json > npm-audit-report.json || true
+          node - <<'NODE'
+          const fs = require('node:fs');
+          try {
+            const audit = JSON.parse(fs.readFileSync('npm-audit-report.json', 'utf8'));
+            const counts = audit.metadata?.vulnerabilities;
+            if (audit.error || !counts || typeof counts.total !== 'number') throw new Error('No usable audit result');
+            console.log('Dependency audit summary:', JSON.stringify(counts));
+            for (const [name, detail] of Object.entries(audit.vulnerabilities ?? {})) {
+              console.log('Package advisory:', JSON.stringify({
+                name, severity: detail.severity, isDirect: detail.isDirect,
+                fixAvailable: detail.fixAvailable
+              }));
+            }
+            if (counts.total > 0) console.log('::warning::Dependencies have known vulnerabilities; review the advisory artifact.');
+          } catch {
+            console.log('::warning::Dependency audit unavailable; vulnerability status remains unknown.');
+          }
+          NODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fitness-tracker-dependency-audit
+          path: npm-audit-report.json
+          retention-days: 7
+          if-no-files-found: error
       - run: npm run validate
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run build
       - run: npm test
-      - name: Verify deterministic build output
+      - name: Verify deterministic build
         shell: bash
         run: |
           set -euo pipefail
@@ -30,12 +99,16 @@ jobs:
           npm run build
           cmp -s main.js /tmp/fitness-tracker-first-build.js
           sha256sum main.js
-      - name: Package test build
+      - name: Package development build (no release)
+        shell: bash
         run: |
+          set -euo pipefail
           mkdir -p dist/fitness-tracker
           cp main.js manifest.json dist/fitness-tracker/
+          if [[ -f styles.css ]]; then cp styles.css dist/fitness-tracker/; fi
       - uses: actions/upload-artifact@v4
         with:
           name: fitness-tracker-test-build
           path: dist/
+          retention-days: 7
           if-no-files-found: error
