@@ -27,8 +27,9 @@ function fixture(configDir='Storage/Config'){
     read:touch('read'),create:touch('create'),createFolder:touch('createFolder'),
     modify:touch('modify'),process:touch('process')};
   const dirs={programsFolder:'Storage/programs',resultsFolder:'Storage/results',exercisesFolder:'Storage/exercises'};
-  const repo=new FitnessRepository({vault,fileManager:{trashFile:touch('trashFile')}},()=>dirs);
-  return {repo,dirs,files,calls,vault};
+  const fileManager={trashFile:touch('trashFile')};
+  const repo=new FitnessRepository({vault,fileManager},()=>dirs);
+  return {repo,dirs,files,calls,vault,fileManager};
 }
 const program={format:'fitness-plan',schemaVersion:1,id:'sample',version:2,title:'Sample',
   days:[{id:'day-1',title:'Day',kind:'recovery',blocks:[]}]};
@@ -87,6 +88,14 @@ function writableFixture(){
     assert.ok(!files.has(path),'must not overwrite');
     return add(path,text);
   };
+  vault.createFolder=async path=>{
+    assert.ok(!files.has(path));
+    const folder=new TFolder(path);files.set(path,folder);return folder;
+  };
+  vault.process=async(file,update)=>{
+    const next=update(texts.get(file));texts.set(file,next);return next;
+  };
+  env.fileManager.trashFile=async file=>{files.delete(file.path);texts.delete(file);};
   const putProgram=(path,value=program)=>add(path,'```fitness-plan\n'+JSON.stringify(value)+'\n```\n');
   const session={format:'fitness-result',schemaVersion:1,id:'session-fixture',programId:program.id,
     programVersion:program.version,workoutId:'day-1',workoutTitle:'Day',status:'recovery',
@@ -142,4 +151,76 @@ test('archived versions do not block unique active program creation',async()=>{
   const saved=await repo.saveProgram(program);
   assert.equal(saved.path,dirs.programsFolder+'/sample.md');
   assert.equal((await repo.readPrograms()).length,1);
+});
+
+test('program update archives exact original Markdown before replacing the plan',async()=>{
+  const {repo,putProgram,putResult,dirs,texts,files}=writableFixture();
+  const file=putProgram(dirs.programsFolder+'/sample.md');
+  texts.set(file,texts.get(file)+'\nManual note\n');
+  const before=texts.get(file);
+  const result=putResult(dirs.resultsFolder+'/history.md');
+  const originalResult=texts.get(result);
+  const next={...program,version:3,title:'Revised'};
+  assert.equal(await repo.saveProgram(next,file,program),file);
+  const backups=[...files.values()].filter(f=>f instanceof TFile&&f.path.startsWith(dirs.programsFolder+'/_history/'));
+  assert.equal(backups.length,1);
+  assert.equal(texts.get(backups[0]),before);
+  assert.deepEqual((await repo.readPrograms())[0].program,next);
+  assert.equal(texts.get(result),originalResult);
+});
+test('archive failure prevents any write to the active program',async()=>{
+  const {repo,putProgram,dirs,texts,vault}=writableFixture();
+  const file=putProgram(dirs.programsFolder+'/sample.md');
+  const before=texts.get(file);
+  vault.create=async()=>{throw Error('archive unavailable');};
+  vault.process=async()=>{assert.fail('must not attempt active write');};
+  await assert.rejects(repo.saveProgram({...program,version:3},file,program),/archive unavailable/);
+  assert.equal(texts.get(file),before);
+});
+test('failed active write leaves a complete recovery copy',async()=>{
+  const {repo,putProgram,dirs,texts,files,vault}=writableFixture();
+  const file=putProgram(dirs.programsFolder+'/sample.md');
+  const before=texts.get(file);
+  vault.process=async()=>{throw Error('write unavailable');};
+  await assert.rejects(repo.saveProgram({...program,version:3},file,program),/backup retained.*write unavailable/);
+  const backups=[...files.values()].filter(f=>f instanceof TFile&&f.path.startsWith(dirs.programsFolder+'/_history/'));
+  assert.equal(backups.length,1);
+  assert.equal(texts.get(backups[0]),before);
+  assert.equal(texts.get(file),before);
+});
+test('concurrent note edit between backup and process is not overwritten or rolled back',async()=>{
+  const {repo,putProgram,dirs,texts,files,vault}=writableFixture();
+  const file=putProgram(dirs.programsFolder+'/sample.md');
+  const before=texts.get(file),concurrent=before+'\nConcurrent note\n';
+  const process=vault.process;
+  vault.process=async(target,update)=>{texts.set(target,concurrent);return process(target,update);};
+  await assert.rejects(repo.saveProgram({...program,version:3},file,program),/changed during archival/);
+  assert.equal(texts.get(file),concurrent);
+  const backups=[...files.values()].filter(f=>f instanceof TFile&&f.path.startsWith(dirs.programsFolder+'/_history/'));
+  assert.equal(backups.length,1);
+  assert.equal(texts.get(backups[0]),before);
+});
+test('stale program editor or import preview cannot overwrite changed plan of the same version',async()=>{
+  const {repo,putProgram,dirs,texts,files}=writableFixture();
+  const file=putProgram(dirs.programsFolder+'/sample.md',{...program,title:'Edited externally'});
+  const before=texts.get(file),count=files.size;
+  await assert.rejects(repo.saveProgram({...program,version:3},file,program),/changed since it was opened/);
+  assert.equal(texts.get(file),before);
+  assert.equal(files.size,count);
+});
+test('deleting a program keeps all results and archived plan versions unchanged',async()=>{
+  const {repo,putProgram,putResult,dirs,texts,files,session}=writableFixture();
+  const file=putProgram(dirs.programsFolder+'/sample.md');
+  const archive=putProgram(dirs.programsFolder+'/_history/previous.md',{...program,version:1});
+  const old=putResult(dirs.resultsFolder+'/history.md');
+  const other=putResult(dirs.resultsFolder+'/other.md',{...session,id:'different-session',programId:'other-program'});
+  const unchanged=[archive,old,other].map(f=>[f,texts.get(f)]);
+  await repo.deleteProgram(program,file);
+  assert.equal(files.has(file.path),false);
+  assert.deepEqual(await repo.readPrograms(),[]);
+  assert.equal((await repo.readResults()).length,2);
+  for(const [f,text] of unchanged){
+    assert.equal(files.get(f.path),f);
+    assert.equal(texts.get(f),text);
+  }
 });

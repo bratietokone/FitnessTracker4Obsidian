@@ -67,7 +67,7 @@ export class FitnessRepository {
     assertUniqueEntries(found,entry=>entry.program.id,entry=>entry.file.path,'program');
     return found;
   }
-  async saveProgram(program: TrainingProgram, previousFile?: TFile): Promise<TFile> {
+  async saveProgram(program: TrainingProgram, previousFile?: TFile, expectedPrevious?: TrainingProgram): Promise<TFile> {
     const valid = validateProgram(program);
     if (!valid.ok) throw new Error(valid.errors.join('; '));
     const dir = this.getFolder('programsFolder');
@@ -80,16 +80,30 @@ export class FitnessRepository {
     await this.ensureFolder(dir);
     const data = programToMarkdown(program);
     if (previousFile) {
+      this.assertFileInFolder(previousFile,'programsFolder');
       const before=await this.app.vault.read(previousFile);
       const previous=loadProgramMarkdown(before);
       if(previous.id!==program.id)throw new Error('Program ID mismatch');
+      if(expectedPrevious && JSON.stringify(previous)!==JSON.stringify(expectedPrevious))
+        throw new Error('Program changed since it was opened; reopen and review before saving');
       if(program.version<=previous.version)throw new Error('New program version must increase');
       const history=dir+'/_history';
       await this.ensureFolder(history);
       const path=normalizePath(history+'/'+slug(previous.id)+'-v'+previous.version+'-'+identifier('backup')+'.md');
+      this.assertAvailablePath(path);
       await this.app.vault.create(path,before);
-      this.assertFileInFolder(previousFile,'programsFolder');
-      await this.app.vault.modify(previousFile,data);
+      try {
+        this.assertFileInFolder(previousFile,'programsFolder');
+        await this.app.vault.process(previousFile,latest=>{
+          this.assertFileInFolder(previousFile,'programsFolder');
+          if(latest!==before)throw new Error('Program changed during archival; reopen and review before saving');
+          return data;
+        });
+      } catch (error) {
+        // Never restore blindly: a concurrent edit may be newer than the backup.
+        // Keep the exact pre-update Markdown available even if the write failed.
+        throw new Error('Program update failed; backup retained at '+path+': '+String(error));
+      }
       return previousFile;
     }
     const path = normalizePath(dir + '/' + slug(program.id) + '.md');

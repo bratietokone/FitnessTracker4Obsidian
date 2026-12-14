@@ -87,7 +87,7 @@ export async function openProgramEditor(app:App,repo:FitnessRepository,t:ViewTex
         const check=validateProgram(draft);
         if(!check.ok) {new Notice(check.errors.join('; '));return;}
         draft.version=program.version+1;
-        await repo.saveProgram(draft,file);
+        await repo.saveProgram(draft,file,program);
         modal.close();new Notice(t('programSaved'));await redraw();
       },'fitness-primary');
       button(footer,t('cancel'),()=>modal.close());

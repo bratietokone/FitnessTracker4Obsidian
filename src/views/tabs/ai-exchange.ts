@@ -90,7 +90,7 @@ export class AiExchangeTab {
     if(preview.existing)button(actions,this.host.t('replace'),async()=>{
       const current=preview.existing!;
       const updated={...preview.program,id:current.program.id,version:current.program.version+1};
-      await this.host.repo.saveProgram(updated,current.file);
+      await this.host.repo.saveProgram(updated,current.file,current.program);
       this.importPreview=null;this.importText='';await this.host.showPrograms();
     },'fitness-primary');
     else button(actions,this.host.t('apply'),async()=>{
