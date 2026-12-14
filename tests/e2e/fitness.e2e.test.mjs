@@ -45,6 +45,14 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       await waitUntil({message:'Sample program did not render',predicate:()=>tiles().length===2 && Boolean(byText('All done'))});
       const initial=selected()?.querySelector('.fitness-day-index')?.textContent;
       const singleRow=getComputedStyle(root().querySelector('.fitness-day-tiles')).flexWrap==='nowrap';
+      const nav=[...root().querySelectorAll('.fitness-tabs button')];
+      const navIcons=nav.length===5&&nav.every(b=>Boolean(b.querySelector('.fitness-tab-icon svg')));
+      const selectedNav=nav.filter(b=>b.getAttribute('aria-pressed')==='true').map(b=>b.textContent.trim());
+      const combinedSelector=Boolean(root().querySelector('.fitness-training-selector > select'))&&Boolean(root().querySelector('.fitness-training-selector .fitness-day-tiles'));
+      const dayIcons=tiles().every(b=>Boolean(b.querySelector('.fitness-day-icon svg')));
+      const requiredOpen=root().querySelector('.fitness-required')?.open===true;
+      const exerciseRows=Boolean(root().querySelector('.fitness-exercise-link .fitness-exercise-name'))&&Boolean(root().querySelector('.fitness-exercise-link .fitness-muted'));
+      const resultGrid=getComputedStyle(root().querySelector('.fitness-result-buttons')).display==='grid';
       const programId=plugin.settings.activeProgramId;
       if(!programId) throw new Error('Sample program not active');
       const yesterday=new Date(); yesterday.setDate(yesterday.getDate()-1);
@@ -54,6 +62,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       await view.refresh();
       await waitUntil({message:'Expected calendar day 2',predicate:()=>selected()?.querySelector('.fitness-day-index')?.textContent==='2'});
       const scheduled=selected().querySelector('.fitness-day-index').textContent;
+      const recoveryCard=Boolean(root().querySelector('.fitness-recovery-card'));
       tiles()[0].click();
       await waitUntil({message:'Manual choice not applied',predicate:()=>selected()?.querySelector('.fitness-day-index')?.textContent==='1' && Boolean(byText('All done'))});
       const manual=selected().querySelector('.fitness-day-index').textContent;
@@ -64,12 +73,12 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       const match=markdown.match(/\x60\x60\x60fitness-result\s*\n([\s\S]*?)\n\x60\x60\x60/);
       if(!match) throw new Error('Missing result data block');
       const saved=JSON.parse(match[1]);
-      return {initial,scheduled,manual,singleRow,programIdMatches:saved.programId===programId,
+      return {initial,scheduled,manual,singleRow,navIcons,selectedNav,combinedSelector,dayIcons,requiredOpen,exerciseRows,resultGrid,recoveryCard,programIdMatches:saved.programId===programId,
         workoutId:saved.workoutId,status:saved.status,version:saved.programVersion,
         snapshotTitle:saved.planSnapshot.title,anchorUnchanged:plugin.settings.programCycleStartDates[programId]===dateKey,
         resultCount:results().length};
     });
-    expect(result).toEqual({initial:'1',scheduled:'2',manual:'1',singleRow:true,programIdMatches:true,
+    expect(result).toEqual({initial:'1',scheduled:'2',manual:'1',singleRow:true,navIcons:true,selectedNav:['Training'],combinedSelector:true,dayIcons:true,requiredOpen:true,exerciseRows:true,resultGrid:true,recoveryCard:true,programIdMatches:true,
       workoutId:'day-1',status:'done',version:1,snapshotTitle:'Upper body',anchorUnchanged:true,resultCount:1});
   });
 

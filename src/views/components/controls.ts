@@ -1,9 +1,15 @@
-import { Notice } from 'obsidian';
+import { Notice, setIcon } from 'obsidian';
 
 export function button(parent: HTMLElement, label: string, onClick: () => void | Promise<void>, className = ''): HTMLButtonElement {
   const b = parent.createEl('button',{text:label,cls:'fitness-btn '+className});
   b.addEventListener('click', () => { void Promise.resolve(onClick()).catch(error => new Notice(String(error))); });
   return b;
+}
+/** Decorative Lucide icon; the adjacent text supplies the accessible name. */
+export function decorativeIcon(parent:HTMLElement,name:string,className='fitness-icon'):HTMLElement {
+  const icon=parent.createSpan({cls:className,attr:{'aria-hidden':'true'}});
+  setIcon(icon,name);
+  return icon;
 }
 export function field(parent: HTMLElement, label: string, initial: string, changed: (value: string) => void, multiline = false): HTMLInputElement | HTMLTextAreaElement {
   const holder=parent.createDiv({cls:'fitness-field'});

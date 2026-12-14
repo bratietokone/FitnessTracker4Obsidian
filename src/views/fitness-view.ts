@@ -4,7 +4,7 @@ import type { TrainingProgram } from '../domain/types';
 import { FitnessRepository } from '../domain/repository';
 import { type UiLocale, resolveLocale } from '../locales';
 import { viewText } from '../locales/view';
-import { button, choose } from './components/controls';
+import { button, choose, decorativeIcon } from './components/controls';
 import { SessionController } from './session-controller';
 import { TrainingTab } from './tabs/training';
 import { renderPrograms } from './tabs/programs';
@@ -57,10 +57,18 @@ export class FitnessView extends ItemView {
     const root=this.containerEl.children[1] as HTMLElement;
     root.empty(); root.addClass('fitness-root');
     const shell=root.createDiv({cls:'fitness-shell'});
-    shell.createEl('h2',{text:'Fitness Tracker'});
-    const nav=shell.createDiv({cls:'fitness-tabs'});
-    const tabs: Tab[]=['training','programs','progress','ai','profile'];
-    for(const tab of tabs)button(nav,this.t(tab),async()=>{this.tab=tab;this.ai.resetPreview();await this.draw();},this.tab===tab?'is-selected':'');
+    const header=shell.createDiv({cls:'fitness-header'});
+    decorativeIcon(header,'dumbbell','fitness-brand-icon');
+    header.createEl('h2',{text:'Fitness Tracker'});
+    const nav=shell.createDiv({cls:'fitness-tabs',attr:{role:'group','aria-label':'Fitness Tracker'}});
+    const tabs: Record<Tab,string>={training:'dumbbell',programs:'clipboard-list',progress:'chart-line',ai:'sparkles',profile:'user-round'};
+    for(const tab of Object.keys(tabs) as Tab[]){
+      const selected=this.tab===tab;
+      const item=button(nav,'',async()=>{this.tab=tab;this.ai.resetPreview();await this.draw();},'fitness-tab'+(selected?' is-selected':''));
+      decorativeIcon(item,tabs[tab],'fitness-tab-icon');
+      item.createSpan({text:this.t(tab)});
+      item.setAttribute('aria-pressed',String(selected));
+    }
     const content=shell.createDiv({cls:'fitness-content'});
     if (!this.repo.storageReady()) {
       content.createEl('p',{text:this.t('invalidStorage'),cls:'fitness-storage-error'});

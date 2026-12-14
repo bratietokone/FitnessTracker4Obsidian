@@ -1,4 +1,4 @@
-import { App, Component, setIcon, TFile } from 'obsidian';
+import { App, Component, TFile } from 'obsidian';
 import type { TrainingProgram, Workout, Block, SessionResult } from '../../domain/types';
 import { localDateKey } from '../../domain/types';
 import { describePrescription } from '../../domain/validation';
@@ -8,7 +8,7 @@ import type { TrackerSettings } from '../../settings';
 import type { ViewText } from '../../locales/view';
 import type { ProgramEntry, ProgramSelection } from '../types';
 import type { SessionController } from '../session-controller';
-import { button, field, choose, section } from '../components/controls';
+import { button, field, choose, section, decorativeIcon } from '../components/controls';
 import { openExerciseDialog } from '../dialogs/exercise-dialog';
 
 interface TrainingHost {
@@ -39,7 +39,8 @@ export class TrainingTab {
       button(root,this.host.t('example'),async()=>{await this.host.repo.createExampleProgram();await this.host.redraw();});
       return;
     }
-    const top=section(root,this.host.t('choose'));
+    const top=section(root,this.host.t('activeProgram'));
+    top.addClass('fitness-training-selector');
     this.host.choosePrograms(top,programs,chosen.program.id);
     const program=chosen.program;
     const today=localDateKey();
@@ -57,7 +58,8 @@ export class TrainingTab {
     const manualWorkout=manual?.programId===program.id&&manual.date===today?
       program.days.find(d=>d.id===manual.workoutId):undefined;
     const workout=manualWorkout||scheduledWorkout;
-    const select=section(root,this.host.t('chooseDay'));
+    const select=top.createDiv({cls:'fitness-cycle-picker'});
+    select.createEl('h3',{text:this.host.t('chooseDay')});
     const tiles=select.createDiv({cls:'fitness-day-tiles'});
     program.days.forEach((day,index)=>{
       const tile=button(tiles,'',()=>{
@@ -68,6 +70,8 @@ export class TrainingTab {
       tile.setAttribute('aria-pressed',String(day.id===workout.id));
       tile.setAttribute('aria-label',(index+1)+'. '+day.title);
       tile.title=(index+1)+'. '+day.title;
+      const icons:Record<string,string>={strength:'dumbbell',cardio:'heart-pulse',mixed:'activity',recovery:'coffee'};
+      decorativeIcon(tile,icons[day.kind||'training']||'dumbbell','fitness-day-icon');
       tile.createSpan({text:String(index+1),cls:'fitness-day-index'});
       tile.createSpan({text:day.title,cls:'fitness-day-name'});
     });
@@ -79,13 +83,23 @@ export class TrainingTab {
     if(index===null){
       select.createEl('p',{text:this.host.t('cycleFuture'),cls:'fitness-hint'});
     }
-    const heading=root.createDiv({cls:'fitness-page-heading'});heading.createEl('h3',{text:workout.title});
+    const heading=root.createDiv({cls:'fitness-page-heading'});
+    heading.createEl('p',{text:this.host.t('day')+' '+(program.days.indexOf(workout)+1)+' / '+program.days.length,cls:'fitness-workout-eyebrow'});
+    heading.createEl('h3',{text:workout.title});
     if(workout.notes)heading.createEl('p',{text:workout.notes,cls:'fitness-muted'});
+    if(workout.kind==='recovery' && workout.blocks.length===0){
+      const recovery=root.createDiv({cls:'fitness-recovery-card'});
+      decorativeIcon(recovery,'coffee','fitness-recovery-icon');
+      const text=recovery.createDiv({cls:'fitness-recovery-text'});
+      text.createEl('strong',{text:this.host.t('recovery')});
+      text.createEl('p',{text:this.host.t('recoveryHint'),cls:'fitness-muted'});
+    }
     for(const block of workout.blocks) this.renderBlock(root,block);
     const latest=(await this.host.repo.readResults()).find(e=>e.result.programId===program.id&&e.result.workoutId===workout.id&&
       localDateKey(new Date(e.result.occurredAt))===localDateKey());
     const old=this.host.session.newSessionDraft?undefined:latest;
     const result=section(root,this.host.t('status'));
+    result.addClass('fitness-training-result');
     if (this.host.session.newSessionDraft) result.createEl('p',{text:this.host.t('newRecordHint'),cls:'fitness-muted'});
     if (old) {
       result.createEl('p',{text:this.host.t('previous')+': '+(old.result.status==='done'?this.host.t('resultDone'):this.host.t(old.result.status)),cls:'fitness-muted'});
@@ -97,8 +111,7 @@ export class TrainingTab {
       await this.host.session.saveSession(program,workout,workout.kind==='recovery'?'recovery':'done',old?.file,old?.result);
     },old && (old.result.status==='done'||old.result.status==='recovery')?'fitness-done':'');
     yes.addClass('fitness-result-button');
-    const yesIcon=yes.createSpan({cls:'fitness-result-icon'});
-    setIcon(yesIcon,'check-circle');
+    decorativeIcon(yes,'check-circle','fitness-result-icon');
     yes.createSpan({text:this.host.t('done'),cls:'fitness-result-label'});
     const no=button(actions,'',()=>{
       this.host.session.deviation=old?.result.deviationType||'partial';
@@ -109,8 +122,7 @@ export class TrainingTab {
       this.drawDeviation(result,program,workout,old?.file,old?.result);
     },old && ['partial','skipped','modified'].includes(old.result.status)?'fitness-deviated':'');
     no.addClass('fitness-result-button');
-    const noIcon=no.createSpan({cls:'fitness-result-icon'});
-    setIcon(noIcon,'alert-circle');
+    decorativeIcon(no,'alert-circle','fitness-result-icon');
     no.createSpan({text:this.host.t('deviation'),cls:'fitness-result-label'});
     if (this.host.session.deviation) this.drawDeviation(result,program,workout,old?.file,old?.result);
     if(latest) button(result,this.host.t(this.host.session.newSessionDraft?'cancelNewRecord':'newRecord'),async()=>{
@@ -124,16 +136,22 @@ export class TrainingTab {
     if(block.required)details.open=true;
     const summary=details.createEl('summary');
     const isDefaultName=/^(main|optional|основной|дополнительный)$/i.test(block.title.trim());
-    summary.createSpan({text:isDefaultName?this.host.t(block.required?'required':'optional'):block.title+' — '+this.host.t(block.required?'required':'optional')});
+    decorativeIcon(summary,block.required?'list-checks':'plus-circle','fitness-block-icon');
+    const label=summary.createDiv({cls:'fitness-block-label'});
+    label.createSpan({text:isDefaultName?this.host.t(block.required?'required':'optional'):block.title+' — '+this.host.t(block.required?'required':'optional')});
+    label.createSpan({text:this.host.t('exerciseCount').replace('{count}',String(block.exercises.length)),cls:'fitness-block-count'});
     const inner=details.createDiv({cls:'fitness-block-inner'});
     inner.createEl('p',{text:this.host.t(block.required?'requiredHint':'optionalHint'),cls:'fitness-hint'});
     for(const ex of block.exercises) {
       const row=inner.createDiv({cls:'fitness-exercise'});
       const link=row.createEl('button',{cls:'fitness-exercise-link'});
-      const icon=link.createSpan({cls:'fitness-exercise-link-icon'});setIcon(icon,'info');
-      link.createSpan({text:ex.name});
+      decorativeIcon(link,'activity','fitness-exercise-link-icon');
+      const description=link.createSpan({cls:'fitness-exercise-description'});
+      description.createSpan({text:ex.name,cls:'fitness-exercise-name'});
+      const prescription=describePrescription(ex);
+      if(prescription)description.createSpan({text:prescription,cls:'fitness-muted'});
+      decorativeIcon(link,'info','fitness-exercise-info');
       link.addEventListener('click',()=>{void openExerciseDialog(this.host.app,this.host.repo,this.host.renderer,this.host.t,ex);});
-      row.createSpan({text:describePrescription(ex),cls:'fitness-muted'});
     }
     inner.createEl('p',{text:this.host.t('exerciseHint'),cls:'fitness-hint'});
   }

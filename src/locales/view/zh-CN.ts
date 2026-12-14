@@ -1,5 +1,6 @@
 import type { ViewTranslationKey } from './en';
 export const ZH_CN_VIEW: Record<ViewTranslationKey,string> = {
+ activeProgram:"当前训练计划",exerciseCount:"动作：{count}",recoveryHint:"没有必做的训练动作。",
  invalidStorage:"一个或多个存储文件夹无效。请在插件设置中更正后重新打开此视图。",
  training:'训练',programs:'训练计划',progress:'进度',ai:'AI 资料交换',profile:'我的 AI 资料',settings:'设置',
  day:'训练日',plan:'计划',done:'全部完成',deviation:'未按计划',partial:'部分完成',skipped:'跳过',modified:'调整计划',

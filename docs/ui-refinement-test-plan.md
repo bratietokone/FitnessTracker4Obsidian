@@ -16,12 +16,17 @@ Test **only in a disposable Obsidian vault**, on the latest feature branch artif
 
 ## Workout page
 
-- [ ] Program, workout selector and the A/B cards keep the same single-column width.
+- [ ] Program and workout selector share a single neutral card; the workout heading, required/optional cards and result actions follow in the same single column.
+- [ ] Five navigation buttons use Lucide icons and an accent underline; only the active button is pressed. Full localized labels stay readable.
+- [ ] Required and optional blocks use neutral surfaces, title/icon and exercise count. Required starts open; optional starts closed.
+- [ ] Exercise rows show a readable name, prescription and info affordance, without independent filled buttons.
+- [ ] Empty recovery days show a compact recovery card. Existing recovery result behavior is unchanged.
+- [ ] Test both themes and narrow panes; status coloring remains exclusive and textual labels remain legible.
 - [ ] Exercise names are visually identifiable as clickable links; click opens a **modal**.
 - [ ] An existing exercise note's Markdown, including local image embeds, is rendered in the modal.
 - [ ] **Edit note** opens its source in a new Obsidian tab. For an exercise without a note, the note is only created on choosing Edit.
-- [ ] Both result buttons are neutral when no record is selected, with Lucide icons **above** the text.
-- [ ] Saving Done fills only the Done button green. Choosing Not as planned highlights only that button amber.
+- [ ] Both result buttons are neutral when no record is selected, with Lucide icons alongside the text (wrapping only when needed in narrow panes).
+- [ ] Saving Done highlights only the Done button in green. Choosing Not as planned highlights only that button in amber.
 - [ ] Not as planned shows a status, a reason dropdown, and optional comment. A custom reason can be entered under Other.
 - [ ] After saving a custom reason, it appears in the reason dropdown next time.
 - [ ] The preset reasons are translated for English, Spanish, Russian and Simplified Chinese.
