@@ -422,3 +422,28 @@
 }
 .is-mobile .fitness-secondary-page button.fitness-action { min-height:44px; }
 .is-mobile .fitness-root .fitness-progress-selector > select.fitness-select { min-height:44px; font-size:max(16px,1rem); }
+
+/* Recorded activity, independent of the active workout program. */
+.fitness-progress-dates { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.fitness-progress-dates[hidden] { display:none; }
+.fitness-progress-dates .fitness-field { min-width:0; margin:0 0 6px; }
+.fitness-progress-range { margin:4px 0 0; font-variant-numeric:tabular-nums; }
+.fitness-completion-value { font-size:1.55rem; font-variant-numeric:tabular-nums; }
+.fitness-completion-bar { display:flex; height:10px; overflow:hidden; border-radius:6px; }
+.fitness-chart-segment { display:block; flex:var(--fitness-share,0) 1 0; min-height:0; min-width:0; }
+.fitness-chart-done { background:var(--color-green); }
+.fitness-chart-changed { background:var(--color-orange); }
+.fitness-chart-skipped { background:var(--color-red); }
+.fitness-chart-recovery { background:var(--text-muted); }
+.fitness-activity-legend { display:flex; flex-wrap:wrap; gap:6px 12px; margin:8px 0; }
+.fitness-activity-legend-item { display:flex; align-items:center; gap:5px; font-size:.75rem; color:var(--text-muted); }
+.fitness-activity-swatch { display:block; width:8px; height:8px; border-radius:2px; flex:none; }
+.fitness-activity-plot { display:flex; gap:6px; overflow-x:auto; min-width:0; max-width:100%; padding:8px 0; scrollbar-width:thin; }
+.fitness-activity-column { display:flex; flex:1 0 43px; min-width:0; flex-direction:column; align-items:center; gap:5px; }
+.fitness-activity-frame { height:110px; width:100%; display:flex; align-items:center; flex-direction:column; justify-content:flex-end; border-bottom:1px solid var(--background-modifier-border); }
+.fitness-activity-total { font-size:.75rem; color:var(--text-muted); line-height:1.25; flex:none; }
+.fitness-activity-bar { width:68%; max-width:44px; height:calc(var(--fitness-height,0%) * .8); max-height:90px; display:flex; flex-direction:column-reverse; flex:none; border-radius:4px 4px 0 0; overflow:hidden; }
+.fitness-activity-date { font-size:.69rem; text-align:center; color:var(--text-muted); overflow-wrap:anywhere; }
+@container fitness-pane (max-width: 360px) {
+  .fitness-progress-dates { grid-template-columns:minmax(0,1fr); }
+}

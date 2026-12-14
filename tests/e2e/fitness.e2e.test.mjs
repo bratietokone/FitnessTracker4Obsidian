@@ -456,6 +456,10 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         if(['partial','modified','skipped'].includes(status))entry.deviationType=status;
         await app.vault.create(dirs.resultsFolder+'/'+entry.id+'.md',serialize('fitness-result',entry));
       }
+      const old={format:'fitness-result',schemaVersion:1,id:'layout-old',programId:program.id,programVersion:1,workoutId:workout.id,workoutTitle:workout.title,occurredAt:new Date(Date.now()-100*86400000).toISOString(),status:'done',planSnapshot:workout};
+      await app.vault.create(dirs.resultsFolder+'/layout-old.md',serialize('fitness-result',old));
+      await app.vault.create(dirs.resultsFolder+'/layout-other.md',serialize('fitness-result',{...old,id:'layout-other',programId:'layout-alternative',occurredAt:new Date().toISOString()}));
+      await app.vault.create(dirs.resultsFolder+'/layout-orphan.md',serialize('fitness-result',{...old,id:'layout-orphan',programId:'deleted-program',occurredAt:new Date().toISOString()}));
       Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:program.id,programCycleStartDates:{}});
       await plugin.saveSettings();await plugin.openFitnessView();
       const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0]?.view;
@@ -519,7 +523,30 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
           body.classList.toggle('theme-light',wasLight);
           body.classList.toggle('theme-dark',wasDark);
         }
-        return {checks,counts,collapsed,journalCount,activeProtected,selectThemes};
+        await go('Progress','.fitness-progress-content .fitness-metrics');
+        const selects=()=>pane.querySelectorAll('.fitness-progress-selector select');
+        const change=(el,value)=>{el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));};
+        const read=()=>[...pane.querySelectorAll('.fitness-metric-value')].map(el=>Number(el.textContent));
+        const defaultPeriod=selects()[1].value;
+        const defaultRate=pane.querySelector('.fitness-completion-value').textContent;
+        const activity=Boolean(pane.querySelector('.fitness-activity-plot'));
+        change(selects()[1],'all');
+        const allTime=read();
+        change(selects()[0],'');
+        const allPrograms=read();
+        const cycleDisabled=Array.from(selects()[1].options).find(o=>o.value==='cycle').disabled;
+        change(selects()[0],'layout-alternative');
+        const otherProgram=read();
+        const activeUnchanged=plugin.settings.activeProgramId===program.id;
+        change(selects()[1],'custom');
+        const inputs=pane.querySelectorAll('.fitness-progress-dates input');
+        change(inputs[0],'2020-01-02');change(inputs[1],'2020-01-01');
+        const invalidNoCounts=!pane.querySelector('.fitness-metrics');
+        change(inputs[0],'2020-01-01');
+        const empty=read();
+        const emptyRate=pane.querySelector('.fitness-completion-value').textContent;
+        change(selects()[0],program.id);change(selects()[1],'30');
+        return {checks,counts,collapsed,journalCount,activeProtected,selectThemes,defaultPeriod,defaultRate,activity,allTime,allPrograms,cycleDisabled,otherProgram,activeUnchanged,invalidNoCounts,empty,emptyRate};
       }finally{
         pane.style.width=width;pane.style.maxWidth=max;
         await go('Training','.fitness-training-selector');
@@ -533,6 +560,17 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
     expect(result.checks.every(c=>c.noOverflow&&c.touch)).toBe(true);
     expect(result.selectThemes).toHaveLength(6);
     expect(result.selectThemes.filter(c=>!c.scheme||!c.options)).toEqual([]);
+    expect(result.defaultPeriod).toBe('30');
+    expect(result.defaultRate).toBe('25%');
+    expect(result.activity).toBe(true);
+    expect(result.allTime).toEqual([2,2,1,1]);
+    expect(result.allPrograms).toEqual([4,2,1,1]);
+    expect(result.cycleDisabled).toBe(true);
+    expect(result.otherProgram).toEqual([1,0,0,0]);
+    expect(result.activeUnchanged).toBe(true);
+    expect(result.invalidNoCounts).toBe(true);
+    expect(result.empty).toEqual([0,0,0,0]);
+    expect(result.emptyRate).toBe('—');
   });
 
   it('navigates through More in a narrow pane and restores the desktop destinations', async () => {

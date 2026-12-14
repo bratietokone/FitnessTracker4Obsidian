@@ -9,7 +9,7 @@ import { renderNavigation, type Tab } from './components/navigation';
 import { SessionController } from './session-controller';
 import { TrainingTab } from './tabs/training';
 import { renderPrograms } from './tabs/programs';
-import { renderProgress } from './tabs/progress';
+import { renderProgress, type ProgressFilters } from './tabs/progress';
 import { renderProfile } from './tabs/profile';
 import { AiExchangeTab } from './tabs/ai-exchange';
 
@@ -21,6 +21,7 @@ export class FitnessView extends ItemView {
   private readonly session:SessionController;
   private readonly training:TrainingTab;
   private readonly ai: AiExchangeTab;
+  private readonly progressFilters:ProgressFilters={period:'30',programId:undefined,from:'',to:''};
 
   constructor(leaf: WorkspaceLeaf, private readonly plugin: FitnessTrackerPlugin) {
     super(leaf);
@@ -112,8 +113,8 @@ export class FitnessView extends ItemView {
         void this.plugin.saveSettings().then(()=>this.draw());});
   }
   private async renderProgress(root:HTMLElement):Promise<void> {
-    await renderProgress(root,this.app,this.repo,key=>this.t(key),await this.activeProgram(),
-      (parent,programs,chosen)=>this.choosePrograms(parent,programs,chosen));
+    await renderProgress(root,this.app,this.repo,key=>this.t(key),this.progressFilters,
+      this.plugin.settings.activeProgramId,this.plugin.settings.programCycleStartDates||{});
   }
   private async renderProfile(root:HTMLElement):Promise<void> {
     await renderProfile(root,key=>this.t(key),this.plugin.settings.aiContext,()=>this.locale,()=>this.plugin.saveSettings());

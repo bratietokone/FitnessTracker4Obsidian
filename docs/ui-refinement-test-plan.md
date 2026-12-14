@@ -92,3 +92,5 @@ At 3655644, CI 49403926397 passed and installed Obsidian 1.15.1 E2E passed 11/11
 
 - [ ] Open the program dropdown with at least two programs in dark and light themes on Linux, on Training and Progress. Both selected and unselected options must be legible.
 - [ ] Check the AI mode/language selectors and the deviation reason dropdown in both themes. Keep the integrated, transparent appearance of closed program selectors.
+
+At d2e3d91, CI 49405068976 and installed Obsidian 1.15.1 E2E (11/11, 5.26 s) passed. Maintainer confirmed native popup and remaining visuals are OK. Real mobile QA remains open. See development plan for the approved first progress increment; visual and functional acceptance of that increment is pending.
