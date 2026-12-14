@@ -42,10 +42,15 @@ The program deletion case selects Obsidian's vault-local trash in the disposable
 On the disposable VM:
 
 ```bash
-# Primary development target (update the explicit approved version when stable changes)
+# Routine development: installed current stable AppImage, verify reported version
+unset OBSIDIAN_E2E_COMPAT_VERSION
+OBSIDIAN_E2E_VISIBLE=1 npm run test:e2e
+# Optional explicit stable pin if the installed version differs
 OBSIDIAN_E2E_COMPAT_VERSION=1.15.1 OBSIDIAN_E2E_VISIBLE=1 npm run test:e2e
 # Minimum-supported compatibility target
 OBSIDIAN_E2E_COMPAT_VERSION=1.13.4 OBSIDIAN_E2E_VISIBLE=1 npm run test:e2e
 ```
 
 The harness pins both app and installer versions and may download/cache official release files. Both runs stage the tracked manifest unchanged. The first test asserts the actual live API version, so fallback cannot count as a pass. Approved explicit targets are 1.13.4, 1.13.7 and 1.15.1; update the allowlists in the staging script and Vitest configuration after verifying a new public release. A run without the environment variable uses the installed application and reports its actual version; it is not proof of testing the latest stable unless the version is verified. No personal vault or installed Obsidian is replaced. See [transport version pinning](https://mnaoumov.dev/obsidian-integration-testing/guides/transports/).
+
+Verified on 2026-12-14: installed AppImage on the Fedora test VM reported Obsidian 1.15.1; all nine scenarios passed at be637c4 in 4.38 s (suite 1342 ms). The expanded minimum-runtime run is pending.
