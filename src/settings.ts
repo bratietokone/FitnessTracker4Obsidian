@@ -1,4 +1,4 @@
-import { App, getLanguage, Notice, PluginSettingTab, type SettingDefinitionItem } from 'obsidian';
+import { App, getLanguage, Notice, PluginSettingTab, type SettingDefinitionItem, type Setting } from 'obsidian';
 import type FitnessTrackerPlugin from './main';
 import { resolveLocale, t, type LanguagePreference, type TranslationKey } from './locales';
 import { isValidVaultFolder } from './storage/paths';
@@ -31,9 +31,9 @@ export class TrackerSettingTab extends PluginSettingTab {
   getSettingDefinitions():SettingDefinitionItem[] {
     const locale=resolveLocale(this.tracker.settings.language,getLanguage());
     const label=(key:TranslationKey)=>t(locale,key);
-    const folder=(key:'programsFolder'|'resultsFolder'|'exercisesFolder',title:TranslationKey):SettingDefinitionItem=>({
+    const folder=(key:'programsFolder'|'resultsFolder'|'exercisesFolder',title:TranslationKey)=>({
       name:label(title),desc:label('folderHelp'),
-      render:setting=>{
+      render:(setting:Setting)=>{
         setting.addText(input=>input.setValue(typeof this.tracker.settings[key]==='string'?this.tracker.settings[key]:'')
           .onChange(async value=>{
             if(!isValidVaultFolder(value,this.app.vault.configDir)){new Notice(label('invalidFolder'));return;}
