@@ -1,5 +1,6 @@
 /** Canonical translation keys for the workout workspace. */
 export const EN_VIEW = {
+ cycleLength:"Cycle length: {count} days",notRecorded:"Not recorded",recordedStatus:"Saved: {status}",
  activeProgram:"Active program",exerciseCount:"Exercises: {count}",recoveryHint:"No required exercises are scheduled.",
  invalidStorage:"One or more storage folders are invalid. Correct them in the plugin settings, then reopen this view.",
  training:'Training',programs:'Programs',progress:'Progress',ai:'Work with AI',profile:'My AI context',settings:'Settings',

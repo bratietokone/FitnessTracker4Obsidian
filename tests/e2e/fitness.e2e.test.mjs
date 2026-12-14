@@ -50,6 +50,10 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       const selectedNav=nav.filter(b=>b.getAttribute('aria-pressed')==='true').map(b=>b.textContent.trim());
       const combinedSelector=Boolean(root().querySelector('.fitness-training-selector > select'))&&Boolean(root().querySelector('.fitness-training-selector .fitness-day-tiles'));
       const dayIcons=tiles().every(b=>Boolean(b.querySelector('.fitness-day-icon svg')));
+      const programSelect=root().querySelector('.fitness-training-selector > select');
+      const programSelectorStyle=getComputedStyle(programSelect);
+      const integratedSelector=programSelectorStyle.borderTopWidth==='0px'&&programSelectorStyle.boxShadow==='none'&&Boolean(programSelect.getAttribute('aria-label'))&&Boolean(root().querySelector('.fitness-cycle-length')?.textContent.includes('2'));
+      const unrecorded=root().querySelector('.fitness-result-status')?.textContent.trim()==='Not recorded';
       const requiredOpen=root().querySelector('.fitness-required')?.open===true;
       const exerciseRows=Boolean(root().querySelector('.fitness-exercise-link .fitness-exercise-name'))&&Boolean(root().querySelector('.fitness-exercise-link .fitness-muted'));
       const resultGrid=getComputedStyle(root().querySelector('.fitness-result-buttons')).display==='grid';
@@ -69,16 +73,20 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       byText('All done').click();
       const results=()=>app.vault.getMarkdownFiles().filter(f=>f.path.startsWith('E2E/results/'));
       await waitUntil({message:'Result not saved',predicate:()=>results().length===1 && Boolean(root().querySelector('.fitness-result-button.fitness-done'))});
+      const completeButton=root().querySelector('.fitness-result-button.fitness-done');
+      const otherButton=root().querySelectorAll('.fitness-result-button')[1];
+      const savedIndicator=root().querySelector('.fitness-result-status.is-complete')?.textContent.trim()==='Saved: Completed';
+      const visibleSavedState=getComputedStyle(completeButton).backgroundColor!==getComputedStyle(otherButton).backgroundColor&&getComputedStyle(completeButton).borderTopColor!==getComputedStyle(otherButton).borderTopColor;
       const markdown=await app.vault.read(results()[0]);
       const match=markdown.match(/\x60\x60\x60fitness-result\s*\n([\s\S]*?)\n\x60\x60\x60/);
       if(!match) throw new Error('Missing result data block');
       const saved=JSON.parse(match[1]);
-      return {initial,scheduled,manual,singleRow,navIcons,selectedNav,combinedSelector,dayIcons,requiredOpen,exerciseRows,resultGrid,recoveryCard,programIdMatches:saved.programId===programId,
+      return {initial,scheduled,manual,singleRow,navIcons,selectedNav,combinedSelector,dayIcons,integratedSelector,unrecorded,savedIndicator,visibleSavedState,requiredOpen,exerciseRows,resultGrid,recoveryCard,programIdMatches:saved.programId===programId,
         workoutId:saved.workoutId,status:saved.status,version:saved.programVersion,
         snapshotTitle:saved.planSnapshot.title,anchorUnchanged:plugin.settings.programCycleStartDates[programId]===dateKey,
         resultCount:results().length};
     });
-    expect(result).toEqual({initial:'1',scheduled:'2',manual:'1',singleRow:true,navIcons:true,selectedNav:['Training'],combinedSelector:true,dayIcons:true,requiredOpen:true,exerciseRows:true,resultGrid:true,recoveryCard:true,programIdMatches:true,
+    expect(result).toEqual({initial:'1',scheduled:'2',manual:'1',singleRow:true,navIcons:true,selectedNav:['Training'],combinedSelector:true,dayIcons:true,integratedSelector:true,unrecorded:true,savedIndicator:true,visibleSavedState:true,requiredOpen:true,exerciseRows:true,resultGrid:true,recoveryCard:true,programIdMatches:true,
       workoutId:'day-1',status:'done',version:1,snapshotTitle:'Upper body',anchorUnchanged:true,resultCount:1});
   });
 

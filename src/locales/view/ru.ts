@@ -1,5 +1,6 @@
 import type { ViewTranslationKey } from './en';
 export const RU_VIEW: Record<ViewTranslationKey,string> = {
+ cycleLength:"Дней в цикле: {count}",notRecorded:"Не записан",recordedStatus:"Сохранён: {status}",
  activeProgram:"Активная программа",exerciseCount:"Упражнения: {count}",recoveryHint:"Обязательных упражнений нет.",
  invalidStorage:"Одна или несколько папок хранения недопустимы. Исправь их в настройках плагина и открой этот раздел снова.",
  training:'Тренировки',programs:'Программы',progress:'Прогресс',ai:'Работа с ИИ',profile:'Мои данные для ИИ',settings:'Настройки',

@@ -1,5 +1,6 @@
 import type { ViewTranslationKey } from './en';
 export const ES_VIEW: Record<ViewTranslationKey,string> = {
+ cycleLength:"Días del ciclo: {count}",notRecorded:"Sin registrar",recordedStatus:"Guardado: {status}",
  activeProgram:"Programa activo",exerciseCount:"Ejercicios: {count}",recoveryHint:"No hay ejercicios obligatorios previstos.",
  invalidStorage:"Una o más carpetas no son válidas. Corrígelas en los ajustes del plugin y vuelve a abrir esta vista.",
  training:'Entrenamientos',programs:'Programas',progress:'Progreso',ai:'Trabajar con IA',profile:'Mis datos para IA',settings:'Ajustes',

@@ -43,6 +43,8 @@ export class TrainingTab {
     top.addClass('fitness-training-selector');
     this.host.choosePrograms(top,programs,chosen.program.id);
     const program=chosen.program;
+    top.querySelector('select')?.setAttribute('aria-label',this.host.t('choose'));
+    top.createEl('p',{text:this.host.t('cycleLength').replace('{count}',String(program.days.length)),cls:'fitness-cycle-length'});
     const today=localDateKey();
     const anchors=this.host.settings().programCycleStartDates||{};
     let startDate=anchors[program.id];
@@ -59,8 +61,7 @@ export class TrainingTab {
       program.days.find(d=>d.id===manual.workoutId):undefined;
     const workout=manualWorkout||scheduledWorkout;
     const select=top.createDiv({cls:'fitness-cycle-picker'});
-    select.createEl('h3',{text:this.host.t('chooseDay')});
-    const tiles=select.createDiv({cls:'fitness-day-tiles'});
+    const tiles=select.createDiv({cls:'fitness-day-tiles',attr:{role:'group','aria-label':this.host.t('chooseDay')}});
     program.days.forEach((day,index)=>{
       const tile=button(tiles,'',()=>{
         this.host.session.manualWorkoutSelection={programId:program.id,date:today,workoutId:day.id};
@@ -98,13 +99,15 @@ export class TrainingTab {
     const latest=(await this.host.repo.readResults()).find(e=>e.result.programId===program.id&&e.result.workoutId===workout.id&&
       localDateKey(new Date(e.result.occurredAt))===localDateKey());
     const old=this.host.session.newSessionDraft?undefined:latest;
-    const result=section(root,this.host.t('status'));
-    result.addClass('fitness-training-result');
+    const result=root.createDiv({cls:'fitness-panel fitness-training-result'});
+    const resultHeading=result.createDiv({cls:'fitness-result-heading'});
+    resultHeading.createEl('h3',{text:this.host.t('status')});
+    const status=old?.result.status;
+    const complete=status==='done'||status==='recovery';
+    const indicator=resultHeading.createDiv({cls:'fitness-result-status'+(status?(complete?' is-complete':' is-deviation'):'')});
+    decorativeIcon(indicator,status?(complete?'check-circle':'alert-circle'):'circle','fitness-status-icon');
+    indicator.createSpan({text:status?this.host.t('recordedStatus').replace('{status}',this.host.t(status==='done'?'resultDone':status)):this.host.t('notRecorded')});
     if (this.host.session.newSessionDraft) result.createEl('p',{text:this.host.t('newRecordHint'),cls:'fitness-muted'});
-    if (old) {
-      result.createEl('p',{text:this.host.t('previous')+': '+(old.result.status==='done'?this.host.t('resultDone'):this.host.t(old.result.status)),cls:'fitness-muted'});
-      button(result,this.host.t('open'),()=>this.host.app.workspace.getLeaf('tab').openFile(old.file));
-    }
     const actions=result.createDiv({cls:'fitness-result-buttons'});
     const yes=button(actions,'',async()=>{
       this.host.session.deviation=null;
@@ -125,11 +128,18 @@ export class TrainingTab {
     decorativeIcon(no,'alert-circle','fitness-result-icon');
     no.createSpan({text:this.host.t('deviation'),cls:'fitness-result-label'});
     if (this.host.session.deviation) this.drawDeviation(result,program,workout,old?.file,old?.result);
-    if(latest) button(result,this.host.t(this.host.session.newSessionDraft?'cancelNewRecord':'newRecord'),async()=>{
+    if(!latest)return;
+    const secondary=result.createDiv({cls:'fitness-result-secondary'});
+    if(old) {
+      const open=button(secondary,'',()=>this.host.app.workspace.getLeaf('tab').openFile(old.file),'fitness-text-action');
+      decorativeIcon(open,'file-text');
+      open.createSpan({text:this.host.t('open')});
+    }
+    button(secondary,this.host.t(this.host.session.newSessionDraft?'cancelNewRecord':'newRecord'),async()=>{
       this.host.session.newSessionDraft=!this.host.session.newSessionDraft;
       this.host.session.deviation=null;this.host.session.reason='';this.host.session.comment='';
       await this.host.redraw();
-    },'fitness-secondary');
+    },'fitness-secondary fitness-text-action');
   }
   private renderBlock(root:HTMLElement, block:Block):void {
     const details=root.createEl('details',{cls:'fitness-block '+(block.required?'fitness-required':'fitness-optional')});

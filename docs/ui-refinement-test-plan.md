@@ -16,7 +16,8 @@ Test **only in a disposable Obsidian vault**, on the latest feature branch artif
 
 ## Workout page
 
-- [ ] Program and workout selector share a single neutral card; the workout heading, required/optional cards and result actions follow in the same single column.
+- [ ] Program and workout selector share a single neutral card; the borderless native program selector shows the selected title and cycle length. Keyboard and mouse selection work. The workout heading, required/optional cards and result actions follow in the same single column.
+- [ ] The result heading explicitly shows Not recorded or the actual saved status; a fresh separate record draft is not represented as saved. Open note and Record another workout appear as quiet secondary actions below the result buttons.
 - [ ] Five navigation buttons use Lucide icons and an accent underline; only the active button is pressed. Full localized labels stay readable.
 - [ ] Required and optional blocks use neutral surfaces, title/icon and exercise count. Required starts open; optional starts closed.
 - [ ] Exercise rows show a readable name, prescription and info affordance, without independent filled buttons.
