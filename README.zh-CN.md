@@ -12,4 +12,4 @@ Fitness Tracker 计划支持本地 Markdown 训练计划、通过两个按钮记
 
 请参阅 [架构](docs/architecture.md) 和 [开发计划](docs/development-plan.md)（英文技术文档）。构建命令：`npm ci && npm run validate && npm run typecheck && npm run lint && npm run build && npm test`。
 
-发布必须另行批准。健康信息是可选内容，每次 AI 导出都需要单独同意。维护者：bratietokone。许可证尚未确定。
+发布必须另行批准。健康信息是可选内容，每次 AI 导出都需要单独同意。维护者：bratietokone。许可证：[MIT](LICENSE)。

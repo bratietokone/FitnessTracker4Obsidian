@@ -38,4 +38,4 @@ User workout plans and results will be Markdown files inside the vault. The plug
 
 ## Project
 
-Source: [FitnessTracker4Obsidian](https://github.com/bratietokone/FitnessTracker4Obsidian). Maintainer: bratietokone. License: not selected yet.
+Source: [FitnessTracker4Obsidian](https://github.com/bratietokone/FitnessTracker4Obsidian). Maintainer: bratietokone. License: [MIT](LICENSE).
