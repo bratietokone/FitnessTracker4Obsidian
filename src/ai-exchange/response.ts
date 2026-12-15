@@ -2,6 +2,7 @@ import { parseDocument, isMap, visit, isAlias } from 'yaml';
 import { exerciseKey, type ExerciseCard } from '../domain/exercise';
 import { validateProgram } from '../domain/validation';
 import type { TrainingProgram, Workout, Block, Prescription } from '../domain/types';
+import { assertTextOnlyDescription, readInlineImages, readMainImage, type ExerciseMediaReferences } from './media-references';
 
 export const MAX_RESPONSE_BYTES=1024*1024;
 export type AiTask='create'|'update'|'analyze'|'library';
@@ -15,6 +16,11 @@ export interface AiResponse {
   program?:TrainingProgram;
   exercises:ExerciseProposal[];
   report?:{title:string;body:string};
+}
+/** Unresolved archive proposals are deliberately not assignable to AiResponse. */
+export interface ParsedMediaResponse {
+  metadata:Omit<AiResponse,'exercises'>;
+  exercises:{proposal:ExerciseProposal;media:ExerciseMediaReferences}[];
 }
 type RecordValue=Record<string,unknown>;
 
@@ -144,13 +150,13 @@ function readProgram(source:string):TrainingProgram {
   if(!checked.ok)throw new Error(checked.errors.join('; '));
   return program;
 }
-function readExercises(source:string):ExerciseProposal[] {
+function readExercises(source:string,media?:Map<string,ExerciseMediaReferences>):ExerciseProposal[] {
   const data=yaml(source,'fitness-exercises');
   keys(data,['exercises'],'exercise proposals');
   const seen=new Set<string>();
   return array(data.exercises,'exercise proposals',500).map(value=>{
     const item=object(value,'exercise proposal');
-    keys(item,['operation','exercise_id','title','aliases','category','primary_muscles','secondary_muscles','equipment','description'],'exercise');
+    keys(item,['operation','exercise_id','title','aliases','category','primary_muscles','secondary_muscles','equipment','description',...(media?['image']:[])],'exercise');
     const exerciseId=id(item.exercise_id,'exercise_id'),key=exerciseKey(exerciseId);
     if(seen.has(key))throw new Error('Duplicate exercise proposal: '+exerciseId);
     seen.add(key);
@@ -162,8 +168,17 @@ function readExercises(source:string):ExerciseProposal[] {
     if(item.secondary_muscles!==undefined)changes.secondaryMuscles=strings(item.secondary_muscles,'secondary_muscles');
     if(item.equipment!==undefined)changes.equipment=strings(item.equipment,'equipment');
     if(item.description!==undefined)changes.body=optionalText(item.description,'description');
+    const mainImage=media?readMainImage(item.image):undefined;
+    if(media){
+      const inlineImages=readInlineImages(changes.body??'');
+      media.set(key,{mainImage,inlineImages});
+      // Archive paths are reserved for image/description; no other field may
+      // smuggle a reference into a native note.
+      const {body:_body,...fields}=changes;
+      if(/attachments\//i.test(JSON.stringify(fields)))throw new Error('Archive reference outside exercise image or description');
+    }else if(changes.body!==undefined)assertTextOnlyDescription(changes.body);
     if(item.operation==='update'){
-      if(!Object.keys(changes).length)throw new Error('Empty exercise update: '+exerciseId);
+      if(!Object.keys(changes).length&&mainImage===undefined)throw new Error('Empty exercise update: '+exerciseId);
       return {operation:'update',id:exerciseId,changes};
     }
     if(item.operation!==undefined&&item.operation!=='create')throw new Error('Unsupported exercise operation');
@@ -178,7 +193,7 @@ function readReport(source:string):{title:string;body:string} {
 }
 
 /** Transport-independent parse. No vault access, network access or writes. */
-export function parseAiResponse(input:string):AiResponse {
+function parseResponse(input:string,media?:Map<string,ExerciseMediaReferences>):AiResponse {
   if(new TextEncoder().encode(input).length>MAX_RESPONSE_BYTES)throw new Error('Imported Markdown exceeds 1 MiB');
   const source=input.replace(/^\uFEFF/,'').trim();
   const front=header(source);
@@ -192,7 +207,25 @@ export function parseAiResponse(input:string):AiResponse {
   if((task==='create'||task==='update')&&plan===undefined)throw new Error('Program block required');
   if((task==='library'||task==='analyze')&&plan!==undefined)throw new Error('Unexpected program block for task');
   if(task==='analyze'&&(report===undefined||library!==undefined))throw new Error('Analysis requires a report and no exercise proposals');
-  const exercises=library===undefined?[]:readExercises(library);
+  const exercises=library===undefined?[]:readExercises(library,media);
   if(task==='library'&&!exercises.length)throw new Error('Library task requires exercise proposals');
   return {schema:2,task,program:plan===undefined?undefined:readProgram(plan),exercises,report:report===undefined?undefined:readReport(report)};
+}
+
+/** Existing text-only entry point: archive fields and image references remain unavailable. */
+export function parseAiResponse(input:string):AiResponse {
+  return parseResponse(input);
+}
+
+/** Shares v2 parsing but keeps unresolved media outside the native card model. */
+export function parseMediaResponse(input:string):ParsedMediaResponse {
+  const media=new Map<string,ExerciseMediaReferences>();
+  const {exercises,...metadata}=parseResponse(input,media);
+  if(/attachments\//i.test(JSON.stringify(metadata)))throw new Error('Archive reference outside exercise image or description');
+  return {metadata,exercises:exercises.map(proposal=>{
+    const key=exerciseKey(proposal.operation==='create'?proposal.card.id:proposal.id);
+    const references=media.get(key);
+    if(!references)throw new Error('Missing media proposal metadata');
+    return {proposal,media:references};
+  })};
 }

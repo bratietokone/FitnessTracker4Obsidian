@@ -1,4 +1,5 @@
 import { Inflate } from 'fflate';
+import { isAttachmentPath } from './media-references';
 
 const MiB=1024*1024;
 export const ZIP_LIMITS=Object.freeze({
@@ -35,7 +36,7 @@ function ascii(bytes:Uint8Array):string{
 function entryKind(name:string):'markdown'|'directory'|'image'{
   if(name==='response.md')return 'markdown';
   if(name==='attachments/')return 'directory';
-  if(/^attachments\/[A-Za-z0-9][A-Za-z0-9._-]{0,119}\.(png|jpe?g|webp|gif)$/i.test(name)&&name.startsWith('attachments/'))return 'image';
+  if(isAttachmentPath(name))return 'image';
   return fail('unsupported entry path or type');
 }
 
