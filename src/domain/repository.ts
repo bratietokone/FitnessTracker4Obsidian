@@ -3,6 +3,7 @@ import { exerciseFilename, isValidVaultFolder, isVaultFileInFolder } from '../st
 import { loadProgramMarkdown, loadResultMarkdown, programToMarkdown, resultToMarkdown, updateResultMarkdown } from './markdown';
 import { identifier, localDateKey, slug, type TrainingProgram, type SessionResult } from './types';
 import { validateProgram, validateResult } from './validation';
+import { exerciseKey, newExerciseMarkdown, readExerciseMarkdown, type ExerciseCard } from './exercise';
 
 type StorageFolders = { programsFolder: string; resultsFolder: string; exercisesFolder: string };
 type FolderKey = keyof StorageFolders;
@@ -38,6 +39,36 @@ export class FitnessRepository {
   }
   exercisePath(id: string): string {
     return this.getFolder('exercisesFolder')+'/'+exerciseFilename(id);
+  }
+  /** Discover cards by stable metadata, even after a rename within the configured folder. */
+  async readExercises():Promise<{exercise:ExerciseCard;file:TFile}[]> {
+    const dir=this.getFolder('exercisesFolder');
+    const entries:{exercise:ExerciseCard;file:TFile}[]=[];
+    for(const file of this.app.vault.getMarkdownFiles().filter(f=>this.isManagedFile(f.path,dir,'exercisesFolder'))){
+      this.assertFileInFolder(file,'exercisesFolder');
+      try {
+        const exercise=readExerciseMarkdown(await this.app.vault.read(file));
+        if(exercise)entries.push({exercise,file});
+      } catch(error) {
+        throw new Error('Cannot read exercise '+file.path+': '+String(error));
+      }
+    }
+    assertUniqueEntries(entries,entry=>exerciseKey(entry.exercise.id),entry=>entry.file.path,'exercise');
+    return entries;
+  }
+  async findExercise(id:string):Promise<{exercise:ExerciseCard;file:TFile}|undefined> {
+    const key=exerciseKey(id);
+    return (await this.readExercises()).find(entry=>exerciseKey(entry.exercise.id)===key);
+  }
+  async createExercise(exercise:ExerciseCard):Promise<TFile> {
+    const dir=this.getFolder('exercisesFolder');
+    const path=this.exercisePath(exercise.id);
+    const data=newExerciseMarkdown(exercise);
+    if(await this.findExercise(exercise.id))throw new Error('Exercise ID already exists: '+exercise.id);
+    await this.ensureFolder(dir);
+    if(this.exercisePath(exercise.id)!==path)throw new Error('Exercise storage folder changed');
+    this.assertAvailablePath(path);
+    return this.app.vault.create(path,data);
   }
   async ensureFolder(path: string): Promise<void> {
     if (!isValidVaultFolder(path,this.app.vault.configDir)) throw new Error('Unsafe storage directory');

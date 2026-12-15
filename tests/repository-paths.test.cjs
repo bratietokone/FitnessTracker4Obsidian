@@ -42,6 +42,7 @@ test('invalid configured paths prevent reads and writes before any vault operati
   assert.equal(repo.storageReady(),false);
   await assert.rejects(repo.readPrograms(),/Invalid storage folder/);
   await assert.rejects(repo.readResults(),/Invalid storage folder/);
+  await assert.rejects(repo.readExercises(),/Invalid storage folder/);
   await assert.rejects(repo.saveProgram(program),/Invalid storage folder/);
   await assert.rejects(repo.saveResult(result),/Invalid storage folder/);
   await assert.rejects(repo.ensureFolder('Storage/Config/notes'),/Unsafe/);
@@ -241,4 +242,43 @@ test('result chronology uses actual instants across UTC offsets and leaves inval
   const before=texts.get(invalid);
   assert.deepEqual((await repo.readResults()).map(entry=>entry.result.id),['later','earlier']);
   assert.equal(texts.get(invalid),before);
+});
+
+test('exercise cards discover legacy notes and renamed files by metadata, without altering Markdown',async()=>{
+  const {repo,dirs,files,vault}=writableFixture();
+  const original='---\ntype: fitness-exercise\nexercise_id: push-ups\ntitle: Push-ups\ncustom: keep\n---\n\n# Instructions\n![[image.webp]]\n';
+  const file=await vault.create(dirs.exercisesFolder+'/renamed.md',original);
+  await vault.create(dirs.exercisesFolder+'/other.md','# Ordinary note');
+  await vault.create(dirs.exercisesFolder+'-other/foreign.md',original);
+  const cards=await repo.readExercises();
+  assert.equal(cards.length,1);
+  assert.equal(cards[0].file,file);
+  assert.deepEqual(cards[0].exercise,{id:'push-ups',title:'Push-ups',aliases:[],category:undefined,primaryMuscles:[],secondaryMuscles:[],equipment:[],image:undefined,body:'\n# Instructions\n![[image.webp]]\n'});
+  assert.equal((await repo.findExercise('Push-Ups')).file,file);
+  assert.equal(await vault.read(file),original);
+  await assert.rejects(repo.createExercise(cards[0].exercise),/already exists/);
+  const duplicate=await vault.create(dirs.exercisesFolder+'/duplicate.md',original.replace('push-ups','PUSH-UPS'));
+  await assert.rejects(repo.readExercises(),/Duplicate exercise ID/);
+  files.delete(duplicate.path);
+  assert.equal((await repo.readExercises()).length,1);
+});
+
+test('new exercise cards support free-form multilingual properties and Markdown, refusing collisions',async()=>{
+  const {repo,dirs,vault}=writableFixture();
+  const card={id:'custom-exercise',title:'Тяга гантели',aliases:['Row','Тяга'],category:'Моя категория',primaryMuscles:['Спина'],secondaryMuscles:['Бицепсы'],equipment:['Гантели','Скамья'],image:'[[Fitness/exercises/attachments/row.webp]]',body:'\n## Описание\n\nТехника.\n\n![[row.gif]]\n'};
+  const file=await repo.createExercise(card);
+  assert.equal(file.path,dirs.exercisesFolder+'/custom-exercise.md');
+  assert.match(await vault.read(file),/schema_version: 1/);
+  assert.deepEqual((await repo.findExercise(card.id)).exercise,card);
+  const minimal={id:'minimal',title:'Only title',aliases:[],primaryMuscles:[],secondaryMuscles:[],equipment:[],body:''};
+  await repo.createExercise(minimal);
+  assert.equal((await repo.findExercise('minimal')).exercise.title,'Only title');
+  await vault.create(dirs.exercisesFolder+'/occupied.md','# Unrelated user note');
+  await assert.rejects(repo.createExercise({...minimal,id:'occupied'}),/already exists/);
+  assert.equal(await vault.read(await Promise.resolve(vault.getAbstractFileByPath(dirs.exercisesFolder+'/occupied.md'))),'# Unrelated user note');
+  await assert.rejects(repo.createExercise({...minimal,id:'../unsafe'}),/Invalid exercise identifier/);
+  await assert.rejects(repo.createExercise({...minimal,id:'blank',title:' '}),/Missing exercise title/);
+  const invalid=await vault.create(dirs.exercisesFolder+'/unsupported.md','---\ntype: fitness-exercise\nschema_version: 2\nexercise_id: future\ntitle: Future\n---\n');
+  await assert.rejects(repo.readExercises(),/Unsupported exercise schema/);
+  assert.match(await vault.read(invalid),/schema_version: 2/);
 });
