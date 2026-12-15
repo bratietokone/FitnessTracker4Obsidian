@@ -62,7 +62,7 @@ export function readExerciseMarkdown(markdown:string):ExerciseCard|null {
     primaryMuscles:textList(meta.primary_muscles,'primary_muscles'),
     secondaryMuscles:textList(meta.secondary_muscles,'secondary_muscles'),
     equipment:textList(meta.equipment,'equipment'),
-    image:optionalText(meta.image,'image'),
+    image:meta.image===''?'':optionalText(meta.image,'image'),
     body:markdown.slice(match[0].length)
   };
 }
@@ -78,7 +78,7 @@ export function newExerciseMarkdown(card:ExerciseCard):string {
     ...(card.primaryMuscles.length?{primary_muscles:card.primaryMuscles}:{}),
     ...(card.secondaryMuscles.length?{secondary_muscles:card.secondaryMuscles}:{}),
     ...(card.equipment.length?{equipment:card.equipment}:{}),
-    ...(card.image?{image:card.image}:{})
+    ...(card.image!==undefined?{image:card.image}:{})
   };
   const markdown='---\n'+stringifyYaml(data).trimEnd()+'\n---\n'+card.body;
   if(!readExerciseMarkdown(markdown))throw new Error('Invalid exercise card');

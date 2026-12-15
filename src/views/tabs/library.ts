@@ -7,13 +7,14 @@ import type { UiLocale } from '../../locales';
 import type { ViewText } from '../../locales/view';
 import { actionButton, button, decorativeIcon, iconAction, labeledSelect, pageHeading } from '../components/controls';
 import { renderExerciseContent, renderExerciseImage } from '../components/exercise-content';
+import { confirmDeleteExercise, openExerciseEditor } from '../dialogs/exercise-editor';
 
 export interface LibraryState extends LibraryFilters {page:number;selected:string|null}
 export const newLibraryState=():LibraryState=>({query:'',category:'',muscle:'',equipment:'',sort:'title',page:1,selected:null});
 interface Host {
   app:App;repo:FitnessRepository;t:ViewText;locale:UiLocale;
   state:LibraryState;pageSize:()=>PageSize;savePageSize:(size:PageSize)=>Promise<void>;
-  signal:AbortSignal;renderer:Component;
+  signal:AbortSignal;renderer:Component;redraw:()=>Promise<void>;
 }
 interface Entry extends LibraryItem {file:TFile}
 const sortLabels:Record<LibrarySort,string>={title:'exerciseSortTitle',added:'exerciseSortAdded',modified:'exerciseSortModified',usage:'exerciseSortUsage'};
@@ -35,7 +36,10 @@ export async function renderLibrary(root:HTMLElement,host:Host):Promise<void> {
   function list():void {
     if(signal.aborted)return;
     disposeDetail();state.selected=null;root.empty();
-    pageHeading(root,t('exercises'));
+    const heading=pageHeading(root,t('exercises'));
+    actionButton(heading,t('addExercise'),'plus',()=>openExerciseEditor(app,repo,t,opts,async id=>{
+      if(signal.aborted)return;state.selected=exerciseKey(id);await host.redraw();
+    }),'fitness-primary fitness-library-add');
     const controls=root.createDiv({cls:'fitness-panel fitness-surface fitness-library-controls'});
     const searchBox=controls.createDiv({cls:'fitness-journal-search-box'});
     decorativeIcon(searchBox,'search','fitness-journal-search-icon');
@@ -125,10 +129,18 @@ export async function renderLibrary(root:HTMLElement,host:Host):Promise<void> {
       const list=usagePanel.createEl('ul');
       for(const program of entry.programs)list.createEl('li',{text:program.title});
     }else usagePanel.createEl('p',{text:t('exerciseUnused'),cls:'fitness-muted'});
-    actionButton(root,t('open'),'file-text',async()=>{
+    const actions=root.createDiv({cls:'fitness-program-actions fitness-library-detail-actions'});
+    actionButton(actions,t('exerciseEditCard'),'pencil',()=>openExerciseEditor(app,repo,t,opts,async id=>{
+      if(signal.aborted)return;state.selected=exerciseKey(id);await host.redraw();
+    },entry),'fitness-library-edit');
+    actionButton(actions,t('open'),'file-text',async()=>{
       repo.assertFileInFolder(entry.file,'exercisesFolder');
       await app.workspace.getLeaf('tab').openFile(entry.file);
     },'fitness-library-open');
+    const remove=actionButton(actions,t('exerciseDeleteCard'),'trash-2',()=>confirmDeleteExercise(app,repo,t,entry,async()=>{
+      if(signal.aborted)return;state.selected=null;await host.redraw();
+    }),'fitness-danger-action fitness-library-delete');
+    if(entry.programs.length){remove.disabled=true;remove.title=t('exerciseDeleteUsed');}
     back.focus({preventScroll:true});
   }
   const selected=entries.find(entry=>exerciseKey(entry.exercise.id)===state.selected);

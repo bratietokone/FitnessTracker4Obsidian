@@ -3,16 +3,16 @@ import type { ExerciseCard } from '../../domain/exercise';
 import type { ViewText } from '../../locales/view';
 import { decorativeIcon } from './controls';
 
-const imageExtensions=new Set(['png','jpg','jpeg','webp','gif','avif','bmp','svg']);
-function localImage(app:App,reference:string,source:string):TFile|undefined {
+import { imageExtension } from '../../domain/exercise-media';
+export function localImage(app:App,reference:string,source:string):TFile|undefined {
   const link=reference.trim().replace(/^!?\[\[([\s\S]+)\]\]$/,'$1').split('|')[0].split('#')[0].trim();
   if(!link||/^[a-z][a-z0-9+.-]*:/i.test(link)||link.startsWith('//'))return undefined;
   const target=app.metadataCache.getFirstLinkpathDest(link,source)??app.vault.getAbstractFileByPath(link);
-  if(target instanceof TFile&&imageExtensions.has(target.extension.toLowerCase()))return target;
+  if(target instanceof TFile&&imageExtension(target.name))return target;
   return undefined;
 }
 export function exerciseImage(app:App,card:ExerciseCard,file:TFile):TFile|undefined {
-  if(card.image)return localImage(app,card.image,file.path);
+  if(card.image!==undefined)return card.image?localImage(app,card.image,file.path):undefined;
   for(const match of card.body.matchAll(/!\[\[([^\]\n]+)\]\]/g)){
     const found=localImage(app,match[1],file.path);
     if(found)return found;

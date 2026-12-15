@@ -282,3 +282,45 @@ test('new exercise cards support free-form multilingual properties and Markdown,
   await assert.rejects(repo.readExercises(),/Unsupported exercise schema/);
   assert.match(await vault.read(invalid),/schema_version: 2/);
 });
+
+test('exercise update preserves identity, unknown properties and exact unchanged body; stale edits fail',async()=>{
+  const {repo,dirs,vault,texts}=writableFixture();
+  const original='---\ntype: fitness-exercise\nexercise_id: stable\ntitle: Before\ncustom: { nested: [1, 2] } # keep comment\n---\n\n# User heading\n\n![[image.gif]]\n';
+  const file=await vault.create(dirs.exercisesFolder+'/renamed.md',original);
+  const {exercise}=await repo.findExercise('stable');
+  await repo.updateExercise({...exercise,title:'After',aliases:['New alias'],image:''},file,original);
+  const next=await vault.read(file);
+  assert.match(next,/keep comment/);
+  assert.deepEqual(YAML.parse(next.split('---')[1]).custom,{nested:[1,2]});
+  assert.equal((await repo.findExercise('stable')).exercise.body,exercise.body);
+  assert.equal((await repo.findExercise('stable')).exercise.image,'');
+  assert.equal(file.path,dirs.exercisesFolder+'/renamed.md');
+  await assert.rejects(repo.updateExercise({...exercise,title:'Stale'},file,original),/changed since/);
+  await assert.rejects(repo.updateExercise({...exercise,id:'different'},file,next),/ID mismatch/);
+  assert.equal(texts.get(file),next);
+});
+test('exercise deletion checks current programs, history confirmation, measurements and stale content',async()=>{
+  const {repo,dirs,vault,files,putProgram,putResult,session,texts}=writableFixture();
+  const original='---\ntype: fitness-exercise\nexercise_id: stable\ntitle: Card\n---\n';
+  const file=await vault.create(dirs.exercisesFolder+'/card.md',original);
+  const workout={id:'day-1',title:'Day',blocks:[{id:'main',title:'Main',required:true,exercises:[{id:'item',name:'Card',exerciseId:'STABLE'}]}]};
+  const p=putProgram(dirs.programsFolder+'/uses.md',{...program,days:[workout]});
+  await assert.rejects(repo.deleteExercise('stable',file,original,true),/still used/);
+  files.delete(p.path);
+  const r=putResult(dirs.resultsFolder+'/history.md',{...session,status:'done',planSnapshot:workout});
+  assert.deepEqual(await repo.exerciseDeletionStatus('stable'),{programs:0,history:1,measurements:0});
+  await assert.rejects(repo.deleteExercise('stable',file,original),/requires confirmation/);
+  const m=putResult(dirs.resultsFolder+'/measure.md',{...session,id:'measured',measured:[{exerciseId:'stable',reps:5}]});
+  await assert.rejects(repo.deleteExercise('stable',file,original,true),/still used/);
+  files.delete(m.path);
+  const invalid=await vault.create(dirs.resultsFolder+'/broken.md','```fitness-result\nbroken');
+  await assert.rejects(repo.deleteExercise('stable',file,original,true),/Cannot verify result/);
+  files.delete(invalid.path);
+  texts.set(file,original+'Changed');
+  await assert.rejects(repo.deleteExercise('stable',file,original,true),/changed since/);
+  const attachment=await vault.create(dirs.exercisesFolder+'/image.gif','attachment');
+  await repo.deleteExercise('stable',file,original+'Changed',true);
+  assert.equal(files.has(file.path),false);
+  assert.equal(files.has(r.path),true);
+  assert.equal(files.has(attachment.path),true);
+});

@@ -573,3 +573,24 @@
   .fitness-library-thumb { width:56px; height:56px; }
   .fitness-root button.fitness-library-card { gap:8px; min-height:72px; }
 }
+
+/* Exercise editor uses the shared native dialog, surfaces and action controls. */
+.fitness-library-detail-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.fitness-exercise-editor { max-width:720px; }
+.fitness-exercise-editor-body { display:flex; flex-direction:column; gap:10px; }
+.fitness-exercise-editor-body .fitness-panel { min-width:0; margin:0; }
+.fitness-exercise-editor-body .fitness-field { min-width:0; margin:8px 0; }
+.fitness-exercise-editor-body .fitness-field-caption { color:var(--text-muted); }
+.fitness-exercise-editor-body input,.fitness-exercise-editor-body textarea { max-width:100%; min-width:0; }
+.fitness-exercise-input-row,.fitness-exercise-image-actions { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+.fitness-exercise-input-row input { flex:1 1 130px; width:0; }
+.fitness-exercise-input-row button,.fitness-exercise-chip button { flex:none; min-width:36px; min-height:36px; }
+.fitness-exercise-chips { display:flex; flex-wrap:wrap; gap:6px; }
+.fitness-exercise-chips[hidden] { display:none; }
+.fitness-exercise-chip { display:flex; align-items:center; min-width:0; max-width:100%; gap:4px; background:var(--background-secondary); border:1px solid var(--background-modifier-border); border-radius:8px; padding:2px 4px 2px 8px; }
+.fitness-exercise-chip span { overflow-wrap:anywhere; min-width:0; }
+.fitness-exercise-editor-image { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:8px 0; overflow-wrap:anywhere; }
+.fitness-exercise-editor-image img { width:92px; height:92px; object-fit:contain; border-radius:8px; background:var(--background-primary); }
+.fitness-exercise-editor-description { min-height:170px; resize:vertical; }
+.fitness-exercise-editor .fitness-exercise-upload { width:100%; height:auto; }
+.is-mobile .fitness-exercise-editor button { min-height:44px; }

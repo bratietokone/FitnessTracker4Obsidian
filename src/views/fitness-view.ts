@@ -145,7 +145,7 @@ export class FitnessView extends ItemView {
     const controller=new AbortController();
     this.libraryRender=controller;
     try {
-      await renderLibrary(root,{app:this.app,repo:this.repo,t:key=>this.t(key),locale:this.locale,state:this.libraryState,renderer:this,signal:controller.signal,
+      await renderLibrary(root,{app:this.app,repo:this.repo,t:key=>this.t(key),locale:this.locale,state:this.libraryState,renderer:this,signal:controller.signal,redraw:()=>this.draw(),
         pageSize:()=>this.plugin.settings.libraryPageSize,
         savePageSize:async size=>{this.plugin.settings.libraryPageSize=size;await this.plugin.saveSettings();}
       });

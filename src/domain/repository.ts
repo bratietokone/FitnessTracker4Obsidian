@@ -4,9 +4,13 @@ import { loadProgramMarkdown, loadResultMarkdown, programToMarkdown, resultToMar
 import { identifier, localDateKey, slug, type TrainingProgram, type SessionResult } from './types';
 import { validateProgram, validateResult } from './validation';
 import { exerciseKey, newExerciseMarkdown, readExerciseMarkdown, type ExerciseCard } from './exercise';
+import { updateExerciseMarkdown } from './exercise-update';
+import { exercisePrograms } from './exercise-library';
+import { imageExtension } from './exercise-media';
 
 type StorageFolders = { programsFolder: string; resultsFolder: string; exercisesFolder: string };
 type FolderKey = keyof StorageFolders;
+export interface ExerciseDeletionStatus {programs:number;history:number;measurements:number}
 
 function assertUniqueEntries<T>(entries: T[], idOf: (entry:T)=>string, pathOf: (entry:T)=>string, kind:string): void {
   const seen=new Map<string,string>();
@@ -70,6 +74,49 @@ export class FitnessRepository {
     this.assertAvailablePath(path);
     return this.app.vault.create(path,data);
   }
+  async updateExercise(card:ExerciseCard,file:TFile,expectedMarkdown:string):Promise<TFile> {
+    this.assertFileInFolder(file,'exercisesFolder');
+    const entry=await this.findExercise(card.id);
+    if(!entry||entry.file!==file||entry.exercise.id!==card.id)throw new Error('Exercise ID mismatch');
+    await this.app.vault.process(file,latest=>{
+      this.assertFileInFolder(file,'exercisesFolder');
+      if(latest!==expectedMarkdown)throw new Error('Exercise changed since it was opened; reopen and review before saving');
+      return updateExerciseMarkdown(latest,card);
+    });
+    return file;
+  }
+  async addExerciseImage(name:string,data:ArrayBuffer,expectedFolder:string):Promise<TFile> {
+    const ext=imageExtension(name);
+    if(!ext)throw new Error('Unsupported image type');
+    if(!data.byteLength)throw new Error('Empty image');
+    if(this.getFolder('exercisesFolder')!==expectedFolder)throw new Error('Exercise storage folder changed');
+    const folder=expectedFolder+'/attachments';
+    await this.ensureFolder(folder);
+    if(this.getFolder('exercisesFolder')!==expectedFolder)throw new Error('Exercise storage folder changed');
+    const path=folder+'/'+identifier('image')+'.'+ext;
+    this.assertAvailablePath(path);
+    return this.app.vault.createBinary(path,data);
+  }
+  async exerciseDeletionStatus(id:string):Promise<ExerciseDeletionStatus> {
+    const key=exerciseKey(id);
+    const [programs,results]=await Promise.all([this.readPrograms(true),this.readResults(true)]);
+    return {
+      programs:exercisePrograms(programs.map(e=>e.program)).get(key)?.length??0,
+      history:results.filter(({result})=>result.planSnapshot.blocks.some(block=>block.exercises.some(ex=>exerciseKey(ex.exerciseId||ex.id)===key))).length,
+      measurements:results.filter(({result})=>result.measured?.some(ex=>exerciseKey(ex.exerciseId)===key)).length
+    };
+  }
+  async deleteExercise(id:string,file:TFile,expectedMarkdown:string,allowHistory=false):Promise<void> {
+    this.assertFileInFolder(file,'exercisesFolder');
+    const entry=await this.findExercise(id);
+    if(!entry||entry.file!==file||entry.exercise.id!==id)throw new Error('Exercise ID mismatch');
+    const status=await this.exerciseDeletionStatus(id);
+    if(status.programs||status.measurements)throw new Error('Exercise is still used by programs or measurements');
+    if(status.history&&!allowHistory)throw new Error('Historical exercise reference requires confirmation');
+    if(await this.app.vault.read(file)!==expectedMarkdown)throw new Error('Exercise changed since it was opened; reopen before deleting');
+    this.assertFileInFolder(file,'exercisesFolder');
+    await this.app.fileManager.trashFile(file);
+  }
   async ensureFolder(path: string): Promise<void> {
     if (!isValidVaultFolder(path,this.app.vault.configDir)) throw new Error('Unsafe storage directory');
     const parts = path.split('/');
@@ -87,13 +134,18 @@ export class FitnessRepository {
     if(collision || this.app.vault.getAbstractFileByPath(path))
       throw new Error('File path already exists: '+(collision?.path ?? path));
   }
-  async readPrograms(): Promise<{ program: TrainingProgram; file: TFile }[]> {
+  async readPrograms(strict=false): Promise<{ program: TrainingProgram; file: TFile }[]> {
     const dir = this.getFolder('programsFolder');
     const files = this.app.vault.getMarkdownFiles().filter(f => this.isManagedFile(f.path,dir,'programsFolder'));
     const found: { program: TrainingProgram; file: TFile }[] = [];
     for (const file of files) {
-      try { found.push({ program: loadProgramMarkdown(await this.app.vault.read(file)), file }); }
-      catch { /* Ignore unrelated Markdown; invalid program is reported upon explicit import. */ }
+      let markdown:string;
+      try{markdown=await this.app.vault.read(file);}
+      catch(error){if(strict)throw error;continue;}
+      try { found.push({ program: loadProgramMarkdown(markdown), file }); }
+      catch(error) {
+        if(strict&&/(?:fitness-plan|fitness-program|program_exchange)/.test(markdown))throw new Error('Cannot verify program '+file.path+': '+String(error));
+      }
     }
     assertUniqueEntries(found,entry=>entry.program.id,entry=>entry.file.path,'program');
     return found;
@@ -148,12 +200,17 @@ export class FitnessRepository {
     this.assertFileInFolder(file,'programsFolder');
     await this.app.fileManager.trashFile(file);
   }
-  async readResults(): Promise<{ result: SessionResult; file: TFile }[]> {
+  async readResults(strict=false): Promise<{ result: SessionResult; file: TFile }[]> {
     const dir = this.getFolder('resultsFolder');
     const found: { result: SessionResult; file: TFile }[] = [];
     for (const file of this.app.vault.getMarkdownFiles().filter(f => this.isManagedFile(f.path,dir,'resultsFolder'))) {
-      try { found.push({ result: loadResultMarkdown(await this.app.vault.read(file)), file }); }
-      catch { /* Other content remains untouched. */ }
+      let markdown:string;
+      try{markdown=await this.app.vault.read(file);}
+      catch(error){if(strict)throw error;continue;}
+      try { found.push({ result: loadResultMarkdown(markdown), file }); }
+      catch(error){
+        if(strict&&markdown.includes('fitness-result'))throw new Error('Cannot verify result '+file.path+': '+String(error));
+      }
     }
     assertUniqueEntries(found,entry=>entry.result.id,entry=>entry.file.path,'session');
     return found.sort((a,b) => Date.parse(b.result.occurredAt)-Date.parse(a.result.occurredAt));

@@ -867,6 +867,55 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
     expect(result).toEqual({initial:{count:25,more:true,first:true},second:{count:2,last:true},titleMatch:true,excludedText:true,filtered:true,combined:true,thumbnail:true,content:true,used:true,preserved:true,usageSort:true,all:true,widths:[true,true,true],sameCard:true,unchanged:true});
   });
 
+  it('creates, edits and removes an unused exercise without losing user properties',async()=>{
+    const result=await run(async ({app,lib:{waitUntil}})=>{
+      const plugin=app.plugins.plugins['fitness-tracker'];
+      const dirs={programsFolder:'E2E-exercise-edit/programs',resultsFolder:'E2E-exercise-edit/results',exercisesFolder:'E2E-exercise-edit/exercises'};
+      for(const path of ['E2E-exercise-edit',dirs.programsFolder,dirs.resultsFolder,dirs.exercisesFolder])await app.vault.createFolder(path);
+      Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:'',libraryPageSize:25});
+      await plugin.saveSettings();await plugin.openFitnessView();
+      const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0].view;
+      await view.refresh();
+      const pane=view.containerEl.querySelector('.fitness-root');
+      const tab=[...pane.querySelectorAll('.fitness-tabs button')].find(b=>b.textContent.trim()==='Exercises');
+      if(!tab.getClientRects().length)pane.querySelector('.fitness-tab-more').click();
+      tab.click();
+      const q=selector=>pane.querySelector(selector);
+      const modal=()=>document.querySelector('.fitness-exercise-editor');
+      const fill=(el,value)=>{el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));};
+      await waitUntil({message:'Add exercise missing',predicate:()=>Boolean(q('.fitness-library-add'))});
+      q('.fitness-library-add').click();
+      await waitUntil({message:'Editor missing',predicate:()=>Boolean(modal())});
+      fill(modal().querySelector('.fitness-exercise-editor-name'),'New exercise');
+      fill(modal().querySelector('.fitness-exercise-editor-description'),'## Technique\n\nKeep this text.');
+      const upload=modal().querySelector('.fitness-exercise-upload');
+      const data=new DataTransfer();
+      data.items.add(new File([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0U8AAAAASUVORK5CYII='),c=>c.charCodeAt(0))],'local.png',{type:'image/png'}));
+      upload.files=data.files;upload.dispatchEvent(new Event('change',{bubbles:true}));
+      modal().querySelector('.fitness-exercise-save').click();
+      await waitUntil({message:'Created card missing',predicate:()=>Boolean(q('.fitness-library-edit'))});
+      const file=app.vault.getMarkdownFiles().find(f=>f.path.startsWith(dirs.exercisesFolder+'/'));
+      const original=await app.vault.read(file);
+      const attachment=app.vault.getFiles().find(f=>f.path.startsWith(dirs.exercisesFolder+'/attachments/'));
+      const created=original.includes('New exercise')&&original.includes('Keep this text.')&&Boolean(attachment)&&Boolean(q('.fitness-exercise-cover img'));
+      await app.vault.process(file,text=>text.replace('type: fitness-exercise','type: fitness-exercise\ncustom: preserve'));
+      q('.fitness-library-edit').click();
+      await waitUntil({message:'Edit dialog missing',predicate:()=>Boolean(modal())});
+      fill(modal().querySelector('.fitness-exercise-editor-name'),'Renamed exercise');
+      modal().querySelector('.fitness-exercise-unlink-image').click();
+      modal().querySelector('.fitness-exercise-save').click();
+      await waitUntil({message:'Edited card missing',predicate:()=>Boolean(q('.fitness-library-detail-heading'))&&q('.fitness-library-detail-heading').textContent.includes('Renamed exercise')});
+      const updated=await app.vault.read(file);
+      const edited=updated.includes('custom: preserve')&&updated.includes('Keep this text.')&&!q('.fitness-exercise-cover img')&&Boolean(app.vault.getAbstractFileByPath(attachment.path));
+      q('.fitness-library-delete').click();
+      await waitUntil({message:'Delete confirmation missing',predicate:()=>Boolean(document.querySelector('.fitness-exercise-confirm-delete'))});
+      document.querySelector('.fitness-exercise-confirm-delete').click();
+      await waitUntil({message:'Deleted card still visible',predicate:()=>Boolean(q('.fitness-library-add'))&&!q('.fitness-library-card')});
+      return {created,edited,deleted:!app.vault.getAbstractFileByPath(file.path),attachmentRetained:Boolean(app.vault.getAbstractFileByPath(attachment.path))};
+    });
+    expect(result).toEqual({created:true,edited:true,deleted:true,attachmentRetained:true});
+  });
+
   it('navigates through More in a narrow pane and restores the desktop destinations', async () => {
     const result=await run(async ({app,lib:{waitUntil}})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];
