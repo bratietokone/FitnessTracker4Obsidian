@@ -20,3 +20,7 @@ Status: **draft**. The approved browser UI prototype v0.7 is the visual referenc
 Program and AI Exchange formats are implemented in the MVP; treat schema v1 as a development contract pending review and migration testing. The external one-file AI format and internal multi-file vault storage remain different concepts.
 
 Do not publish a release until explicitly authorized after CI and local Obsidian testing.
+
+## AI exchange extension (approved design, not yet implemented)
+
+See [AI exchange design](AI_EXCHANGE.md) for the four task profiles, editable context selection, independent context providers, prompt assembly, and shared local package builder. Keep context preparation transport-independent. Existing program-exchange v1 compatibility and per-export health consent are required. No AI API integration is authorized in this phase.
