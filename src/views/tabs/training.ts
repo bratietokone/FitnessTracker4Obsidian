@@ -1,4 +1,4 @@
-import { App, Component, TFile } from 'obsidian';
+import { App, Component, Notice, TFile } from 'obsidian';
 import type { TrainingProgram, Workout, Block, SessionResult } from '../../domain/types';
 import { localDateKey } from '../../domain/types';
 import { describePrescription } from '../../domain/validation';
@@ -162,7 +162,7 @@ export class TrainingTab {
       const prescription=describePrescription(ex);
       if(prescription)description.createSpan({text:prescription,cls:'fitness-muted'});
       decorativeIcon(link,'info','fitness-exercise-info');
-      link.addEventListener('click',()=>{void openExerciseDialog(this.host.app,this.host.repo,this.host.renderer,this.host.t,ex);});
+      link.addEventListener('click',()=>{void openExerciseDialog(this.host.app,this.host.repo,this.host.t,ex).catch(error=>new Notice(String(error)));});
     }
 
   }

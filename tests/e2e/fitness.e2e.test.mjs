@@ -46,7 +46,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       const initial=selected()?.querySelector('.fitness-day-index')?.textContent;
       const singleRow=getComputedStyle(root().querySelector('.fitness-day-tiles')).flexWrap==='nowrap';
       const nav=[...root().querySelectorAll('.fitness-tabs button')].filter(b=>b.getClientRects().length>0);
-      const navIcons=nav.length===5&&nav.every(b=>Boolean(b.querySelector('.fitness-tab-icon svg')));
+      const navIcons=nav.length===6&&nav.every(b=>Boolean(b.querySelector('.fitness-tab-icon svg')));
       const selectedNav=nav.filter(b=>b.getAttribute('aria-pressed')==='true').map(b=>b.textContent.trim());
       const combinedSelector=Boolean(root().querySelector('.fitness-training-selector > select'))&&Boolean(root().querySelector('.fitness-training-selector .fitness-day-tiles'));
       const dayIcons=tiles().every(b=>Boolean(b.querySelector('.fitness-day-icon svg')));
@@ -99,7 +99,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
           const compactNav=navButtons.map(b=>b.textContent.trim()).join('|')==='Training|Programs|Progress|More';
           more.click();
           const secondaryNav=[...pane.querySelectorAll('.fitness-tab-secondary')];
-          const disclosure=more.getAttribute('aria-expanded')==='true'&&secondaryNav.every(b=>b.getBoundingClientRect().height>=44)&&secondaryNav.map(b=>b.textContent.trim()).join('|')==='Work with AI|Profile';
+          const disclosure=more.getAttribute('aria-expanded')==='true'&&secondaryNav.every(b=>b.getBoundingClientRect().height>=44)&&secondaryNav.map(b=>b.textContent.trim()).join('|')==='Exercises|Work with AI|Profile';
           more.click();
           const collapsed=more.getAttribute('aria-expanded')==='false'&&secondaryNav.every(b=>b.getClientRects().length===0);
           const dayButtons=tiles();
@@ -783,6 +783,86 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
     expect(result).toEqual({collapsed:true,firstPage:'Showing 1–25 of 126',limits:['25','50','100'],lastPage:{count:1,text:'Showing 126–126 of 126',rare:true},previous:25,second:'Showing 26–50 of 126',fifty:{count:50,text:'Showing 1–50 of 126'},hundred:100,savedSize:100,searchResult:{count:1,text:'Showing 1–1 of 1'},dayResult:1,combined:0,reasonResult:{open:true,count:1,value:'"Travel"',reason:'Travel'},unchanged:true,missingResult:{count:1,value:'null'},noOverflow:true,reopenedCollapsed:true,restoredSize:'100',initialControls:{clearHidden:true,resetHidden:true,searchIcon:true,openLabel:'Open note',openTitle:'Open note',statusIcon:true,sizeCompact:true,flatFilters:true},activeControls:true,cleared:{value:'',count:100,clearHidden:true,resetHidden:true,focused:true},layouts:[700,390,320].map(size=>({size,noOverflow:true,searchFits:true,searchWidth:true,journalFits:true,touch:true}))});
   });
 
+  it('browses the exercise library and shares the renamed card with training', async () => {
+    const result=await run(async ({app,lib:{waitUntil}})=>{
+      const plugin=app.plugins.plugins['fitness-tracker'];
+      const dirs={programsFolder:'E2E-library/programs',resultsFolder:'E2E-library/results',exercisesFolder:'E2E-library/exercises'};
+      for(const path of ['E2E-library',dirs.programsFolder,dirs.resultsFolder,dirs.exercisesFolder,dirs.exercisesFolder+'/nested'])await app.vault.createFolder(path);
+      const imagePath=dirs.exercisesFolder+'/demo.png';
+      await app.vault.createBinary(imagePath,Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0U8AAAAASUVORK5CYII='),c=>c.charCodeAt(0)).buffer);
+      const cardPath=dirs.exercisesFolder+'/nested/renamed.md';
+      const original='---\ntype: fitness-exercise\nexercise_id: shared\ntitle: Zebra exercise\naliases: [Rare alias]\ncategory: Custom category\nprimary_muscles: [Custom muscle]\nequipment: [Custom equipment]\nimage: "[['+imagePath+']]"\n---\n\n## Technique\nUnique instructions.\n';
+      const file=await app.vault.create(cardPath,original);
+      for(let i=0;i<26;i++)await app.vault.create(dirs.exercisesFolder+'/other-'+i+'.md','---\ntype: fitness-exercise\nexercise_id: other-'+i+'\ntitle: Exercise '+String(i).padStart(2,'0')+'\n---\n\nOther description.\n');
+      await app.vault.create(dirs.exercisesFolder+'/ordinary.md','# Ordinary note');
+      const workout={id:'day-1',title:'Day',blocks:[{id:'main',title:'Main',required:true,exercises:[{id:'item-1',exerciseId:'shared',name:'Old prescription name',sets:2,reps:'5'},{id:'item-2',exerciseId:'SHARED',name:'Same card',sets:1,reps:'4'}]}]};
+      const program={format:'fitness-plan',schemaVersion:1,id:'library-program',version:1,title:'Library program',days:[workout]};
+      const fence=String.fromCharCode(96).repeat(3);
+      await app.vault.create(dirs.programsFolder+'/program.md',fence+'fitness-plan\n'+JSON.stringify(program)+'\n'+fence+'\n');
+      Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:program.id,libraryPageSize:25,programCycleStartDates:{}});
+      await plugin.saveSettings();await plugin.openFitnessView();
+      const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0]?.view;
+      await view.refresh();
+      const pane=view.containerEl.querySelector('.fitness-root');
+      const oldWidth=pane.style.width,oldMax=pane.style.maxWidth;
+      const q=selector=>pane.querySelector(selector);
+      const count=()=>pane.querySelectorAll('.fitness-library-card').length;
+      const go=label=>{
+        const target=[...pane.querySelectorAll('.fitness-tabs button')].find(b=>b.textContent.trim()===label);
+        if(!target.getClientRects().length)q('.fitness-tab-more').click();
+        target.click();
+      };
+      const change=(el,value)=>{el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));};
+      try{
+        pane.style.width='390px';pane.style.maxWidth='390px';go('Exercises');
+        await waitUntil({message:'Library not loaded',predicate:()=>count()===25});
+        const initial={count:count(),more:q('.fitness-tab-more').classList.contains('contains-selected'),first:q('.fitness-library-card').textContent.includes('Exercise 00')};
+        q('.fitness-library-next').click();
+        const second={count:count(),last:Boolean(q('[data-exercise-id="shared"]'))};
+        const search=q('.fitness-library-search');
+        search.value='rare alias';search.dispatchEvent(new Event('input',{bubbles:true}));
+        const filtered=count()===1&&Boolean(q('[data-exercise-id="shared"]'));
+        change(q('.fitness-library-category'),'Custom category');
+        change(q('.fitness-library-muscle'),'Custom muscle');
+        change(q('.fitness-library-equipment'),'Custom equipment');
+        const combined=count()===1;
+        const row=q('.fitness-library-card');
+        const thumbnail=Boolean(row.querySelector('img'))&&row.textContent.includes('Programs: 1');
+        row.click();
+        await waitUntil({message:'Detail not rendered',predicate:()=>Boolean(q('.fitness-library-usage'))});
+        const detail=q('.fitness-library-detail');
+        const content=detail.textContent.includes('Unique instructions.')&&detail.textContent.includes('Custom muscle')&&Boolean(detail.querySelector('.fitness-exercise-cover img'));
+        const used=q('.fitness-library-usage').textContent.includes('Library program');
+        q('.fitness-library-back').click();
+        const preserved=q('.fitness-library-search').value==='rare alias'&&q('.fitness-library-equipment').value==='Custom equipment'&&count()===1;
+        q('.fitness-journal-reset').click();
+        change(q('.fitness-library-sort'),'usage');
+        const usageSort=q('.fitness-library-card').dataset.exerciseId==='shared';
+        change(q('.fitness-library-size'),'50');
+        const all=count()===27&&plugin.settings.libraryPageSize===50;
+        const widths=[];
+        for(const size of [700,390,320]){
+          pane.style.width=size+'px';pane.style.maxWidth=size+'px';
+          widths.push(pane.scrollWidth<=pane.clientWidth+1&&q('.fitness-library-card').scrollWidth<=q('.fitness-library-card').clientWidth+1);
+        }
+        go('Training');
+        await waitUntil({message:'Training not ready',predicate:()=>Boolean(q('.fitness-exercise-link'))});
+        q('.fitness-exercise-link').click();
+        await waitUntil({message:'Shared exercise preview missing',predicate:()=>Boolean(document.querySelector('.fitness-exercise-dialog .fitness-exercise-body'))&&document.querySelector('.fitness-exercise-dialog').textContent.includes('Unique instructions.')});
+        const modal=document.querySelector('.fitness-exercise-dialog');
+        const sameCard=modal.textContent.includes('Zebra exercise')&&Boolean(modal.querySelector('.fitness-exercise-cover img'));
+        [...modal.querySelectorAll('button')].find(b=>b.textContent.trim()==='Cancel').click();
+        return {initial,second,filtered,combined,thumbnail,content,used,preserved,usageSort,all,widths,sameCard,unchanged:(await app.vault.read(file))===original};
+      }finally{
+        pane.style.width=oldWidth;pane.style.maxWidth=oldMax;
+        plugin.settings.libraryPageSize=25;await plugin.saveSettings();
+        go('Training');
+        await waitUntil({message:'Training not restored',predicate:()=>Boolean(q('.fitness-training-selector'))});
+      }
+    });
+    expect(result).toEqual({initial:{count:25,more:true,first:true},second:{count:2,last:true},filtered:true,combined:true,thumbnail:true,content:true,used:true,preserved:true,usageSort:true,all:true,widths:[true,true,true],sameCard:true,unchanged:true});
+  });
+
   it('navigates through More in a narrow pane and restores the desktop destinations', async () => {
     const result=await run(async ({app,lib:{waitUntil}})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];
@@ -805,7 +885,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         await waitUntil({message:'AI not rendered',predicate:()=>destination('Work with AI').getAttribute('aria-pressed')==='true'&&[...pane.querySelectorAll('.fitness-content button')].some(b=>b.textContent.trim()==='Prepare AI package')});
         const aiSelected=more().classList.contains('contains-selected');
         pane.style.width='700px';pane.style.maxWidth='700px';
-        await waitUntil({message:'Desktop destinations not restored',predicate:()=>more().getClientRects().length===0&&visible().length===5});
+        await waitUntil({message:'Desktop destinations not restored',predicate:()=>more().getClientRects().length===0&&visible().length===6});
         return {profileSelected,aiSelected,desktop:visible().map(b=>b.textContent.trim()),active:destination('Work with AI').getAttribute('aria-pressed')};
       } finally {
         pane.style.width=originalWidth;pane.style.maxWidth=originalMax;
@@ -813,7 +893,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         await waitUntil({message:'Training not restored',predicate:()=>destination('Training').getAttribute('aria-pressed')==='true'&&Boolean(pane.querySelector('.fitness-content'))});
       }
     });
-    expect(result).toEqual({profileSelected:true,aiSelected:true,desktop:['Training','Programs','Progress','Work with AI','Profile'],active:'true'});
+    expect(result).toEqual({profileSelected:true,aiSelected:true,desktop:['Training','Programs','Progress','Exercises','Work with AI','Profile'],active:'true'});
   });
 
   it('persists settings and re-registers the command after re-enabling', async () => {

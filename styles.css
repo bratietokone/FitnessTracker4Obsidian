@@ -321,10 +321,10 @@
    Compact typography must not shrink touch targets. */
 @container fitness-pane (max-width: 480px) {
   .fitness-shell { padding:10px 10px 28px; }
-  .fitness-tabs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:3px; }
-  .fitness-tabs button.fitness-tab { min-height:48px; width:100%; padding-inline:2px; }
+  .fitness-tabs { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:3px; }
+  .fitness-tabs button.fitness-tab { min-height:48px; width:100%; padding-inline:2px; grid-column:span 3; }
   .fitness-tabs button.fitness-tab-more { display:flex; }
-  .fitness-tabs button.fitness-tab-secondary { display:none; grid-column:span 2; }
+  .fitness-tabs button.fitness-tab-secondary { display:none; grid-column:span 4; }
   .fitness-tabs.fitness-nav-expanded button.fitness-tab-secondary { display:flex; }
   .fitness-training-selector { padding:10px; }
   .fitness-root .fitness-training-selector > select.fitness-select { font-size: max(16px,1rem); min-height:44px; }
@@ -539,4 +539,37 @@
 @container fitness-pane (max-width:480px) {
   .fitness-journal-fields { grid-template-columns:minmax(0,1fr); }
   .fitness-journal-navigation .fitness-journal-page { order:-1; flex-basis:100%; }
+}
+
+/* Exercise library reuses the journal search and flat filter controls. */
+.fitness-library-controls { display:flex; flex-direction:column; gap:10px; }
+.fitness-library-toolbar { margin:0; align-items:flex-start; }
+.fitness-secondary-page .fitness-library-toolbar .fitness-field:first-child { flex:1 1 160px; flex-direction:column; align-items:stretch; margin-inline-start:0; }
+.fitness-library-toolbar .fitness-field:last-child { align-self:flex-end; }
+.fitness-library-shown { margin:8px 0; }
+.fitness-library-rows { display:flex; flex-direction:column; gap:8px; }
+.fitness-root button.fitness-library-card { width:100%; min-width:0; max-width:100%; height:auto; min-height:88px; display:flex; align-items:center; gap:12px; padding:10px; background:var(--background-secondary); color:var(--text-normal); border:0; border-radius:12px; box-shadow:none; text-align:start; white-space:normal; cursor:pointer; font-weight:normal; }
+.fitness-root button.fitness-library-card:hover { background:var(--background-modifier-hover); }
+.fitness-library-thumb { display:flex; align-items:center; justify-content:center; width:76px; height:76px; flex:none; overflow:hidden; background:var(--background-primary); border-radius:8px; color:var(--text-muted); }
+.fitness-library-thumb img { display:block; width:100%; height:100%; object-fit:contain; }
+.fitness-library-placeholder { display:flex; }
+.fitness-library-placeholder svg { width:28px; height:28px; }
+.fitness-library-card-info { display:flex; flex:1 1 0; min-width:0; flex-direction:column; gap:3px; overflow-wrap:anywhere; }
+.fitness-library-card-info strong { font-size:.95rem; line-height:1.35; }
+.fitness-library-card-info .fitness-muted { font-size:.78rem; }
+.fitness-library-card-arrow { display:flex; flex:none; color:var(--text-muted); }
+.fitness-library-card-arrow svg { width:16px; height:16px; }
+.fitness-library-detail-heading { margin-top:12px; }
+.fitness-exercise-cover { display:flex; justify-content:center; align-items:center; width:100%; max-height:380px; background:var(--background-primary); border-radius:9px; overflow:hidden; margin-bottom:12px; }
+.fitness-exercise-cover img { display:block; max-width:100%; max-height:380px; object-fit:contain; }
+.fitness-exercise-properties { display:grid; gap:10px; padding:12px; background:var(--background-primary); border-radius:9px; margin-bottom:12px; overflow-wrap:anywhere; }
+.fitness-exercise-property { display:flex; flex-direction:column; gap:3px; }
+.fitness-exercise-body { min-width:0; overflow-wrap:anywhere; }
+.fitness-exercise-body img,.fitness-exercise-body video { max-width:100%; height:auto; }
+.fitness-exercise-body pre,.fitness-exercise-body .table-wrapper { overflow-x:auto; }
+.fitness-library-usage summary { display:flex; align-items:center; gap:8px; min-height:44px; cursor:pointer; }
+.fitness-library-usage-title { flex:1; min-width:0; }
+@container fitness-pane (max-width:480px) {
+  .fitness-library-thumb { width:56px; height:56px; }
+  .fitness-root button.fitness-library-card { gap:8px; min-height:72px; }
 }

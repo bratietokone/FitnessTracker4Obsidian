@@ -2,7 +2,7 @@ import { App, getLanguage, Notice, PluginSettingTab, type SettingDefinitionItem,
 import type FitnessTrackerPlugin from './main';
 import { resolveLocale, t, type LanguagePreference, type TranslationKey } from './locales';
 import { isValidVaultFolder } from './storage/paths';
-import { type JournalPageSize } from './domain/journal';
+import type { PageSize } from './domain/pagination';
 import { EMPTY_AI_CONTEXT, type AiContext } from './domain/types';
 
 export interface TrackerSettings {
@@ -14,7 +14,8 @@ export interface TrackerSettings {
   programCycleStartDates: Record<string, string>;
   sameDayPolicy: 'ask' | 'update' | 'create';
   customReasons: string[];
-  journalPageSize: JournalPageSize;
+  journalPageSize: PageSize;
+  libraryPageSize: PageSize;
   aiContext: AiContext;
 }
 export const DEFAULT_SETTINGS: TrackerSettings = {
@@ -27,6 +28,7 @@ export const DEFAULT_SETTINGS: TrackerSettings = {
   sameDayPolicy: 'ask',
   customReasons: [],
   journalPageSize:25,
+  libraryPageSize:25,
   aiContext: {...EMPTY_AI_CONTEXT}
 };
 export class TrackerSettingTab extends PluginSettingTab {

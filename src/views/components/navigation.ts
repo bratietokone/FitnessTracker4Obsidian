@@ -1,9 +1,9 @@
 import type { ViewText } from '../../locales/view';
 import { button, decorativeIcon } from './controls';
 
-export type Tab = 'training' | 'programs' | 'progress' | 'ai' | 'profile';
+export type Tab = 'training' | 'programs' | 'progress' | 'exercises' | 'ai' | 'profile';
 
-const icons:Record<Tab,string>={training:'dumbbell',programs:'clipboard-list',progress:'chart-line',ai:'sparkles',profile:'user-round'};
+const icons:Record<Tab,string>={training:'dumbbell',programs:'clipboard-list',progress:'chart-line',exercises:'library',ai:'sparkles',profile:'user-round'};
 
 /** One set of actual destinations. CSS adapts their visibility to the pane width. */
 export function renderNavigation(parent:HTMLElement,active:Tab,t:ViewText,select:(tab:Tab)=>Promise<void>):void {
@@ -20,11 +20,12 @@ export function renderNavigation(parent:HTMLElement,active:Tab,t:ViewText,select
     const expanded=!nav.hasClass('fitness-nav-expanded');
     nav.toggleClass('fitness-nav-expanded',expanded);
     more.setAttribute('aria-expanded',String(expanded));
-  },'fitness-tab fitness-tab-more'+(active==='ai'||active==='profile'?' contains-selected':''));
+  },'fitness-tab fitness-tab-more'+(active==='exercises'||active==='ai'||active==='profile'?' contains-selected':''));
   decorativeIcon(more,'ellipsis','fitness-tab-icon');
   more.createSpan({text:t('more')});
   more.setAttribute('aria-expanded','false');
-  if(active==='ai'||active==='profile')more.setAttribute('aria-label',t('more')+' — '+t(active));
+  if(active==='exercises'||active==='ai'||active==='profile')more.setAttribute('aria-label',t('more')+' — '+t(active));
+  add('exercises',true);
   add('ai',true);
   add('profile',true);
   nav.addEventListener('keydown',event=>{

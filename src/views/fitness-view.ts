@@ -12,6 +12,7 @@ import { renderPrograms } from './tabs/programs';
 import { renderProgress, type ProgressFilters } from './tabs/progress';
 import { renderProfile } from './tabs/profile';
 import { AiExchangeTab } from './tabs/ai-exchange';
+import { newLibraryState, renderLibrary } from './tabs/library';
 
 export const FITNESS_VIEW_TYPE = 'fitness-tracker-view';
 export class FitnessView extends ItemView {
@@ -22,6 +23,8 @@ export class FitnessView extends ItemView {
   private readonly training:TrainingTab;
   private readonly ai: AiExchangeTab;
   private progressRender:AbortController|null=null;
+  private libraryRender:AbortController|null=null;
+  private readonly libraryState=newLibraryState();
   private readonly progressFilters:ProgressFilters={period:'30',programId:undefined,from:'',to:''};
 
   constructor(leaf: WorkspaceLeaf, private readonly plugin: FitnessTrackerPlugin) {
@@ -52,6 +55,8 @@ export class FitnessView extends ItemView {
   async onClose(): Promise<void> {
     this.progressRender?.abort();
     this.progressRender=null;
+    this.libraryRender?.abort();
+    this.libraryRender=null;
     this.training.dispose();
   }
   async refresh(): Promise<void> { await this.draw(); }
@@ -59,6 +64,8 @@ export class FitnessView extends ItemView {
   private async draw(): Promise<void> {
     this.progressRender?.abort();
     this.progressRender=null;
+    this.libraryRender?.abort();
+    this.libraryRender=null;
     this.training.dispose();
     const root=this.containerEl.children[1] as HTMLElement;
     root.empty(); root.addClass('fitness-root');
@@ -90,6 +97,7 @@ export class FitnessView extends ItemView {
         showAI:async()=>{this.tab='ai';await this.draw();}, redraw:()=>this.draw()
       });
       if(this.tab==='progress') await this.renderProgress(content);
+      if(this.tab==='exercises') await this.renderExercises(content);
       if(this.tab==='ai') await this.ai.render(content);
       if(this.tab==='profile') await this.renderProfile(content);
     } catch (error) {
@@ -130,6 +138,20 @@ export class FitnessView extends ItemView {
     } catch(error) {
       controller.abort();
       if(this.progressRender===controller)this.progressRender=null;
+      throw error;
+    }
+  }
+  private async renderExercises(root:HTMLElement):Promise<void> {
+    const controller=new AbortController();
+    this.libraryRender=controller;
+    try {
+      await renderLibrary(root,{app:this.app,repo:this.repo,t:key=>this.t(key),locale:this.locale,state:this.libraryState,renderer:this,signal:controller.signal,
+        pageSize:()=>this.plugin.settings.libraryPageSize,
+        savePageSize:async size=>{this.plugin.settings.libraryPageSize=size;await this.plugin.saveSettings();}
+      });
+    } catch(error){
+      controller.abort();
+      if(this.libraryRender===controller)this.libraryRender=null;
       throw error;
     }
   }
