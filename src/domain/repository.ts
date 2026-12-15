@@ -7,8 +7,9 @@ import { exerciseKey, newExerciseMarkdown, readExerciseMarkdown, type ExerciseCa
 import { updateExerciseMarkdown } from './exercise-update';
 import { exercisePrograms } from './exercise-library';
 import { imageExtension } from './exercise-media';
+import { reportToMarkdown, type AiReportDraft, type ReportTask } from './ai-report';
 
-type StorageFolders = { programsFolder: string; resultsFolder: string; exercisesFolder: string };
+type StorageFolders = { programsFolder: string; resultsFolder: string; exercisesFolder: string; reportsFolder: string };
 type FolderKey = keyof StorageFolders;
 export interface ExerciseDeletionStatus {programs:number;history:number;measurements:number}
 
@@ -133,6 +134,30 @@ export class FitnessRepository {
     const collision=this.app.vault.getAllLoadedFiles().find(file=>file.path.normalize('NFC').toLowerCase()===key);
     if(collision || this.app.vault.getAbstractFileByPath(path))
       throw new Error('File path already exists: '+(collision?.path ?? path));
+  }
+  /** Validate only the optional report destination. An invalid report folder
+   * does not disable existing training, program or library functionality. */
+  getReportFolder():string {
+    const folder=this.getFolder('reportsFolder');
+    const key=folder.normalize('NFC').toLowerCase();
+    for(const kind of ['programsFolder','resultsFolder','exercisesFolder'] as const){
+      const other=this.getFolder(kind).normalize('NFC').toLowerCase();
+      if(key===other||key.startsWith(other+'/')||other.startsWith(key+'/'))
+        throw new Error('Report folder must be separate from other Fitness Tracker storage folders');
+    }
+    return folder;
+  }
+  async saveAiReport(report:AiReportDraft,task:ReportTask,expectedFolder:string):Promise<TFile>{
+    const folder=this.getReportFolder();
+    if(folder!==expectedFolder)throw new Error('Report storage folder changed; review again');
+    const now=new Date();
+    const id=identifier('report');
+    const markdown=reportToMarkdown({...report,id,task,createdAt:now.toISOString()});
+    const path=folder+'/'+localDateKey(now)+'-'+id+'.md';
+    await this.ensureFolder(folder);
+    if(this.getReportFolder()!==expectedFolder)throw new Error('Report storage folder changed; review again');
+    this.assertAvailablePath(path);
+    return this.app.vault.create(path,markdown);
   }
   /** Read-only checks for planned new files before a multi-file AI import. */
   preflightImportDestinations(exerciseIds:readonly string[],newProgramId?:string):void {

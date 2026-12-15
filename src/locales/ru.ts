@@ -6,6 +6,7 @@ export const RU: Record<TranslationKey, string> = {
   english: 'English', spanish: 'Español', russian: 'Русский', chinese: '简体中文',
   folders: 'Папки хранения',
   programs: 'Программы', results: 'Результаты', exercises: 'Упражнения',
+  reports: 'Отчёты ИИ',
   folderHelp: 'Путь относительно корня хранилища, без перехода к родительской папке.',
   invalidFolder: 'Недопустимый путь к папке.',
   sameDayPolicy: 'Повторное сохранение тренировки за день',
