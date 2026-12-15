@@ -54,4 +54,4 @@ The current src/ai-exchange/ai.ts supports create/update and outputs ai-request.
 4. Implement approved response parsing, review, safe application and exercise reference resolution. New cards may be created; existing cards reused by ID. Updates require explicit review; potential name matches must not silently overwrite or merge. Preserve unknown user properties, stable IDs, history and independent library ownership. No writes on review.
 5. Verify deterministic package selection, consent consumption, all four locales, omitted/empty context, backward-compatible imports, media limits, data preservation, failure handling and real Obsidian E2E.
 
-The response schema/version, archive layout and import conflict/recovery policies are not yet approved. Keep these out of production changes until separately discussed.
+The maintainer approved Markdown as the common response format and ZIP solely as a transport containing the same response plus attachments. Analysis can be read in chat or optionally imported as a report. See [response contract](AI_RESPONSE.md). Detailed media rules and import conflict/recovery policies remain open.
