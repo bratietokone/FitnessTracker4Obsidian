@@ -7,7 +7,7 @@ import type { TrainingProgram } from '../domain/types';
 import type { AiResponse } from './response';
 import { reviewResponse, planImport, type ImportReview, type ImportChoices } from './review';
 
-type Repository=Pick<FitnessRepository,'getFolder'|'readExercises'|'readPrograms'|'assertFileInFolder'|'preflightImportDestinations'|'createExercise'|'updateExercise'|'saveProgram'>;
+type Repository=Pick<FitnessRepository,'getFolder'|'readExercises'|'readPrograms'|'assertFileInFolder'|'preflightImportDestinations'|'createExercise'|'updateExercise'|'saveProgram'|'getReportFolder'|'saveAiReport'>;
 type Entry<T>={value:T;file:TFile;markdown:string};
 interface Snapshot {
   exerciseFolder:string;
@@ -15,15 +15,15 @@ interface Snapshot {
   exercises:Map<string,Entry<ExerciseCard>>;
   programs:Map<string,Entry<TrainingProgram>>;
 }
-export interface PreparedImport {review:ImportReview}
-export interface CompletedImport {created:string[];updated:string[];program?:string}
-const sessions=new WeakMap<PreparedImport,{repo:Repository;snapshot:Snapshot}>();
+export interface PreparedImport {review:ImportReview;readonly reportFolder?:string}
+export interface CompletedImport {created:string[];updated:string[];program?:string;report?:string}
+const sessions=new WeakMap<PreparedImport,{repo:Repository;snapshot:Snapshot;reportFolder?:string}>();
 const busy=new WeakSet<Repository>();
 const equal=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
 
 export class ImportApplyError extends Error {
   constructor(public readonly completed:CompletedImport,cause:unknown){
-    super('Import stopped. Completed files: '+[...completed.created,...completed.updated,...(completed.program?[completed.program]:[])].join(', ')+'; '+String(cause));
+    super('Import stopped. Completed files: '+[...completed.created,...completed.updated,...(completed.program?[completed.program]:[]),...(completed.report?[completed.report]:[])].join(', ')+'; '+String(cause));
     this.name='ImportApplyError';
   }
 }
@@ -64,10 +64,15 @@ function sameEntries<T>(before:Map<string,Entry<T>>,after:Map<string,Entry<T>>):
 
 /** Read-only review bound to the exact repository and original Markdown. */
 export async function prepareImport(app:Pick<App,'vault'>,repo:Repository,response:AiResponse):Promise<PreparedImport>{
+  // Optional report storage must not block reviewing other proposals.
+  let reportFolder:string|undefined;
+  if(response.report){
+    try{reportFolder=repo.getReportFolder();}catch{ /* Unavailable until settings are corrected and a new review is prepared. */ }
+  }
   const saved=await snapshot(app,repo,response);
   const review=reviewResponse(response,[...saved.exercises.values()].map(e=>e.value),[...saved.programs.values()].map(e=>e.value));
-  const prepared={review};
-  sessions.set(prepared,{repo,snapshot:saved});
+  const prepared:PreparedImport={review,reportFolder};
+  sessions.set(prepared,{repo,snapshot:saved,reportFolder});
   return prepared;
 }
 
@@ -82,7 +87,13 @@ export async function applyImport(app:Pick<App,'vault'>,repo:Repository,prepared
   const completed:CompletedImport={created:[],updated:[]};
   try{
     const plan=planImport(prepared.review,choices);
-    if(plan.report)throw new Error('Report storage is not implemented yet');
+    const reportFolder=session.reportFolder;
+    const assertReportFolder=()=>{
+      if(!plan.report)return;
+      if(reportFolder===undefined)throw new Error('Report storage was unavailable during review; check settings and review again');
+      if(repo.getReportFolder()!==reportFolder)throw new Error('Report storage folder changed since review; review again');
+    };
+    assertReportFolder();
     const before=session.snapshot;
     const assertFolders=()=>{
       if(repo.getFolder('exercisesFolder')!==before.exerciseFolder||
@@ -94,7 +105,8 @@ export async function applyImport(app:Pick<App,'vault'>,repo:Repository,prepared
     if(before.exerciseFolder!==current.exerciseFolder||before.programFolder!==current.programFolder||
        !sameEntries(before.exercises,current.exercises)||!sameEntries(before.programs,current.programs))
       throw new Error('Library, program or storage changed since review; review again');
-    repo.preflightImportDestinations(plan.creates.map(card=>card.id),plan.program&&!plan.program.before?plan.program.value.id:undefined);
+    assertReportFolder();
+    if(plan.creates.length||plan.program&&!plan.program.before)repo.preflightImportDestinations(plan.creates.map(card=>card.id),plan.program&&!plan.program.before?plan.program.value.id:undefined);
     // Validate all text transformations before the first write.
     for(const card of plan.creates)newExerciseMarkdown(card);
     for(const change of plan.updates){
@@ -126,9 +138,14 @@ export async function applyImport(app:Pick<App,'vault'>,repo:Repository,prepared
       const file=await repo.saveProgram(plan.program.value,original?.file,original?.value,original?.markdown);
       completed.program=file.path;
     }
+    if(plan.report&&reportFolder!==undefined){
+      assertReportFolder();
+      const file=await repo.saveAiReport(plan.report,prepared.review.response.task,reportFolder);
+      completed.report=file.path;
+    }
     return completed;
   }catch(error){
-    if(completed.created.length||completed.updated.length||completed.program)throw new ImportApplyError(completed,error);
+    if(completed.created.length||completed.updated.length||completed.program||completed.report)throw new ImportApplyError(completed,error);
     throw error;
   }finally{busy.delete(repo);}
 }

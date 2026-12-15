@@ -6,6 +6,7 @@ export const ES: Record<TranslationKey, string> = {
   english: 'English', spanish: 'Español', russian: 'Русский', chinese: '简体中文',
   folders: 'Carpetas de almacenamiento',
   programs: 'Programas', results: 'Resultados', exercises: 'Ejercicios',
+  reports: 'Informes de IA',
   folderHelp: 'Carpeta relativa a la bóveda, sin rutas ascendentes.',
   invalidFolder: 'Ruta de carpeta no válida.',
   sameDayPolicy: 'Guardar otra sesión el mismo día',

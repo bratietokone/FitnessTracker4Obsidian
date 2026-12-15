@@ -6,6 +6,7 @@ export const EN = {
   english: 'English', spanish: 'Español', russian: 'Русский', chinese: '简体中文',
   folders: 'Storage folders',
   programs: 'Programs', results: 'Results', exercises: 'Exercises',
+  reports: 'AI reports',
   folderHelp: 'Vault-relative folder. No parent traversal allowed.',
   invalidFolder: 'Invalid folder path.',
   sameDayPolicy: 'Saving another workout on the same day',

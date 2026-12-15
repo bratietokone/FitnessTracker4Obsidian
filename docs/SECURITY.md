@@ -88,3 +88,7 @@ Import has a 1 MiB UTF-8 byte limit. Both native and exchange Markdown require a
 ## ZIP library transition
 
 The local export writer now uses pinned fflate 0.8.3 (MIT; patched for GHSA-px8p-9vwx-vf98), bundled using its browser entry. This adds compressed text/binary ZIP transport without platform utilities. Generated paths are restricted to portable ASCII segments with duplicate and file/directory collision rejection; the fixed ZIP timestamp avoids exporting filesystem timestamps. Tests independently validate the ZIP directory, raw DEFLATE payloads, uncompressed sizes and CRC32 with Node zlib in the harness only. No untrusted ZIP extraction is enabled yet. The future ZIP reader must enforce archive limits, path safety and review/confirmation before any vault write; selecting a patched library is not a substitute for those checks.
+
+## Inert AI report review
+
+The untrusted report preview uses only fixed DOM tags and text nodes. No HTML insertion, MarkdownRenderer/postprocessors, link resolution, embeds or external resource elements. A small supported Markdown subset is formatted; unsupported syntax remains inert text. The actual saved Markdown is unchanged, and opening it uses normal Obsidian note rendering (including any enabled plugins); only the import preview has this inert-rendering guarantee.

@@ -1,4 +1,4 @@
-import { Notice, type App } from 'obsidian';
+import { Notice, TFile, type App } from 'obsidian';
 import { MAX_RESPONSE_BYTES, parseAiResponse } from '../../ai-exchange/response';
 import { prepareImport, applyImport, type PreparedImport } from '../../ai-exchange/apply';
 import type { ImportChoices } from '../../ai-exchange/review';
@@ -29,9 +29,13 @@ export class AiExchangeTab {
   private sourceName='';
   private importPreview:PreparedImport|null=null;
   private importReviewEl:HTMLElement|null=null;
+  private sourceDisclosure:HTMLDetailsElement|null=null;
+  private sourceStatus:HTMLElement|null=null;
   private importRevision=0;
   private readingFile=false;
   private applyingImport=false;
+  private savedReport:{path:string;program:boolean;cards:boolean}|null=null;
+  private savedReportEl:HTMLElement|null=null;
 
   constructor(private readonly host:AiExchangeHost){
     this.exporter=new AiExportPanel(host);
@@ -39,8 +43,13 @@ export class AiExchangeTab {
   resetPreview():void {
     this.importRevision++;
     this.importPreview=null;
+    this.savedReport=null;
+    this.savedReportEl?.remove();
+    this.savedReportEl=null;
     this.importReviewEl?.remove();
     this.importReviewEl=null;
+    if(this.sourceDisclosure)this.sourceDisclosure.open=true;
+    if(this.sourceStatus)this.sourceStatus.hidden=true;
     this.readingFile=false;
   }
   private setImportText(text:string):void {
@@ -55,10 +64,14 @@ export class AiExchangeTab {
     this.applyingImport=true;
     try{
       const done=await applyImport(this.host.app,this.host.repo,preview,choices);
-      new Notice(this.host.t('aiImported').replace('{count}',String(done.created.length+done.updated.length)));
+      if(done.program||done.created.length||done.updated.length)new Notice(this.host.t('aiImported').replace('{count}',String(done.created.length+done.updated.length)));
+      if(done.report)new Notice(this.host.t('aiReportSaved'));
       if(this.importRevision===revision){
         this.importText='';this.sourceName='';
-        if(done.program)await this.host.showPrograms();
+        if(done.report){
+          this.savedReport={path:done.report,program:!!done.program,cards:!!(done.created.length||done.updated.length)};
+          await this.host.redraw();
+        }else if(done.program)await this.host.showPrograms();
         else await this.host.showLibrary();
       }
     }finally{
@@ -84,7 +97,37 @@ export class AiExchangeTab {
       return;
     }
     const importing=root.createDiv({cls:'fitness-panel fitness-surface fitness-ai-surface',attr:{role:'region','aria-label':this.host.t('aiImportTab')}});
-    const upload=importing.createDiv({cls:'fitness-ai-dropzone'});
+    if(this.savedReport){
+      const saved=this.savedReport;
+      const result=importing.createDiv({cls:'fitness-ai-report-saved'});
+      this.savedReportEl=result;
+      const heading=result.createDiv({cls:'fitness-ai-report-saved-heading',attr:{role:'status'}});
+      decorativeIcon(heading,'check-circle','fitness-action-icon');
+      heading.createEl('strong',{text:this.host.t('aiReportSaved')});
+      result.createEl('p',{text:saved.path,cls:'fitness-muted'});
+      const actions=result.createDiv({cls:'fitness-row fitness-ai-review-actions'});
+      actionButton(actions,this.host.t('open'),'file-text',async()=>{
+        const file=this.host.app.vault.getAbstractFileByPath(saved.path);
+        if(!(file instanceof TFile)){new Notice(this.host.t('aiReportMissing'));return;}
+        await this.host.app.workspace.getLeaf('tab').openFile(file);
+      });
+      if(saved.program)actionButton(actions,this.host.t('programs'),'clipboard-list',async()=>{this.resetPreview();await this.host.showPrograms();});
+      if(saved.cards)actionButton(actions,this.host.t('exercises'),'library',async()=>{this.resetPreview();await this.host.showLibrary();});
+    }
+    const sourceDisclosure=importing.createEl('details',{cls:'fitness-ai-source-disclosure'});
+    sourceDisclosure.open=!this.importPreview;
+    this.sourceDisclosure=sourceDisclosure;
+    const sourceHeading=sourceDisclosure.createEl('summary',{cls:'fitness-ai-review-summary'});
+    decorativeIcon(sourceHeading,'file-code','fitness-action-icon');
+    const sourceLabel=sourceHeading.createDiv({cls:'fitness-ai-review-label'});
+    sourceLabel.createEl('strong',{text:this.host.t('aiSourceResponse')});
+    const sourceStatus=sourceLabel.createDiv({cls:'fitness-ai-source-verified'});
+    decorativeIcon(sourceStatus,'check-circle','fitness-action-icon');
+    sourceStatus.createSpan({text:this.host.t('aiSourceVerified')});
+    sourceStatus.hidden=!this.importPreview;
+    this.sourceStatus=sourceStatus;
+    const sourceBody=sourceDisclosure.createDiv({cls:'fitness-ai-source-body'});
+    const upload=sourceBody.createDiv({cls:'fitness-ai-dropzone'});
     decorativeIcon(upload,'upload-cloud','fitness-ai-drop-icon');
     upload.createEl('strong',{text:this.host.t('aiDropFile')});
     upload.createEl('p',{text:this.host.t('aiFileTypes'),cls:'fitness-muted'});
@@ -93,8 +136,8 @@ export class AiExchangeTab {
     actionButton(upload,this.host.t('aiChooseFile'),'folder-open',()=>input.click());
     const filename=upload.createEl('p',{text:this.sourceName,cls:'fitness-ai-source-name',attr:{role:'status'}});
     filename.hidden=!this.sourceName;
-    importing.createDiv({cls:'fitness-ai-or',text:this.host.t('aiOr')});
-    const source=field(importing,this.host.t('importText'),this.importText,v=>{
+    sourceBody.createDiv({cls:'fitness-ai-or',text:this.host.t('aiOr')});
+    const source=field(sourceBody,this.host.t('importText'),this.importText,v=>{
       this.setImportText(v);filename.hidden=true;filename.setText('');
     },true);
     source.setAttribute('aria-label',this.host.t('importText'));
@@ -130,7 +173,7 @@ export class AiExchangeTab {
       if(files?.length===1)readFile(files[0]);
       else if(files?.length)new Notice(this.host.t('aiOneFile'));
     });
-    actionButton(importing,this.host.t('aiReviewResponse'),'list-checks',async()=>{
+    actionButton(sourceBody,this.host.t('aiReviewResponse'),'list-checks',async()=>{
       if(this.readingFile||this.applyingImport)return;
       this.resetPreview();
       const revision=this.importRevision;
@@ -139,7 +182,8 @@ export class AiExchangeTab {
         const prepared=await prepareImport(this.host.app,this.host.repo,response);
         if(this.importRevision!==revision)return;
         this.importPreview=prepared;
-        this.importReviewEl=renderAiReview(importing,this.host.t,prepared.review,choices=>this.confirmImport(prepared,choices),()=>this.resetPreview());
+        sourceDisclosure.open=false;sourceStatus.hidden=false;
+        this.importReviewEl=renderAiReview(importing,this.host.t,prepared.review,prepared.reportFolder,choices=>this.confirmImport(prepared,choices),()=>this.resetPreview());
       }catch(error){
         if(this.importRevision===revision){this.resetPreview();new Notice(this.host.t('aiInvalid')+': '+String(error));}
       }
@@ -147,7 +191,7 @@ export class AiExchangeTab {
     this.importReviewEl=null;
     if(this.importPreview){
       const prepared=this.importPreview;
-      this.importReviewEl=renderAiReview(importing,this.host.t,prepared.review,choices=>this.confirmImport(prepared,choices),()=>this.resetPreview());
+      this.importReviewEl=renderAiReview(importing,this.host.t,prepared.review,prepared.reportFolder,choices=>this.confirmImport(prepared,choices),()=>this.resetPreview());
     }
   }
 }

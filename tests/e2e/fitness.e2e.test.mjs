@@ -298,7 +298,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
   it('reviews AI Markdown before importing and never writes an unconfirmed draft', async () => {
     const result=await run(async ({app,lib:{waitUntil}})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];
-      const dirs={programsFolder:'E2E-import/programs',resultsFolder:'E2E-import/results',exercisesFolder:'E2E-import/exercises'};
+      const dirs={programsFolder:'E2E-import/programs',resultsFolder:'E2E-import/results',exercisesFolder:'E2E-import/exercises',reportsFolder:'E2E-import/reports'};
       Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:'',programCycleStartDates:{}});
       await plugin.saveSettings();
       await plugin.openFitnessView();
@@ -317,7 +317,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       const fence=String.fromCharCode(96).repeat(3);
       const responsePlan={program_id:program.id,version:1,name:program.title,workouts:[{workout_id:'day-1',name:'Strength',kind:'strength',blocks:[{id:'main',name:'Main',required:true,exercises:[{item_id:'item-1',exercise_id:'import-push',name:'Push-ups',sets:3,reps:8}]}]}]};
       const cards={exercises:[{exercise_id:'import-push',title:'Push-ups',description:'Technique from AI'}]};
-      const markdown=['---','ft_type: fitness_exchange','ft_schema: 2','task: create','---','',fence+'fitness-plan',JSON.stringify(responsePlan,null,2),fence,'',fence+'fitness-exercises',JSON.stringify(cards,null,2),fence,''].join('\n');
+      const markdown=['---','ft_type: fitness_exchange','ft_schema: 2','task: create','---','',fence+'fitness-plan',JSON.stringify(responsePlan,null,2),fence,'',fence+'fitness-exercises',JSON.stringify(cards,null,2),fence,'',fence+'fitness-report',JSON.stringify({title:'Optional report',body:'Not saved by default'}),fence,''].join('\n');
       const input=()=>[...root().querySelectorAll('textarea')].at(-1);
       const set=text=>{const el=input();el.value=text;el.dispatchEvent(new Event('input',{bubbles:true}));};
       const programs=()=>app.vault.getMarkdownFiles().filter(f=>f.path.startsWith(dirs.programsFolder+'/'));
@@ -329,17 +329,20 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       button('Review response').click();
       await waitUntil({message:'Review missing',predicate:()=>Boolean(root().querySelector('.fitness-review'))});
       const exercises=()=>app.vault.getMarkdownFiles().filter(f=>f.path.startsWith(dirs.exercisesFolder+'/'));
-      const noWrite=programs().length===0&&exercises().length===0;
-      const reviewed=root().querySelector('.fitness-review').textContent.includes(program.title);
+      const reports=()=>app.vault.getMarkdownFiles().filter(f=>f.path.startsWith(dirs.reportsFolder+'/'));
+      const reportOptIn=root().querySelector('.fitness-ai-save-report');
+      const noWrite=programs().length===0&&exercises().length===0&&reports().length===0&&reportOptIn&&!reportOptIn.checked;
+      const reviewed=root().querySelector('.fitness-review').textContent.includes(program.title)&&!root().querySelector('.fitness-ai-source-disclosure').open&&root().querySelector('.fitness-ai-review-actions button:last-child').textContent.trim()==='Cancel';
       const group=root().querySelector('[data-review-group="aiNewCards"]');
       const compact=Boolean(group&&!group.open);
       group.open=true;
       const groupContent=group.textContent.includes('Push-ups');
       button('Cancel',root().querySelector('.fitness-review')).click();
-      const cancelled=!root().querySelector('.fitness-review')&&input().value===markdown&&programs().length===0;
+      const cancelled=!root().querySelector('.fitness-review')&&input().value===markdown&&programs().length===0&&root().querySelector('.fitness-ai-source-disclosure').open;
       button('Review response').click();
       await waitUntil({message:'Review after cancellation missing',predicate:()=>Boolean(root().querySelector('.fitness-review'))});
       const staleButton=button('Import selected changes',root().querySelector('.fitness-review'));
+      root().querySelector('.fitness-ai-source-disclosure').open=true;
       set('invalid edited Markdown');
       staleButton.click();
       const invalidated=!root().querySelector('.fitness-review')&&programs().length===0&&exercises().length===0;
@@ -356,9 +359,71 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       const data=await app.vault.read(programs()[0]);
       const restored=JSON.parse(data.match(/\x60{3}fitness-plan\s*\n([\s\S]*?)\n\x60{3}/)[1]);
       const cardText=await app.vault.read(exercises()[0]);
-      return {separate,localizedFile,dropped,compact,groupContent,cancelled,noWrite,reviewed,invalidated,invalidNoWrite,imported:restored.id===program.id&&restored.title===program.title,count:programs().length,card:exercises().length===1&&cardText.includes('Technique from AI')&&restored.days[0].blocks[0].exercises[0].exerciseId==='import-push'};
+      return {separate,localizedFile,dropped,compact,groupContent,cancelled,noWrite,reviewed,invalidated,invalidNoWrite,imported:restored.id===program.id&&restored.title===program.title,count:programs().length,reportNotSaved:reports().length===0,card:exercises().length===1&&cardText.includes('Technique from AI')&&restored.days[0].blocks[0].exercises[0].exerciseId==='import-push'};
     });
-    expect(result).toEqual({separate:true,localizedFile:true,dropped:true,compact:true,groupContent:true,cancelled:true,noWrite:true,reviewed:true,invalidated:true,invalidNoWrite:true,imported:true,count:1,card:true});
+    expect(result).toEqual({separate:true,localizedFile:true,dropped:true,compact:true,groupContent:true,cancelled:true,noWrite:true,reviewed:true,invalidated:true,invalidNoWrite:true,imported:true,count:1,reportNotSaved:true,card:true});
+  });
+
+
+  it('saves an explicitly confirmed AI report and opens the resulting Markdown note', async () => {
+    const result=await run(async ({app,lib:{waitUntil}})=>{
+      const plugin=app.plugins.plugins['fitness-tracker'];
+      const dirs={programsFolder:'E2E-reports/programs',resultsFolder:'E2E-reports/results',exercisesFolder:'E2E-reports/exercises',reportsFolder:'E2E-reports/reports'};
+      Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:'',programCycleStartDates:{}});
+      await plugin.saveSettings();
+      await plugin.openFitnessView();
+      const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0]?.view;
+      await view.refresh();
+      const root=()=>view.containerEl.querySelector('.fitness-root');
+      const button=(text,container=root())=>[...container.querySelectorAll('button')].find(b=>b.textContent.trim()===text);
+      const review=()=>root().querySelector('.fitness-review');
+      const sourceDisclosure=()=>root().querySelector('.fitness-ai-source-disclosure');
+      const saveButton=()=>button('Save report',review());
+      const reports=()=>app.vault.getMarkdownFiles().filter(f=>f.path.startsWith(dirs.reportsFolder+'/'));
+      button('Work with AI',root().querySelector('.fitness-tabs')).click();
+      await waitUntil({message:'AI navigation missing',predicate:()=>Boolean(root().querySelector('[data-ai-mode="import"]'))});
+      if(root().querySelector('[data-ai-mode="import"]').getAttribute('aria-pressed')!=='true')root().querySelector('[data-ai-mode="import"]').click();
+      await waitUntil({message:'AI form missing',predicate:()=>Boolean(button('Review response'))});
+      const fence=String.fromCharCode(96).repeat(3);
+      const body='## Analysis\n\nSynthetic **recommendations**.\n\n- First\n- Second\n\n> Quoted text\n\n| Exercise | Sets |\n| --- | --- |\n| Push | 3 |\n';
+      const markdown=['---','ft_type: fitness_exchange','ft_schema: 2','task: analyze','---','',fence+'fitness-report',JSON.stringify({title:'Test report',body}),fence,''].join('\n');
+      const set=text=>{const el=root().querySelector('textarea');el.value=text;el.dispatchEvent(new Event('input',{bubbles:true}));};
+      const check=async()=>{button('Review response').click();await waitUntil({message:'Report review missing',predicate:()=>Boolean(review())});};
+      set(markdown);
+      await check();
+      const formatted=review().querySelector('.fitness-ai-report-markdown');
+      const initial=!review().querySelector('.fitness-ai-save-report')&&!saveButton().disabled&&review().textContent.includes(dirs.reportsFolder)&&!sourceDisclosure().open&&reports().length===0;
+      const enabled=formatted.querySelector('h4')?.textContent==='Analysis'&&formatted.querySelector('strong')?.textContent==='recommendations'&&formatted.querySelectorAll('li').length===2&&!!formatted.querySelector('blockquote')&&formatted.querySelector('table td')?.textContent==='Push'&&review().querySelector('.fitness-ai-review-actions button:last-child').textContent.trim()==='Cancel';
+      button('Cancel',review()).click();
+      const cancelled=!review()&&reports().length===0&&sourceDisclosure().open;
+      const dangerous='<img src="https://invalid.invalid/no-request" onerror="alert(1)">\n\n![[private-note]]\n\n[link](https://invalid.invalid/)\n\n'+fence+'dataviewjs\nthrow Error("Never run");\n'+fence;
+      set(markdown.replace(JSON.stringify({title:'Test report',body}),JSON.stringify({title:'Test report',body:dangerous})));
+      await check();
+      const inert=review().querySelector('.fitness-ai-report-markdown');
+      const reset=!inert.querySelector('img,a,iframe,script,object,embed,svg,video,audio')&&inert.textContent.includes('<img src=')&&inert.textContent.includes('![[private-note]]')&&inert.querySelector('pre code')?.textContent.includes('Never run')&&reports().length===0;
+      const stale=saveButton();
+      sourceDisclosure().open=true;
+      set(markdown);
+      stale.click();
+      const invalidated=!review()&&reports().length===0;
+      plugin.settings.reportsFolder=dirs.programsFolder;
+      await check();
+      const unavailable=saveButton().disabled&&review().textContent.includes('Report storage is unavailable')&&getComputedStyle(saveButton()).backgroundColor!==getComputedStyle(button('Review response')).backgroundColor;
+      button('Cancel',review()).click();
+      plugin.settings.reportsFolder=dirs.reportsFolder;
+      await check();
+      const save=saveButton();save.click();save.click();
+      await waitUntil({message:'Saved report confirmation missing',predicate:()=>reports().length===1&&Boolean(root().querySelector('.fitness-ai-report-saved'))});
+      const saved=root().querySelector('.fitness-ai-report-saved');
+      const path=reports()[0].path;
+      const source=await app.vault.read(reports()[0]);
+      const stillAi=root().querySelector('[data-ai-mode="import"]').getAttribute('aria-pressed')==='true'&&saved.textContent.includes(path)&&root().querySelector('textarea').value==='';
+      const noOtherWrites=app.vault.getMarkdownFiles().filter(f=>Object.values(dirs).some(dir=>f.path.startsWith(dir+'/'))).length===1;
+      button('Open note',saved).click();
+      await waitUntil({message:'Saved note did not open',predicate:()=>app.workspace.getActiveFile()?.path===path});
+      return {initial,enabled,cancelled,reset,invalidated,unavailable,stillAi,noOtherWrites,content:source.includes('type: fitness-ai-report')&&source.includes('task: analyze')&&source.endsWith(body),count:reports().length};
+    });
+    expect(result).toEqual({initial:true,enabled:true,cancelled:true,reset:true,invalidated:true,unavailable:true,stillAi:true,noOtherWrites:true,content:true,count:1});
   });
 
   it('downloads actual AI ZIPs locally and consumes health consent once', async () => {

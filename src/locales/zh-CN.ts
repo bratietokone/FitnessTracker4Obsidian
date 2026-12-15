@@ -6,6 +6,7 @@ export const ZH_CN: Record<TranslationKey, string> = {
   english: 'English', spanish: 'Español', russian: 'Русский', chinese: '简体中文',
   folders: '存储文件夹',
   programs: '训练计划', results: '训练结果', exercises: '动作',
+  reports: 'AI 报告',
   folderHelp: '相对于仓库根目录的文件夹，不允许向上遍历。',
   invalidFolder: '文件夹路径无效。',
   sameDayPolicy: '同一天重复保存训练',

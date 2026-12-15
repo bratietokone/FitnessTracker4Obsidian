@@ -46,7 +46,7 @@ test('resolves Obsidian languages, English fallback and manual override', () => 
 });
 test('all supported languages have nonempty translations', () => {
   for (const locale of ['en', 'es', 'ru', 'zh-CN']) {
-    for (const key of ['language', 'folders', 'programs', 'results', 'exercises', 'openCommand']) {
+    for (const key of ['language', 'folders', 'programs', 'results', 'exercises', 'reports', 'openCommand']) {
       const translation = t(locale, key);
       assert.ok(typeof translation === 'string' && translation.trim().length > 0, locale + ':' + key);
     }

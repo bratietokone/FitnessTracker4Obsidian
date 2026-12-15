@@ -26,7 +26,7 @@ function fixture(configDir='Storage/Config'){
     getAbstractFileByPath:path=>files.get(path)??null,
     read:touch('read'),create:touch('create'),createFolder:touch('createFolder'),
     modify:touch('modify'),process:touch('process')};
-  const dirs={programsFolder:'Storage/programs',resultsFolder:'Storage/results',exercisesFolder:'Storage/exercises'};
+  const dirs={programsFolder:'Storage/programs',resultsFolder:'Storage/results',exercisesFolder:'Storage/exercises',reportsFolder:'Storage/reports'};
   const fileManager={trashFile:touch('trashFile')};
   const repo=new FitnessRepository({vault,fileManager},()=>dirs);
   return {repo,dirs,files,calls,vault,fileManager};
@@ -323,4 +323,46 @@ test('exercise deletion checks current programs, history confirmation, measureme
   assert.equal(files.has(file.path),false);
   assert.equal(files.has(r.path),true);
   assert.equal(files.has(attachment.path),true);
+});
+
+test('AI reports are independent Markdown notes with locally assigned identity and preserved body',async()=>{
+  const {repo,dirs,files,vault}=writableFixture();
+  const report={title:'../Отчёт: тренировки\n---',body:'## Анализ\n\nТекст отчёта.\n\n- Рекомендации\n'};
+  const one=await repo.saveAiReport(report,'analyze',dirs.reportsFolder);
+  const two=await repo.saveAiReport(report,'analyze',dirs.reportsFolder);
+  assert.notEqual(one.path,two.path);
+  assert.match(one.path,/^Storage\/reports\/\d{4}-\d{2}-\d{2}-report-[a-zA-Z0-9-]+\.md$/);
+  const source=await vault.read(one);
+  const match=/^---\n([\s\S]*?)\n---\n\n([\s\S]*)$/.exec(source);
+  const metadata=YAML.parse(match[1]);
+  assert.equal(metadata.type,'fitness-ai-report');assert.equal(metadata.schema_version,1);
+  assert.equal(metadata.title,report.title);assert.equal(metadata.task,'analyze');
+  assert.ok(Number.isFinite(Date.parse(metadata.created_at)));
+  assert.equal(match[2],report.body);
+  assert.ok(files.has(one.path));assert.ok(files.has(two.path));
+  assert.deepEqual(await repo.readPrograms(),[]);assert.deepEqual(await repo.readResults(),[]);assert.deepEqual(await repo.readExercises(),[]);
+});
+test('report storage rejects unsafe and overlapping paths without disabling other storage',async()=>{
+  for(const path of ['../outside','Storage/Config/private','Storage/programs','storage/RESULTS/nested','Storage/exercises/attachments','Storage']){
+    const {repo,dirs,calls}=fixture();
+    dirs.reportsFolder=path;
+    assert.equal(repo.storageReady(),true);
+    await assert.rejects(repo.saveAiReport({title:'Report',body:'Body'},'analyze',path),/Invalid storage folder|separate/);
+    assert.deepEqual(calls,[]);
+  }
+});
+test('report storage rejects invalid text and changes of destination before writing',async()=>{
+  const {repo,dirs,files,vault}=writableFixture();
+  const count=files.size;
+  await assert.rejects(repo.saveAiReport({title:'',body:'Body'},'analyze',dirs.reportsFolder),/Invalid report/);
+  await assert.rejects(repo.saveAiReport({title:'Report',body:'Body'},'analyze','Other/reports'),/folder changed/);
+  assert.equal(files.size,count);
+  const createFolder=vault.createFolder;
+  vault.createFolder=async path=>{
+    const folder=await createFolder(path);
+    dirs.reportsFolder='Other/reports';
+    return folder;
+  };
+  await assert.rejects(repo.saveAiReport({title:'Report',body:'Body'},'analyze','Storage/reports'),/folder changed/);
+  assert.ok([...files.values()].every(file=>file instanceof TFolder));
 });

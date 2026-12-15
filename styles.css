@@ -851,3 +851,46 @@
 @container fitness-pane (max-width:480px) {
   .fitness-ai-options .fitness-checkbox { min-height:44px; }
 }
+
+/* Optional report selection and saved-note confirmation reuse neutral AI surfaces. */
+.fitness-ai-report-choice { margin:10px 0; min-width:0; overflow-wrap:anywhere; }
+.fitness-ai-report-choice > p,.fitness-ai-report-saved > p { margin:4px 0 8px; overflow-wrap:anywhere; }
+.fitness-ai-report-choice .fitness-checkbox { min-height:44px; }
+.fitness-ai-report-choice input { flex:none; }
+.fitness-ai-report-saved { margin:0 0 12px; padding:10px; min-width:0; border-radius:9px; background:var(--background-primary); }
+.fitness-ai-report-saved-heading { display:flex; align-items:center; gap:8px; }
+.fitness-ai-report-saved-heading .fitness-action-icon { color:var(--color-green); }
+
+/* Neutral disabled controls across workspace and plugin dialogs. */
+.fitness-root button.fitness-btn:disabled,
+.fitness-dialog-actions button:disabled,
+.fitness-program-editor button.fitness-btn:disabled {
+  background:var(--background-secondary)!important;
+  color:var(--text-faint)!important;
+  border-color:var(--background-modifier-border)!important;
+  box-shadow:none!important;
+  opacity:1;
+  cursor:not-allowed;
+}
+.fitness-root button.fitness-btn:disabled .fitness-action-icon,
+.fitness-dialog-actions button:disabled .fitness-action-icon,
+.fitness-program-editor button.fitness-btn:disabled .fitness-action-icon { color:inherit!important; }
+.fitness-ai-source-disclosure { min-width:0; }
+.fitness-ai-source-disclosure[open] > .fitness-ai-review-summary::after { transform:rotate(45deg); }
+.fitness-ai-source-body { padding:8px 0 0; min-width:0; }
+.fitness-ai-source-verified { display:flex; align-items:center; gap:5px; font-size:.8rem; color:var(--text-muted); }
+.fitness-ai-source-verified[hidden] { display:none; }
+.fitness-ai-source-verified .fitness-action-icon { color:var(--color-green); }
+.fitness-ai-report-destination { display:flex; align-items:center; gap:8px; padding:8px 0; min-width:0; }
+.fitness-ai-report-destination .fitness-ai-review-label { gap:3px; }
+.fitness-ai-report-markdown { font-size:.9rem; line-height:1.55; min-width:0; overflow-wrap:anywhere; }
+.fitness-ai-report-markdown h4,.fitness-ai-report-markdown h5,.fitness-ai-report-markdown h6 { font-size:1em; margin:1em 0 .45em; font-weight:600; }
+.fitness-ai-report-markdown p,.fitness-ai-report-markdown ul,.fitness-ai-report-markdown ol,.fitness-ai-report-markdown blockquote { margin:.5em 0; }
+.fitness-ai-report-markdown ul,.fitness-ai-report-markdown ol { padding-inline-start:1.45em; }
+.fitness-ai-report-markdown blockquote { border-inline-start:2px solid var(--background-modifier-border-hover); padding-inline-start:10px; color:var(--text-muted); }
+.fitness-ai-report-markdown pre { white-space:pre-wrap; overflow-wrap:anywhere; background:var(--background-secondary); padding:8px; border-radius:6px; }
+.fitness-ai-report-markdown code { font-family:var(--font-monospace); }
+.fitness-ai-report-table { max-width:100%; overflow-x:auto; }
+.fitness-ai-report-table table { width:100%; border-collapse:collapse; }
+.fitness-ai-report-table th,.fitness-ai-report-table td { border:1px solid var(--background-modifier-border); padding:5px 8px; text-align:start; vertical-align:top; }
+.fitness-ai-report-table th { background:var(--background-secondary); }

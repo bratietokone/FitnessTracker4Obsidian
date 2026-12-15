@@ -10,6 +10,7 @@ export interface TrackerSettings {
   programsFolder: string;
   resultsFolder: string;
   exercisesFolder: string;
+  reportsFolder: string;
   activeProgramId: string;
   programCycleStartDates: Record<string, string>;
   sameDayPolicy: 'ask' | 'update' | 'create';
@@ -23,6 +24,7 @@ export const DEFAULT_SETTINGS: TrackerSettings = {
   programsFolder: 'Fitness/programs',
   resultsFolder: 'Fitness/results',
   exercisesFolder: 'Fitness/exercises',
+  reportsFolder: 'Fitness/reports',
   activeProgramId: '',
   programCycleStartDates: {},
   sameDayPolicy: 'ask',
@@ -36,7 +38,7 @@ export class TrackerSettingTab extends PluginSettingTab {
   getSettingDefinitions():SettingDefinitionItem[] {
     const locale=resolveLocale(this.tracker.settings.language,getLanguage());
     const label=(key:TranslationKey)=>t(locale,key);
-    const folder=(key:'programsFolder'|'resultsFolder'|'exercisesFolder',title:TranslationKey)=>({
+    const folder=(key:'programsFolder'|'resultsFolder'|'exercisesFolder'|'reportsFolder',title:TranslationKey)=>({
       name:label(title),desc:label('folderHelp'),
       render:(setting:Setting)=>{
         setting.addText(input=>input.setValue(typeof this.tracker.settings[key]==='string'?this.tracker.settings[key]:'')
@@ -79,7 +81,7 @@ export class TrackerSettingTab extends PluginSettingTab {
       },
       {
         type:'group',heading:label('folders'),
-        items:[folder('programsFolder','programs'),folder('resultsFolder','results'),folder('exercisesFolder','exercises')]
+        items:[folder('programsFolder','programs'),folder('resultsFolder','results'),folder('exercisesFolder','exercises'),folder('reportsFolder','reports')]
       }
     ];
   }
