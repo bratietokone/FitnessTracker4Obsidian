@@ -820,7 +820,11 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         q('.fitness-library-next').click();
         const second={count:count(),last:Boolean(q('[data-exercise-id="shared"]'))};
         const search=q('.fitness-library-search');
-        search.value='rare alias';search.dispatchEvent(new Event('input',{bubbles:true}));
+        const searchFor=value=>{search.value=value;search.dispatchEvent(new Event('input',{bubbles:true}));};
+        searchFor('zEbRa');
+        const titleMatch=count()===1&&Boolean(q('[data-exercise-id="shared"]'));
+        const excludedText=['Unique instructions','Custom category','Custom muscle','Custom equipment'].every(value=>{searchFor(value);return count()===0;});
+        searchFor('rare alias');
         const filtered=count()===1&&Boolean(q('[data-exercise-id="shared"]'));
         change(q('.fitness-library-category'),'Custom category');
         change(q('.fitness-library-muscle'),'Custom muscle');
@@ -852,7 +856,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         const modal=document.querySelector('.fitness-exercise-dialog');
         const sameCard=modal.textContent.includes('Zebra exercise')&&Boolean(modal.querySelector('.fitness-exercise-cover img'));
         [...modal.querySelectorAll('button')].find(b=>b.textContent.trim()==='Cancel').click();
-        return {initial,second,filtered,combined,thumbnail,content,used,preserved,usageSort,all,widths,sameCard,unchanged:(await app.vault.read(file))===original};
+        return {initial,second,titleMatch,excludedText,filtered,combined,thumbnail,content,used,preserved,usageSort,all,widths,sameCard,unchanged:(await app.vault.read(file))===original};
       }finally{
         pane.style.width=oldWidth;pane.style.maxWidth=oldMax;
         plugin.settings.libraryPageSize=25;await plugin.saveSettings();
@@ -860,7 +864,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         await waitUntil({message:'Training not restored',predicate:()=>Boolean(q('.fitness-training-selector'))});
       }
     });
-    expect(result).toEqual({initial:{count:25,more:true,first:true},second:{count:2,last:true},filtered:true,combined:true,thumbnail:true,content:true,used:true,preserved:true,usageSort:true,all:true,widths:[true,true,true],sameCard:true,unchanged:true});
+    expect(result).toEqual({initial:{count:25,more:true,first:true},second:{count:2,last:true},titleMatch:true,excludedText:true,filtered:true,combined:true,thumbnail:true,content:true,used:true,preserved:true,usageSort:true,all:true,widths:[true,true,true],sameCard:true,unchanged:true});
   });
 
   it('navigates through More in a narrow pane and restores the desktop destinations', async () => {

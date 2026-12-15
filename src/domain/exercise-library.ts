@@ -29,7 +29,7 @@ export function filterLibrary<T extends LibraryItem>(items:readonly T[],filters:
     (!filters.category||e.category===filters.category)&&
     (!filters.muscle||muscles(e).includes(filters.muscle))&&
     (!filters.equipment||e.equipment.includes(filters.equipment))&&
-    tokens.every(token=>fold([e.title,...e.aliases,e.category??'',...muscles(e),...e.equipment,e.body].join(' ')).includes(token))
+    tokens.every(token=>fold([e.title,...e.aliases].join(' ')).includes(token))
   ).sort((a,b)=>{
     const byTitle=a.exercise.title.localeCompare(b.exercise.title,locale)||a.exercise.id.localeCompare(b.exercise.id);
     switch(filters.sort){
