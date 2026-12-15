@@ -1,0 +1,36 @@
+# AI media exchange — approved design
+
+Approved after PR #4 visual/functional acceptance (2026-12-15/16). This document records the design, not a claim that every feature is implemented.
+
+## User workflow
+- Keep pasted Markdown and .md/.txt imports. ZIP is an optional transport containing the same canonical Markdown v2 response.md and explicitly referenced image attachments. No new response schema, direct AI API, network transfer or extra primary tab.
+- The response archive contains root response.md and attachments/. Technical archive names are portable ASCII. The plugin chooses actual local vault paths; archive paths never control vault writes.
+- One main image per exercise, plus any number of inline images in the Markdown description. No artificial per-card image count limit or separate gallery. Archive limits are independent of native note content.
+- Extend the exercise editor: insert image at cursor in description, choose a local vault image or upload a file; keep main-image controls. Preserve ordinary Obsidian Markdown editing.
+- Accept JPEG/JPG, PNG, WebP, GIF (including animations). AVIF follows compatibility checks. SVG and BMP excluded from automated exchange for now; existing manual image workflow unchanged.
+- Create cards with proposed images only after confirmation; for existing cards retain the existing main image by default, show comparison and explicit add/replace decision. Missing image fields do not change existing image. Preserve unrelated properties, stable IDs and history. Never delete old files automatically. Reuse identical local image bytes by content hash, scoped to approved storage; verify actual equality before reuse. No automatic orphan cleanup.
+- Preview compact thumbnails with expandable detail, side-by-side comparison when space permits, stacked on narrow panes. Use existing theme-native UI, localized labels (en/es/ru/zh-CN), Cancel last/right, disabled controls neutral. Show file count/size and actual destination. No writes before confirmation; one-use review; revalidate destinations and original files; report partial completed paths on failure.
+
+## Export
+Library none/short/full as already approved. Independent opt-in images off by default, enabled only when library included, regardless of short/full. Include only explicitly associated supported local images; no arbitrary vault attachments or remote fetch. Show actual image count, combined bytes and omitted/unsupported items. Rewrite only exported image references, never source notes; technical names and mapping must be deterministic and unambiguous. Preserve existing per-export health consent and task defaults.
+
+## Approved exchange limits
+- Compressed ZIP: 100 MiB.
+- Total inflated bytes: 150 MiB.
+- Single image: 10 MiB.
+- Image dimensions: 16 megapixels (also bound animated-frame decoding resources before preview).
+- Attachments: 200.
+- Markdown response: 1 MiB.
+
+Enforce declared and actual inflated limits during extraction, CRC/structure checks, allowed entry names/types, duplicate/case collisions, no traversal, nested archives, encrypted entries, symlinks, unsupported methods or filesystem extraction. Validate actual image format, dimensions and decoding safety, and resolve only explicit references before enabling preview or saving. Do not fetch URLs. Unreferenced or missing attachments need explicit validation policy; fail closed rather than silently save unreviewed content. Inert preview is not a security guarantee for normal Obsidian rendering after saving.
+
+## Implementation stages
+1. Bounded ZIP transport reader and hostile archive tests, pure in-memory module.
+2. Actual image format/dimension validation and response v2 media reference model, including inline image references and missing/unreferenced attachments.
+3. Confirmed import storage/deduplication and conflict decisions.
+4. UI integration, safe preview and localized comparison, real Obsidian E2E.
+5. Export selected library images with actual inventory.
+6. Extend exercise editor for inline image insertion; verify desktop/narrow panes, both themes, and real mobile compatibility separately.
+7. Test complete exchange with real AI after profile is filled.
+
+First increment decisions: flat attachments directory (portable single filenames), optional empty directory entry, ordinary single-disk ZIP (STORE/DEFLATE), ASCII names, no ZIP64, no encrypted or self-extracting archives; reject extreme compression ratio over 1000:1 for entries larger than 1 MiB. No new dependency; reuse pinned fflate streaming Inflate. Archive reader only validates transport and extension allowlist; actual image inspection and reference binding remain mandatory before exposing ZIP import. No changes to the existing text-only import or UI yet.
