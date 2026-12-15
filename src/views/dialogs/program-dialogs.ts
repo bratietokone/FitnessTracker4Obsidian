@@ -1,9 +1,9 @@
-import { App, Modal, Notice, TFile, setIcon } from 'obsidian';
+import { App, Modal, Notice, TFile } from 'obsidian';
 import type { FitnessRepository } from '../../domain/repository';
 import { identifier, type TrainingProgram, type Prescription } from '../../domain/types';
 import { validateProgram } from '../../domain/validation';
 import type { ViewText } from '../../locales/view';
-import { actionButton, button, decorativeIcon, field, iconAction } from '../components/controls';
+import { actionButton, button, field, iconAction } from '../components/controls';
 import { exerciseIndex, referencedExercise, attachExercise } from '../../domain/exercise-references';
 import { exerciseKey, type ExerciseCard } from '../../domain/exercise';
 import { muscles } from '../../domain/exercise-library';
@@ -12,6 +12,7 @@ import { openExerciseEditor } from './exercise-editor';
 import { renderExerciseImage } from '../components/exercise-content';
 import { renderPrescriptionFields } from '../components/prescription-fields';
 import { EditorDisclosures, HeadingRenameSession, editableHeading, prescriptionSummary } from '../components/editor-disclosures';
+import { blockTypeAction, reorderAction } from '../components/program-structure-actions';
 
 export async function confirmDeleteProgram(app:App,repo:FitnessRepository,t:ViewText,program:TrainingProgram,file:TFile,activeId:()=>string|null,redraw:()=>Promise<void>):Promise<void> {
     const active=activeId();
@@ -91,6 +92,7 @@ export async function openProgramEditor(app:App,repo:FitnessRepository,t:ViewTex
         onSelected(card);
       },undefined,initialTitle);
     };
+    const moved=(item:object)=>{draw();disclosures.focusAction(item,'.fitness-program-order-menu');};
     const draw=()=>{
       if(closed)return;
       renames.cancel();
@@ -107,18 +109,16 @@ export async function openProgramEditor(app:App,repo:FitnessRepository,t:ViewTex
         const dayLabel=daySummary.createDiv({cls:'fitness-editor-summary-label'});
         editableHeading(dayLabel,daySummary,renames,t('programRenameDay'),t('programConfirmRename'),day.title,v=>{day.title=v;});
         dayLabel.createSpan({cls:'fitness-muted',text:day.kind==='recovery'&&!day.blocks.length?t('recovery'):t('programBlockCount').replace('{count}',String(day.blocks.length))+' · '+t('exerciseCount').replace('{count}',String(day.blocks.reduce((sum,b)=>sum+b.exercises.length,0)))});
+        reorderAction(daySummary,t,draft.days,day,()=>moved(day));
         for(const [blockIndex,block] of day.blocks.entries()){
           const {summary:blockSummary,content:b}=disclosures.section(card,block,'fitness-editor-block',blockIndex===0);
-          const blockIcon=decorativeIcon(blockSummary,block.required?'list-checks':'plus-circle','fitness-program-block-icon');
           const blockLabel=blockSummary.createDiv({cls:'fitness-editor-summary-label'});
           editableHeading(blockLabel,blockSummary,renames,t('programRenameBlock'),t('programConfirmRename'),block.title,v=>{block.title=v;});
-          blockLabel.createSpan({cls:'fitness-muted',text:t('exerciseCount').replace('{count}',String(block.exercises.length))});
-          const label=blockSummary.createEl('label',{cls:'fitness-checkbox fitness-program-block-required'});
-          const box=label.createEl('input',{type:'checkbox'});box.checked=block.required;
-          label.createSpan({text:t('required')});
-          label.addEventListener('click',event=>event.stopPropagation());
-          box.addEventListener('keydown',event=>{if(event.key===' '||event.key==='Enter')event.stopPropagation();});
-          box.addEventListener('change',()=>{block.required=box.checked;setIcon(blockIcon,block.required?'list-checks':'plus-circle');});
+          const blockMeta=blockLabel.createSpan({cls:'fitness-muted fitness-program-block-meta'});
+          const updateBlockMeta=()=>blockMeta.setText(t('exerciseCount').replace('{count}',String(block.exercises.length))+' · '+t(block.required?'required':'optional'));
+          updateBlockMeta();
+          blockTypeAction(blockSummary,t,block.required,required=>{block.required=required;updateBlockMeta();});
+          reorderAction(blockSummary,t,day.blocks,block,()=>moved(block));
           for(const ex of block.exercises){
             const {summary:header,content:exBody}=disclosures.section(b,ex,'fitness-editor-exercise',false);
             header.addClass('fitness-program-exercise-header');
@@ -138,6 +138,7 @@ export async function openProgramEditor(app:App,repo:FitnessRepository,t:ViewTex
               exLabel.createSpan({text:t(ex.exerciseId?'exerciseReferenceMissing':'exerciseLegacyUnlinked'),cls:'fitness-muted fitness-program-missing-link'});
               field(exBody,t('name'),ex.name,v=>{ex.name=v;updateExercise();});
             }
+            reorderAction(header,t,block.exercises,ex,()=>moved(ex));
             renderPrescriptionFields(exBody,t,ex,updateExercise);
             const links=exBody.createDiv({cls:'fitness-row fitness-program-exercise-links'});
             const bind=(selected:ExerciseCard)=>{attachExercise(ex,selected);disclosures.expand(ex);draw();};

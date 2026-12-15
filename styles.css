@@ -622,15 +622,8 @@
 }
 .fitness-program-day > .fitness-editor-summary .fitness-editor-heading-title { font-size:1.04rem; font-weight:650; }
 .fitness-program-editor .fitness-editor-block > .fitness-editor-summary {
-  flex-wrap:wrap; padding:4px 2px; gap:6px 8px; background:var(--background-secondary); border-radius:8px;
+  flex-wrap:nowrap; padding:4px 2px; gap:6px 8px; background:var(--background-secondary); border-radius:8px;
 }
-.fitness-program-block-icon { display:flex; flex:none; color:var(--text-muted); }
-.fitness-program-block-icon svg { width:18px; height:18px; }
-.fitness-program-editor .fitness-program-block-required {
-  display:flex; flex:0 1 auto; align-items:center; gap:6px; margin:0 6px 0 0;
-  min-height:36px; font-size:.82rem; max-width:100%;
-}
-.fitness-program-block-required input { flex:none; margin:0; }
 .fitness-program-editor .fitness-editor-rename { background:transparent; color:var(--text-muted); border:0; flex:none; }
 .fitness-program-editor .fitness-editor-rename[hidden],.fitness-editor-heading-title[hidden] { display:none; }
 .fitness-program-editor .fitness-editor-heading-input {
@@ -704,7 +697,6 @@
   .fitness-program-editor .fitness-program-day > .fitness-editor-summary { padding:8px; }
   .fitness-program-editor .fitness-program-day > .fitness-editor-disclosure-content { padding:6px 8px 8px; }
   .fitness-program-editor .fitness-editor-block { padding-inline-start:6px; }
-  .fitness-program-editor .fitness-program-block-required { flex-basis:100%; margin-inline-start:26px; min-width:0; min-height:44px; }
   .fitness-program-day-number { width:28px; height:28px; }
   .fitness-program-editor button.fitness-action { min-height:44px; }
   .fitness-program-editor button.fitness-icon-action { min-width:44px; }
@@ -739,3 +731,26 @@
   color:var(--text-accent); background:var(--background-modifier-hover);
 }
 .fitness-program-editor button.fitness-editor-rename.is-confirming .fitness-action-icon { color:inherit; }
+
+/* Equal compact header controls; the main/additional state remains readable
+   in text and via the pressed state, not just the accent colour. */
+.fitness-program-editor button.fitness-program-header-action,
+.fitness-program-editor button.fitness-editor-rename {
+  flex:none; box-sizing:border-box; width:var(--fitness-rename-height);
+  min-width:var(--fitness-rename-height); height:var(--fitness-rename-height);
+  min-height:var(--fitness-rename-height); background:transparent; color:var(--text-muted);
+}
+.fitness-program-editor button.fitness-program-header-action:hover:not(:disabled) {
+  background:var(--background-modifier-hover); color:var(--text-normal);
+}
+.fitness-program-editor button.fitness-program-header-action .fitness-action-icon { color:inherit; }
+.fitness-program-editor button.fitness-program-block-type.is-required,
+.fitness-program-editor button.fitness-program-block-type.is-required:hover:not(:disabled) {
+  color:var(--text-accent); background:color-mix(in srgb,var(--interactive-accent) 12%,transparent);
+}
+.fitness-program-editor button.fitness-editor-rename.is-confirming {
+  color:var(--text-accent); background:var(--background-modifier-hover);
+}
+@container fitness-program-form (max-width:480px) {
+  .fitness-program-editor .fitness-editor-disclosure > .fitness-editor-summary { gap:4px; }
+}

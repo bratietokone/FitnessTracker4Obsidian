@@ -12,6 +12,10 @@ export class EditorDisclosures {
     this.rendered.clear();
   }
   expand(key:object):void{this.states.set(key,true);const details=this.rendered.get(key);if(details)details.open=true;}
+  focusAction(key:object,selector:string):void {
+    const action=this.rendered.get(key)?.querySelector<HTMLElement>(':scope > summary > '+selector);
+    if(action){action.focus({preventScroll:true});action.scrollIntoView({block:'nearest',inline:'nearest'});}
+  }
   section(parent:HTMLElement,key:object,cls:string,defaultOpen:boolean):{details:HTMLDetailsElement;summary:HTMLElement;content:HTMLElement}{
     const details=parent.createEl('details',{cls:cls+' fitness-editor-disclosure'});
     details.open=this.states.get(key)??defaultOpen;
