@@ -19,7 +19,7 @@ During approved AI import, create new cards and reuse existing stable IDs; possi
 1. Data model, parser and safe repository foundation (read existing cards by metadata; create new cards without overwrite; no migration).
 2. Read-only library view, navigation, dynamic filters, sort and pagination, detail and shared preview.
 3. Create/edit/delete UI and safe updates/media attachment handling.
-4. Program editor integration and reference handling.
+4. Program editor integration and reference handling: choose existing or create independently saved cards; explicit stable links, separate prescription IDs and load, preserve legacy references without forced migration. Resolve current names for training and new snapshots, never rewrite existing results. Structured AI targets remain intact.
 5. AI import/export integration, separately discuss contract.
 6. Voluntary control measurements and measured progress charts.
 Each increment requires CI, installed Obsidian E2E and maintainer acceptance where applicable; no merge or release without explicit approval.

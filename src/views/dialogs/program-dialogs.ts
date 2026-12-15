@@ -1,9 +1,16 @@
 import { App, Modal, Notice, TFile } from 'obsidian';
 import type { FitnessRepository } from '../../domain/repository';
-import { identifier, type TrainingProgram } from '../../domain/types';
+import { identifier, type TrainingProgram, type Prescription } from '../../domain/types';
 import { validateProgram } from '../../domain/validation';
 import type { ViewText } from '../../locales/view';
-import { button, field } from '../components/controls';
+import { actionButton, button, field } from '../components/controls';
+import { exerciseIndex, referencedExercise, attachExercise } from '../../domain/exercise-references';
+import { exerciseKey, type ExerciseCard } from '../../domain/exercise';
+import { muscles } from '../../domain/exercise-library';
+import { ExercisePicker } from './exercise-picker';
+import { openExerciseEditor } from './exercise-editor';
+import { renderExerciseImage } from '../components/exercise-content';
+import { renderPrescriptionFields } from '../components/prescription-fields';
 
 export async function confirmDeleteProgram(app:App,repo:FitnessRepository,t:ViewText,program:TrainingProgram,file:TFile,activeId:()=>string|null,redraw:()=>Promise<void>):Promise<void> {
     const active=activeId();
@@ -49,12 +56,38 @@ export async function askText(app:App,cancelLabel:string,title:string,value:stri
 
 export async function openProgramEditor(app:App,repo:FitnessRepository,t:ViewText,program:TrainingProgram,file:TFile,redraw:()=>Promise<void>):Promise<void>{
     const draft:TrainingProgram=JSON.parse(JSON.stringify(program));
-    const modal=new Modal(app);
-    modal.modalEl.addClass('fitness-editor-dialog');
+    const folder=repo.getFolder('exercisesFolder');
+    let cards=await repo.readExercises();
+    let index=exerciseIndex(cards.map(entry=>entry.exercise));
+    let closed=false,saving=false;
+    const modal=new class extends Modal {onClose():void{closed=true;this.contentEl.empty();}}(app);
+    modal.modalEl.addClass('fitness-editor-dialog','fitness-program-editor');
     modal.setTitle(t('edit')+': '+program.title);
     const container=modal.contentEl;
     container.addClass('fitness-editor-modal');
+    const reloadCards=async()=>{
+      if(repo.getFolder('exercisesFolder')!==folder)throw new Error('Exercise storage folder changed');
+      cards=await repo.readExercises();index=exerciseIndex(cards.map(entry=>entry.exercise));
+    };
+    const chooseCard=async(onSelected:(card:ExerciseCard)=>void)=>{
+      await reloadCards();
+      if(closed)return;
+      if(!cards.length){new Notice(t('exerciseLibraryEmpty'));return;}
+      new ExercisePicker(app,t,cards.map(entry=>entry.exercise),card=>{if(!closed)onSelected(card);}).open();
+    };
+    const createCard=async(onSelected:(card:ExerciseCard)=>void,initialTitle='')=>{
+      await reloadCards();if(closed)return;
+      const all=cards.map(entry=>entry.exercise);
+      const unique=(values:string[])=>[...new Set(values.filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+      await openExerciseEditor(app,repo,t,{category:unique(all.map(card=>card.category??'')),muscle:unique(all.flatMap(muscles)),equipment:unique(all.flatMap(card=>card.equipment))},async id=>{
+        if(closed)return;
+        await reloadCards();const card=index.get(exerciseKey(id));
+        if(!card)throw new Error('Created exercise not found');
+        onSelected(card);
+      },undefined,initialTitle);
+    };
     const draw=()=>{
+      if(closed)return;
       container.empty();container.createEl('h3',{text:t('edit')+': '+draft.title});
       field(container,t('programTitle'),draft.title,v=>draft.title=v);
       field(container,t('description'),draft.description||'',v=>draft.description=v,true);
@@ -69,13 +102,30 @@ export async function openProgramEditor(app:App,repo:FitnessRepository,t:ViewTex
           box.addEventListener('change',()=>block.required=box.checked);
           for(const ex of block.exercises){
             const exRow=b.createDiv({cls:'fitness-editor-exercise'});
-            field(exRow,t('name'),ex.name,v=>ex.name=v);
-            field(exRow,t('sets'),String(ex.sets||''),v=>{ex.sets=Number(v)||undefined;});
-            field(exRow,t('reps'),ex.reps||'',v=>ex.reps=v);
-            field(exRow,t('duration'),String(ex.durationMinutes||''),v=>{ex.durationMinutes=Number(v)||undefined;});
-            button(exRow,t('remove'),()=>{block.exercises=block.exercises.filter(e=>e!==ex);draw();});
+            const card=referencedExercise(ex,index);
+            const identity=exRow.createDiv({cls:'fitness-program-exercise-identity'});
+            if(card){
+              const entry=cards.find(item=>item.exercise===card);
+              if(entry)renderExerciseImage(identity,app,card,entry.file,true);
+              const label=identity.createDiv({cls:'fitness-program-exercise-label'});
+              label.createEl('strong',{text:card.title});
+              label.createSpan({text:t('exerciseLinked'),cls:'fitness-muted'});
+            }else{
+              field(identity,t('name'),ex.name,v=>ex.name=v);
+              identity.createEl('p',{text:t(ex.exerciseId?'exerciseReferenceMissing':'exerciseLegacyUnlinked'),cls:'fitness-muted'});
+            }
+            const links=exRow.createDiv({cls:'fitness-row fitness-program-exercise-links'});
+            const bind=(selected:ExerciseCard)=>{attachExercise(ex,selected);draw();};
+            actionButton(links,t(card?'exerciseChangeLink':'exerciseSelectFromLibrary'),'library',()=>chooseCard(bind),'fitness-program-select-exercise');
+            if(!card)actionButton(links,t('exerciseCreateAndLink'),'plus',()=>createCard(bind,ex.name),'fitness-program-create-link');
+            renderPrescriptionFields(exRow,t,ex);
+            actionButton(exRow,t('remove'),'x',()=>{block.exercises=block.exercises.filter(e=>e!==ex);draw();},'fitness-program-remove-prescription');
           }
-          button(b,t('addExercise'),()=>{block.exercises.push({id:identifier('exercise'),name:'Exercise'});draw();});
+          const add=b.createDiv({cls:'fitness-row fitness-program-add-exercise'});
+          const append=(card:ExerciseCard)=>{const ex:Prescription={id:identifier('prescription'),name:card.title,exerciseId:card.id};block.exercises.push(ex);draw();};
+          actionButton(add,t('exerciseSelectFromLibrary'),'library',()=>chooseCard(append),'fitness-program-add-existing');
+          actionButton(add,t('exerciseCreateAndLink'),'plus',()=>createCard(append),'fitness-program-add-new');
+          add.createEl('p',{text:t('exerciseCreateIndependentHint'),cls:'fitness-muted'});
           button(b,t('remove'),()=>{day.blocks=day.blocks.filter(it=>it!==block);draw();});
         }
         button(card,t('addBlock'),()=>{day.blocks.push({id:identifier('block'),title:t('main'),required:true,exercises:[]});draw();});
@@ -83,14 +133,27 @@ export async function openProgramEditor(app:App,repo:FitnessRepository,t:ViewTex
       }
       button(container,t('addDay'),()=>{draft.days.push({id:identifier('day'),title:t('day'),blocks:[]});draw();});
       const footer=container.createDiv({cls:'fitness-row fitness-dialog-actions'});
-      button(footer,t('save'),async()=>{
+      const save=button(footer,t('save'),async()=>{
+        if(saving||closed)return;
         const check=validateProgram(draft);
         if(!check.ok) {new Notice(check.errors.join('; '));return;}
-        draft.version=program.version+1;
-        await repo.saveProgram(draft,file,program);
-        modal.close();new Notice(t('programSaved'));await redraw();
+        saving=true;save.disabled=true;
+        try{
+          await reloadCards();
+          if(closed)return;
+          const original=new Map(program.days.flatMap(day=>day.blocks.flatMap(block=>block.exercises.map(ex=>[JSON.stringify([day.id,ex.id]),ex] as const))));
+          for(const day of draft.days)for(const block of day.blocks)for(const ex of block.exercises){
+            const prior=original.get(JSON.stringify([day.id,ex.id]));
+            const card=referencedExercise(ex,index);
+            if(ex.exerciseId&&ex.exerciseId!==prior?.exerciseId&&!card)throw new Error(t('exerciseReferenceMissing'));
+            if(card)attachExercise(ex,card);
+          }
+          draft.version=program.version+1;
+          await repo.saveProgram(draft,file,program);
+          modal.close();new Notice(t('programSaved'));await redraw();
+        }finally{saving=false;save.disabled=false;}
       },'fitness-primary');
-      button(footer,t('cancel'),()=>modal.close());
+      button(footer,t('cancel'),()=>{if(!saving)modal.close();});
     };
     draw();modal.open();
   }

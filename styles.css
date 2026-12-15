@@ -594,3 +594,19 @@
 .fitness-exercise-editor-description { min-height:170px; resize:vertical; }
 .fitness-exercise-editor .fitness-exercise-upload { width:100%; height:auto; }
 .is-mobile .fitness-exercise-editor button { min-height:44px; }
+
+/* Linked exercise identity and program-specific load are separate groups. */
+.fitness-program-editor .fitness-editor-exercise { display:flex; flex-direction:column; gap:8px; padding:10px; }
+.fitness-program-exercise-identity { display:flex; align-items:center; gap:10px; flex-wrap:wrap; min-width:0; }
+.fitness-program-exercise-identity .fitness-field { flex:1 1 180px; }
+.fitness-program-exercise-identity .fitness-muted { overflow-wrap:anywhere; }
+.fitness-program-exercise-label { flex:1; min-width:0; display:flex; flex-direction:column; gap:4px; overflow-wrap:anywhere; }
+.fitness-program-exercise-identity .fitness-library-thumb { width:52px; height:52px; }
+.fitness-program-exercise-links,.fitness-program-add-exercise { display:flex; flex-wrap:wrap; gap:6px; }
+.fitness-program-add-exercise p { flex-basis:100%; margin:0; }
+.fitness-program-load-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.fitness-program-load-fields .fitness-field { min-width:0; }
+.fitness-program-load-fields .fitness-field:nth-child(5),.fitness-program-target-hint { grid-column:1/-1; }
+.fitness-program-load-fields .fitness-field input,.fitness-program-load-fields .fitness-field textarea { max-width:100%; min-width:0; }
+.fitness-program-editor button.fitness-action { min-height:36px; max-width:100%; white-space:normal; }
+.is-mobile .fitness-program-editor button.fitness-action { min-height:44px; }

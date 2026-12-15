@@ -63,10 +63,10 @@ function listInput(parent:HTMLElement,t:ViewText,label:string,initial:string[],s
   return ()=>[...new Set([...values,input.value.trim()].filter(Boolean))];
 }
 
-export async function openExerciseEditor(app:App,repo:FitnessRepository,t:ViewText,suggestions:Suggestions,redraw:(id:string)=>Promise<void>,existing?:{file:TFile;exercise:ExerciseCard}):Promise<void> {
+export async function openExerciseEditor(app:App,repo:FitnessRepository,t:ViewText,suggestions:Suggestions,redraw:(id:string)=>Promise<void>,existing?:{file:TFile;exercise:ExerciseCard},initialTitle=''):Promise<void> {
   const folder=repo.getFolder('exercisesFolder');
   let expected:string|undefined;
-  let card:ExerciseCard={id:identifier('exercise'),title:'',aliases:[],primaryMuscles:[],secondaryMuscles:[],equipment:[],body:''};
+  let card:ExerciseCard={id:identifier('exercise'),title:initialTitle,aliases:[],primaryMuscles:[],secondaryMuscles:[],equipment:[],body:''};
   if(existing){
     repo.assertFileInFolder(existing.file,'exercisesFolder');
     expected=await app.vault.read(existing.file);

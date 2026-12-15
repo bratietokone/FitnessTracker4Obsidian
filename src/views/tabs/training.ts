@@ -10,6 +10,7 @@ import type { ProgramEntry, ProgramSelection } from '../types';
 import type { SessionController } from '../session-controller';
 import { button, field, choose, section, decorativeIcon } from '../components/controls';
 import { openExerciseDialog } from '../dialogs/exercise-dialog';
+import { exerciseIndex, resolveWorkoutExercises } from '../../domain/exercise-references';
 
 interface TrainingHost {
   app:App;
@@ -59,7 +60,13 @@ export class TrainingTab {
     const manual=this.host.session.manualWorkoutSelection;
     const manualWorkout=manual?.programId===program.id&&manual.date===today?
       program.days.find(d=>d.id===manual.workoutId):undefined;
-    const workout=manualWorkout||scheduledWorkout;
+    const selectedWorkout=manualWorkout||scheduledWorkout;
+    // Unavailable/invalid library must not prevent a planned workout or result recording.
+    let workout=selectedWorkout;
+    try{
+      const cards=await this.host.repo.readExercises();
+      workout=resolveWorkoutExercises(selectedWorkout,exerciseIndex(cards.map(entry=>entry.exercise)));
+    }catch(error){new Notice(String(error));}
     const select=top.createDiv({cls:'fitness-cycle-picker'});
     const tiles=select.createDiv({cls:'fitness-day-tiles',attr:{role:'group','aria-label':this.host.t('chooseDay')}});
     program.days.forEach((day,index)=>{
@@ -85,7 +92,7 @@ export class TrainingTab {
       select.createEl('p',{text:this.host.t('cycleFuture'),cls:'fitness-hint'});
     }
     const heading=root.createDiv({cls:'fitness-page-heading'});
-    heading.createEl('p',{text:this.host.t('day')+' '+(program.days.indexOf(workout)+1)+' / '+program.days.length,cls:'fitness-workout-eyebrow'});
+    heading.createEl('p',{text:this.host.t('day')+' '+(program.days.indexOf(selectedWorkout)+1)+' / '+program.days.length,cls:'fitness-workout-eyebrow'});
     heading.createEl('h3',{text:workout.title});
     if(workout.notes)heading.createEl('p',{text:workout.notes,cls:'fitness-muted'});
     if(workout.kind==='recovery' && workout.blocks.length===0){

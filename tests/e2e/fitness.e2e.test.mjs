@@ -937,6 +937,71 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
     expect(result).toEqual({created:true,edited:true,deleted:true,attachmentRetained:true,trashed:true});
   });
 
+  it('links shared library exercises to programs and snapshots current titles without rewriting history',async()=>{
+    const result=await run(async ({app,lib:{waitUntil}})=>{
+      const plugin=app.plugins.plugins['fitness-tracker'];
+      const dirs={programsFolder:'E2E-linked/programs',resultsFolder:'E2E-linked/results',exercisesFolder:'E2E-linked/exercises'};
+      for(const path of ['E2E-linked',dirs.programsFolder,dirs.resultsFolder,dirs.exercisesFolder])await app.vault.createFolder(path);
+      const card=await app.vault.create(dirs.exercisesFolder+'/renamed.md','---\ntype: fitness-exercise\nexercise_id: shared-link\ntitle: Shared exercise\naliases: [Rare shared]\n---\n\nTechnique.\n');
+      const workout={id:'day-1',title:'Day',blocks:[{id:'main',title:'Main',required:true,exercises:[{id:'legacy',name:'Legacy exercise',sets:2,reps:'5'}]}]};
+      const p={format:'fitness-plan',schemaVersion:1,id:'linked-program',version:1,title:'Linked program',days:[workout]};
+      const fence=String.fromCharCode(96).repeat(3);
+      const serialize=(kind,value)=>fence+kind+'\n'+JSON.stringify(value)+'\n'+fence+'\n';
+      const programFile=await app.vault.create(dirs.programsFolder+'/program.md',serialize('fitness-plan',p));
+      const historic={format:'fitness-result',schemaVersion:1,id:'linked-history',programId:p.id,programVersion:1,workoutId:workout.id,workoutTitle:workout.title,occurredAt:'2025-01-01T10:00:00Z',status:'done',planSnapshot:workout};
+      const historicalText=serialize('fitness-result',historic);
+      const historicalFile=await app.vault.create(dirs.resultsFolder+'/history.md',historicalText);
+      Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:p.id,programCycleStartDates:{},sameDayPolicy:'update'});
+      await plugin.saveSettings();await plugin.openFitnessView();
+      const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0].view;
+      await view.refresh();
+      const pane=view.containerEl.querySelector('.fitness-root');
+      const button=(root,text)=>[...root.querySelectorAll('button')].find(b=>b.textContent.trim()===text);
+      const editor=()=>document.querySelector('.fitness-program-editor');
+      const fill=(el,value)=>{el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));};
+      button(pane,'Programs').click();
+      await waitUntil({message:'Program missing',predicate:()=>Boolean(pane.querySelector('.fitness-program-entry'))});
+      button(pane.querySelector('.fitness-program-entry'),'Edit program').click();
+      await waitUntil({message:'Editor missing',predicate:()=>Boolean(editor()?.querySelector('.fitness-program-add-existing'))});
+      const legacy=editor().querySelector('.fitness-editor-exercise');
+      const legacyRetained=legacy.querySelector('input').value==='Legacy exercise';
+      editor().querySelector('.fitness-program-add-existing').click();
+      await waitUntil({message:'Library picker missing',predicate:()=>Boolean(document.querySelector('.prompt input'))});
+      fill(document.querySelector('.prompt input'),'Rare shared');
+      await waitUntil({message:'Alias did not find card',predicate:()=>[...document.querySelectorAll('.prompt .suggestion-item')].some(item=>item.textContent.includes('Shared exercise'))});
+      [...document.querySelectorAll('.prompt .suggestion-item')].find(item=>item.textContent.includes('Shared exercise')).click();
+      await waitUntil({message:'Linked row missing',predicate:()=>editor()?.querySelectorAll('.fitness-editor-exercise').length===2});
+      const linked=editor().querySelectorAll('.fitness-editor-exercise')[1];
+      fill(linked.querySelector('.fitness-program-sets'),'3');
+      fill(linked.querySelector('.fitness-program-reps'),'8');
+      fill(linked.querySelector('.fitness-program-weight'),'12.5');
+      editor().querySelector('.fitness-program-add-new').click();
+      await waitUntil({message:'New card editor missing',predicate:()=>Boolean(document.querySelector('.fitness-exercise-editor'))});
+      fill(document.querySelector('.fitness-exercise-editor-name'),'New linked exercise');
+      document.querySelector('.fitness-exercise-save').click();
+      await waitUntil({message:'New exercise not attached',predicate:()=>editor()?.querySelectorAll('.fitness-editor-exercise').length===3});
+      button(editor(),'Save result').click();
+      await waitUntil({message:'Program not saved',predicate:()=>!editor()&&pane.querySelector('.fitness-program-entry')?.textContent.includes('v2')});
+      const saved=JSON.parse((await app.vault.read(programFile)).match(/\x60{3}fitness-plan\s*\n([\s\S]*?)\n\x60{3}/)[1]);
+      const rows=saved.days[0].blocks[0].exercises;
+      const linkedCorrect=rows[1].exerciseId==='shared-link'&&rows[1].id!=='shared-link'&&rows[1].sets===3&&rows[1].reps==='8'&&rows[1].weightKg===12.5;
+      const newCorrect=rows[2].name==='New linked exercise'&&rows[2].exerciseId!==rows[2].id&&app.vault.getMarkdownFiles().some(f=>f.path===dirs.exercisesFolder+'/'+rows[2].exerciseId+'.md');
+      const oldProgram=await app.vault.read(programFile);
+      await app.vault.process(card,text=>text.replace('title: Shared exercise','title: Updated shared exercise'));
+      button(pane,'Training').click();
+      await waitUntil({message:'Renamed exercise not shown',predicate:()=>[...pane.querySelectorAll('.fitness-exercise-name')].some(el=>el.textContent==='Updated shared exercise')&&Boolean(pane.querySelector('.fitness-result-buttons button'))});
+      const nameChanged=await app.vault.read(programFile)===oldProgram;
+      pane.querySelector('.fitness-result-buttons button').click();
+      await waitUntil({message:'New session not recorded',predicate:()=>app.vault.getMarkdownFiles().filter(f=>f.path.startsWith(dirs.resultsFolder+'/')).length===2});
+      const newResult=app.vault.getMarkdownFiles().find(f=>f.path.startsWith(dirs.resultsFolder+'/')&&f!==historicalFile);
+      const session=JSON.parse((await app.vault.read(newResult)).match(/\x60{3}fitness-result\s*\n([\s\S]*?)\n\x60{3}/)[1]);
+      const snapshot=session.planSnapshot.blocks[0].exercises[1];
+      const snapshotCorrect=snapshot.name==='Updated shared exercise'&&snapshot.exerciseId==='shared-link'&&snapshot.weightKg===12.5;
+      return {legacyRetained,linkedCorrect,newCorrect,nameChanged,snapshotCorrect,historyIntact:await app.vault.read(historicalFile)===historicalText};
+    });
+    expect(result).toEqual({legacyRetained:true,linkedCorrect:true,newCorrect:true,nameChanged:true,snapshotCorrect:true,historyIntact:true});
+  });
+
   it('navigates through More in a narrow pane and restores the desktop destinations', async () => {
     const result=await run(async ({app,lib:{waitUntil}})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];

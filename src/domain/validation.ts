@@ -64,6 +64,7 @@ export function validateProgram(raw: unknown): Validation {
           if (ex.sets !== undefined && (!Number.isSafeInteger(ex.sets) || (ex.sets as number) < 1 || (ex.sets as number) > 100)) errors.push('Invalid sets for '+ex.id);
           if (ex.reps !== undefined && typeof ex.reps !== 'string') errors.push('Invalid reps for '+ex.id);
           if (ex.durationMinutes !== undefined && (typeof ex.durationMinutes !== 'number' || !Number.isFinite(ex.durationMinutes) || ex.durationMinutes <= 0)) errors.push('Invalid duration');
+          if (ex.weightKg !== undefined && (typeof ex.weightKg !== 'number' || !Number.isFinite(ex.weightKg) || ex.weightKg < 0)) errors.push('Invalid weight');
           if (ex.target !== undefined) {
             if (!isObject(ex.target) || typeof ex.target.type !== 'string' || !['reps','duration','cardio','instruction'].includes(ex.target.type)) errors.push('Invalid target for '+ex.id);
             else validateTarget(ex.target,ex.id,errors);
@@ -116,5 +117,5 @@ export function cloneWorkout(workout: Workout): Workout {
   return JSON.parse(JSON.stringify(workout)) as Workout;
 }
 export function describePrescription(ex: Prescription): string {
-  return [ex.sets ? ex.sets + ' × ' + (ex.reps || '?') : undefined, ex.durationMinutes ? ex.durationMinutes + ' min' : undefined, ex.details].filter(Boolean).join(' · ');
+  return [ex.sets ? ex.sets + ' × ' + (ex.reps || '?') : undefined, ex.durationMinutes ? ex.durationMinutes + ' min' : undefined, ex.weightKg!==undefined ? ex.weightKg + ' kg' : undefined, ex.details].filter(Boolean).join(' · ');
 }
