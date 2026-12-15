@@ -34,3 +34,9 @@ Enforce declared and actual inflated limits during extraction, CRC/structure che
 7. Test complete exchange with real AI after profile is filled.
 
 First increment decisions: flat attachments directory (portable single filenames), optional empty directory entry, ordinary single-disk ZIP (STORE/DEFLATE), ASCII names, no ZIP64, no encrypted or self-extracting archives; reject extreme compression ratio over 1000:1 for entries larger than 1 MiB. No new dependency; reuse pinned fflate streaming Inflate. Archive reader only validates transport and extension allowlist; actual image inspection and reference binding remain mandatory before exposing ZIP import. No changes to the existing text-only import or UI yet.
+
+## Structural media inspection increment
+
+Transport-validated entries are now inspected by format-specific pure functions before any browser decoder. Check actual signatures, basic container boundaries, canvas dimensions, frame rectangles and animation budgets for JPEG, PNG, GIF and WebP (including animated GIF/WebP). Technical conservative limits: 16,384 px per side, 300 frames, and 128 million cumulative canvas pixels per animation. JPEG supports ordinary 8-bit sequential/progressive frames; animated PNG is refused for now, AVIF still deferred. Structural inspection is not pixel decoding, complete format conformance or a security guarantee: compressed image streams and metadata may still be invalid. A separate bounded decoder/preview policy and reference binding remain mandatory before exposing ZIP import. Tests use independently generated synthetic images and malformed fixtures. Existing native image workflow unchanged.
+
+Format references: https://www.w3.org/TR/png/ and https://developers.google.com/speed/webp/docs/riff_container .
