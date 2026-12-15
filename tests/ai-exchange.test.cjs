@@ -168,11 +168,12 @@ test('all session outcomes leave measured values absent unless explicitly record
 });
 
 const {buildAiPackage,buildAiContext}=loadTypescript('src/ai-exchange/ai.ts');
-const {crc32}=require('node:zlib');
+const {crc32,inflateRawSync}=require('node:zlib');
+const {createZip}=loadTypescript('src/ai-exchange/archive.ts');
 const profileFixture={goal:'SYNTHETIC_GOAL',experience:'SYNTHETIC_EXPERIENCE',
   equipment:'SYNTHETIC_EQUIPMENT',schedule:'SYNTHETIC_SCHEDULE',
   preferences:'SYNTHETIC_PREFERENCES',health:'SYNTHETIC_HEALTH'};
-async function inspectZip(blob){
+async function inspectZip(blob,binary=false){
   assert.equal(blob.type,'application/zip');
   const bytes=Buffer.from(await blob.arrayBuffer());
   const end=bytes.length-22;
@@ -186,26 +187,28 @@ async function inspectZip(blob){
   let pos=directoryOffset;
   for(let i=0;i<count;i++){
     assert.equal(bytes.readUInt32LE(pos),0x02014b50);
-    assert.equal(bytes.readUInt16LE(pos+10),0);
-    const crc=bytes.readUInt32LE(pos+16),size=bytes.readUInt32LE(pos+24);
-    assert.equal(bytes.readUInt32LE(pos+20),size);
+    const method=bytes.readUInt16LE(pos+10);
+    assert.ok(method===0||method===8);
+    const crc=bytes.readUInt32LE(pos+16),size=bytes.readUInt32LE(pos+24),compressed=bytes.readUInt32LE(pos+20);
     const nameLen=bytes.readUInt16LE(pos+28),extra=bytes.readUInt16LE(pos+30),comment=bytes.readUInt16LE(pos+32);
     const local=bytes.readUInt32LE(pos+42);
     const name=bytes.subarray(pos+46,pos+46+nameLen).toString('utf8');
-    assert.match(name,/^[a-z-]+\.md$/);
+    if(!binary)assert.match(name,/^[a-z-]+\.md$/);
     assert.equal(files.has(name),false);
     assert.equal(bytes.readUInt32LE(local),0x04034b50);
-    assert.equal(bytes.readUInt16LE(local+8),0);
+    assert.equal(bytes.readUInt16LE(local+8),method);
     assert.equal(bytes.readUInt32LE(local+14),crc);
-    assert.equal(bytes.readUInt32LE(local+18),size);
+    assert.equal(bytes.readUInt32LE(local+18),compressed);
     assert.equal(bytes.readUInt32LE(local+22),size);
     const localNameLen=bytes.readUInt16LE(local+26),localExtra=bytes.readUInt16LE(local+28);
     assert.equal(bytes.subarray(local+30,local+30+localNameLen).toString('utf8'),name);
     const start=local+30+localNameLen+localExtra;
-    assert.ok(start+size<=directoryOffset);
-    const payload=bytes.subarray(start,start+size);
+    assert.ok(start+compressed<=directoryOffset);
+    const packed=bytes.subarray(start,start+compressed);
+    const payload=method===8?inflateRawSync(packed):packed;
+    assert.equal(payload.length,size);
     assert.equal(crc32(payload),crc);
-    files.set(name,payload.toString('utf8'));
+    files.set(name,binary?payload:payload.toString('utf8'));
     pos+=46+nameLen+extra+comment;
   }
   assert.equal(pos,end);
@@ -269,4 +272,21 @@ test('import diff reports metadata and workout reordering, not just changed work
   assert.ok(preview.changes.some(x=>x.includes('Program title')));
   assert.ok(preview.changes.some(x=>x.includes('Program description')));
   assert.ok(preview.changes.some(x=>x.includes('Workout order')));
+});
+
+
+test('ZIP transport compresses text and retains exact binary bytes',async()=>{
+  const text='Техника выполнения · 动作说明 · '.repeat(400);
+  const binary=Uint8Array.from({length:256},(_,i)=>i);
+  const blob=createZip([{name:'response.md',text},{name:'images/example.webp',bytes:binary}]);
+  const files=await inspectZip(blob,true);
+  assert.equal(files.get('response.md').toString('utf8'),text);
+  assert.deepEqual(files.get('images/example.webp'),Buffer.from(binary));
+  assert.ok(blob.size<Buffer.byteLength(text)+binary.length);
+});
+test('ZIP transport rejects unsafe or ambiguous generated paths',()=>{
+  for(const name of ['../escape.md','/absolute.md','images/../escape.md','C:/outside.md','images\\outside.md','hidden/.secret','trailing.'])
+    assert.throws(()=>createZip([{name,text:'unsafe'}]),/Invalid archive entry/);
+  assert.throws(()=>createZip([{name:'response.md',text:'a'},{name:'RESPONSE.md',text:'b'}]),/Duplicate archive entry/);
+  assert.throws(()=>createZip([{name:'images',text:'a'},{name:'images/example.webp',bytes:new Uint8Array(1)}]),/Conflicting archive entry/);
 });

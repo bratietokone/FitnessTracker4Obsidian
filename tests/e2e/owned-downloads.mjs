@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { crc32 } from 'node:zlib';
+import { crc32, inflateRawSync } from 'node:zlib';
 import { inject } from 'vitest';
 
 const loopback=new Set(['localhost','127.0.0.1','[::1]']);
@@ -87,8 +87,8 @@ export async function withOwnedDownloads(callback){
   }
 }
 
-/** Check the actual downloaded STORED ZIP independently of the plugin's writer. */
-export function readStoredZip(bytes){
+/** Check the actual downloaded ZIP independently of the plugin's writer. */
+export function readExportedZip(bytes){
   const end=bytes.length-22;
   if(end<0||bytes.readUInt32LE(end)!==0x06054b50)throw Error('Missing ZIP directory');
   const count=bytes.readUInt16LE(end+10),directory=bytes.readUInt32LE(end+16);
@@ -96,23 +96,25 @@ export function readStoredZip(bytes){
   const files=new Map();
   let pos=directory;
   for(let i=0;i<count;i++){
-    if(bytes.readUInt32LE(pos)!==0x02014b50||bytes.readUInt16LE(pos+10)!==0)
-      throw Error('Invalid STORED entry');
-    const crc=bytes.readUInt32LE(pos+16),size=bytes.readUInt32LE(pos+24);
+    const method=bytes.readUInt16LE(pos+10);
+    if(bytes.readUInt32LE(pos)!==0x02014b50||![0,8].includes(method))
+      throw Error('Invalid ZIP entry');
+    const crc=bytes.readUInt32LE(pos+16),size=bytes.readUInt32LE(pos+24),compressed=bytes.readUInt32LE(pos+20);
     const nameLen=bytes.readUInt16LE(pos+28),extra=bytes.readUInt16LE(pos+30),comment=bytes.readUInt16LE(pos+32);
     const local=bytes.readUInt32LE(pos+42);
     const name=bytes.subarray(pos+46,pos+46+nameLen).toString('utf8');
     if(!/^[a-z-]+\.md$/.test(name)||files.has(name)||bytes.readUInt32LE(local)!==0x04034b50||
-       bytes.readUInt16LE(local+8)!==0||bytes.readUInt32LE(local+14)!==crc||
-       bytes.readUInt32LE(local+18)!==size||bytes.readUInt32LE(local+22)!==size)
+       bytes.readUInt16LE(local+8)!==method||bytes.readUInt32LE(local+14)!==crc||
+       bytes.readUInt32LE(local+18)!==compressed||bytes.readUInt32LE(local+22)!==size)
       throw Error('Invalid local ZIP header');
     const localNameLen=bytes.readUInt16LE(local+26),localExtra=bytes.readUInt16LE(local+28);
     if(bytes.subarray(local+30,local+30+localNameLen).toString('utf8')!==name)
       throw Error('Mismatched ZIP filenames');
     const start=local+30+localNameLen+localExtra;
-    if(start+size>directory)throw Error('Invalid ZIP payload extent');
-    const payload=bytes.subarray(start,start+size);
-    if(crc32(payload)!==crc)throw Error('Invalid downloaded ZIP CRC');
+    if(start+compressed>directory)throw Error('Invalid ZIP payload extent');
+    const packed=bytes.subarray(start,start+compressed);
+    const payload=method===8?inflateRawSync(packed):packed;
+    if(payload.length!==size||crc32(payload)!==crc)throw Error('Invalid downloaded ZIP size or CRC');
     files.set(name,payload.toString('utf8'));
     pos+=46+nameLen+extra+comment;
   }

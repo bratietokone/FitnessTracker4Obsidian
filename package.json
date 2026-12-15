@@ -13,6 +13,9 @@
     "test:e2e:check": "node scripts/check-e2e-lockfile.cjs && node --check scripts/prepare-e2e.cjs && node --check scripts/check-e2e-dependencies.cjs && node --check scripts/check-e2e-tests.cjs && node --check tests/e2e/vitest.config.mjs && node scripts/check-e2e-tests.cjs && node scripts/prepare-e2e.cjs",
     "test:e2e": "npm run build && node scripts/prepare-e2e.cjs && node scripts/check-e2e-dependencies.cjs && npm --prefix tests/e2e test"
   },
+  "dependencies": {
+    "fflate": "0.8.3"
+  },
   "devDependencies": {
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.38.0",

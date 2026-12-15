@@ -84,3 +84,7 @@ Package construction is local and uses a fixed list of Markdown filenames. Creat
 ## AI import confirmation boundary
 
 Import has a 1 MiB UTF-8 byte limit. Both native and exchange Markdown require a single unambiguous fitness-plan fence. Input edits, file selection and navigation invalidate any existing review immediately; stale asynchronous file/review completions cannot reinstate it. A confirmation is tied to the current review object and consumed before saving, even on failure. Review is required again after a failed save. Confirmed replacement also uses the repository's original-program check. Import performs no automatic write before explicit confirmation and does not execute content. The preview is a summary and change list, not a medical assessment of the plan.
+
+## ZIP library transition
+
+The local export writer now uses pinned fflate 0.8.3 (MIT; patched for GHSA-px8p-9vwx-vf98), bundled using its browser entry. This adds compressed text/binary ZIP transport without platform utilities. Generated paths are restricted to portable ASCII segments with duplicate and file/directory collision rejection; the fixed ZIP timestamp avoids exporting filesystem timestamps. Tests independently validate the ZIP directory, raw DEFLATE payloads, uncompressed sizes and CRC32 with Node zlib in the harness only. No untrusted ZIP extraction is enabled yet. The future ZIP reader must enforce archive limits, path safety and review/confirmation before any vault write; selecting a patched library is not a substitute for those checks.

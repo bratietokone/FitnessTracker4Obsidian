@@ -1,4 +1,5 @@
 import type { TFile } from 'obsidian';
+import { createZip } from './archive';
 import { loadProgramMarkdown, programToAiExchange } from '../domain/markdown';
 import type { AiContext, TrainingProgram } from '../domain/types';
 import type { UiLocale } from '../locales';
@@ -88,31 +89,6 @@ function sectionForProfile(profile:AiContext,includeHealth:boolean,language:UiLo
   const keys:(keyof AiContext)[]=['goal','experience','equipment','schedule','preferences',...(includeHealth?['health' as const]:[])];
   const values=keys.filter(key=>profile[key].trim());
   return '# '+msg.goal+'\n\n'+values.map(key=>'**'+msg.profile[key]+':** '+profile[key]).join('\n\n')+'\n';
-}
-/** A simple ZIP writer using the portable STORED method; no Node APIs or remote service. */
-function createZip(files:{name:string;text:string}[]):Blob {
-  const encoder=new TextEncoder();
-  const output:number[]=[];const directory:number[]=[];
-  const u16=(a:number[],n:number)=>a.push(n&255,(n>>8)&255);
-  const u32=(a:number[],n:number)=>a.push(n&255,(n>>8)&255,(n>>16)&255,(n>>24)&255);
-  const crc32=(bytes:Uint8Array)=>{let crc=0xffffffff;for(const byte of bytes){crc^=byte;for(let k=0;k<8;k++)crc=crc&1?(crc>>>1)^0xedb88320:crc>>>1;}return (crc^0xffffffff)>>>0;};
-  for(const file of files) {
-    const name=encoder.encode(file.name),data=encoder.encode(file.text),crc=crc32(data),offset=output.length;
-    u32(output,0x04034b50);u16(output,20);u16(output,0);u16(output,0);
-    u16(output,0);u16(output,0);u32(output,crc);u32(output,data.length);u32(output,data.length);
-    u16(output,name.length);u16(output,0);
-    for(const byte of name)output.push(byte);
-    for(const byte of data)output.push(byte);
-    u32(directory,0x02014b50);u16(directory,20);u16(directory,20);u16(directory,0);u16(directory,0);
-    u16(directory,0);u16(directory,0);u32(directory,crc);u32(directory,data.length);u32(directory,data.length);
-    u16(directory,name.length);u16(directory,0);u16(directory,0);u16(directory,0);u16(directory,0);
-    u32(directory,0);u32(directory,offset);for(const byte of name)directory.push(byte);
-  }
-  const offset=output.length;
-  output.push(...directory);
-  u32(output,0x06054b50);u16(output,0);u16(output,0);u16(output,files.length);u16(output,files.length);
-  u32(output,directory.length);u32(output,offset);u16(output,0);
-  return new Blob([new Uint8Array(output)],{type:'application/zip'});
 }
 function downloadBlob(blob:Blob,name:string):void {
   const url=URL.createObjectURL(blob);

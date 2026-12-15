@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { evalInObsidian } from 'obsidian-integration-testing';
 import { getTemporaryVault } from 'obsidian-integration-testing/vitest-global-setup-plugin';
-import { withOwnedDownloads, readStoredZip } from './owned-downloads.mjs';
+import { withOwnedDownloads, readExportedZip } from './owned-downloads.mjs';
 
 describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
   const vault = getTemporaryVault();
@@ -388,14 +388,14 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         await waitUntil({message:'Export did not finish',predicate:()=>button()&&button()!==before&&!button().disabled});
         if(fields()[1].checked)throw Error('Health consent remained enabled after export');
       },{consent});
-      const first=readStoredZip(await download(()=>trigger('none'),'fitness-ai-package-en.zip'));
+      const first=readExportedZip(await download(()=>trigger('none'),'fitness-ai-package-en.zip'));
       expect([...first.keys()]).toEqual(['ai-request.md','format-spec.md','example-program.md']);
       expect([...first.values()].join('\n')).not.toContain('SYNTHETIC_E2E_');
-      const second=readStoredZip(await download(()=>trigger('both'),'fitness-ai-package-en.zip'));
+      const second=readExportedZip(await download(()=>trigger('both'),'fitness-ai-package-en.zip'));
       expect([...second.keys()]).toEqual([...first.keys(),'ai-context.md']);
       expect(second.get('ai-context.md')).toContain('SYNTHETIC_E2E_GOAL');
       expect(second.get('ai-context.md')).toContain('SYNTHETIC_E2E_HEALTH');
-      const third=readStoredZip(await download(()=>trigger('repeat'),'fitness-ai-package-en.zip'));
+      const third=readExportedZip(await download(()=>trigger('repeat'),'fitness-ai-package-en.zip'));
       expect([...third.keys()]).toEqual([...second.keys()]);
       expect(third.get('ai-context.md')).toContain('SYNTHETIC_E2E_GOAL');
       expect([...third.values()].join('\n')).not.toContain('SYNTHETIC_E2E_HEALTH');
