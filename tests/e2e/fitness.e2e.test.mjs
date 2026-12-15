@@ -978,7 +978,9 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       blockSummary.querySelector('.fitness-editor-rename').click();
       const cancelledInput=blockSummary.querySelector('.fitness-editor-heading-input');
       fill(cancelledInput,'Discard this');
-      cancelledInput.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+      cancelledInput.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true,cancelable:true}));
+      if(!editor()?.isConnected)throw new Error('Escape during inline rename closed the program editor');
+      if(blockSummary.querySelector('.fitness-editor-heading-input'))throw new Error('Escape did not exit inline rename');
       const renameCancelled=blockSummary.querySelector('.fitness-editor-heading-title').textContent==='Main'&&block.open;
       blockSummary.querySelector('.fitness-editor-rename').click();
       const blockInput=blockSummary.querySelector('.fitness-editor-heading-input');
@@ -992,6 +994,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       legacy.querySelector('summary').click();
       const legacyRetained=legacy.open&&legacy.querySelector('input').value==='Legacy exercise';
       legacy.querySelector('summary').click();
+      if(!editor()?.isConnected)throw new Error('Program editor closed during heading controls');
       editor().querySelector('.fitness-program-add-existing').click();
       await waitUntil({message:'Library picker missing',predicate:()=>Boolean(document.querySelector('.prompt input'))});
       fill(document.querySelector('.prompt input'),'Rare shared');

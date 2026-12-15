@@ -1,3 +1,4 @@
+import { App, Scope } from 'obsidian';
 import type { ViewText } from '../../locales/view';
 import type { Prescription } from '../../domain/types';
 import { decorativeIcon, iconAction } from './controls';
@@ -37,40 +38,75 @@ export function prescriptionSummary(ex:Prescription,t:ViewText):string {
   return values.join(' · ')||t('programNoLoad');
 }
 
-/** A single visible title, with an explicit keyboard-accessible rename action.
- * The native summary remains the disclosure control, not the editor. */
-export function editableHeading(parent:HTMLElement,summary:HTMLElement,label:string,initial:string,changed:(value:string)=>void):void {
+/** A temporary child scope intercepts Escape before the modal's close handler.
+ * Only one rename can be active, and every exit releases the scope. */
+export class HeadingRenameSession {
+  private active?:()=>void;
+  constructor(private readonly app:App,private readonly parent:Scope){}
+  cancel():void{this.active?.();}
+  begin(finish:(cancelled:boolean,restoreFocus:boolean)=>void):()=>void {
+    this.cancel();
+    const scope=new Scope(this.parent);
+    let released=false;
+    const cancel=()=>finish(true,false);
+    const release=()=>{
+      if(released)return;
+      released=true;
+      if(this.active===cancel)this.active=undefined;
+      this.app.keymap.popScope(scope);
+    };
+    this.active=cancel;
+    scope.register([], 'Escape',event=>{
+      event.preventDefault();event.stopPropagation();
+      finish(true,true);return false;
+    });
+    scope.register([], 'Enter',event=>{
+      if(event.isComposing)return;
+      event.preventDefault();event.stopPropagation();
+      finish(false,true);return false;
+    });
+    this.app.keymap.pushScope(scope);
+    return release;
+  }
+}
+
+/** A single visible title, with an explicit keyboard-accessible rename action. */
+export function editableHeading(parent:HTMLElement,summary:HTMLElement,session:HeadingRenameSession,label:string,initial:string,changed:(value:string)=>void):void {
   const title=parent.createEl('strong',{text:initial,cls:'fitness-editor-heading-title'});
   let current=initial;
   let editing=false;
   const rename=iconAction(summary,label,'pencil',()=>{
     if(editing)return;
+    session.cancel();
     editing=true;
     title.hidden=true;
     rename.hidden=true;
     const input=parent.createEl('input',{type:'text',cls:'fitness-editor-heading-input',attr:{'aria-label':label}});
+    parent.insertBefore(input,title.nextSibling);
     input.value=current;
-    let cancelled=false;
-    const finish=()=>{
+    let release=()=>{};
+    const finish=(cancelled:boolean,restoreFocus:boolean)=>{
       if(!editing)return;
       editing=false;
+      release();
       const next=input.value.trim();
       if(!cancelled&&next&&next!==current){current=next;changed(next);}
       title.setText(current);
       input.remove();
       title.hidden=false;
       rename.hidden=false;
+      if(restoreFocus)rename.focus({preventScroll:true});
     };
     input.addEventListener('click',event=>event.stopPropagation());
     input.addEventListener('keydown',event=>{
       event.stopPropagation();
-      if(event.key==='Enter'||event.key==='Escape'){
+      if(!event.isComposing&&(event.key==='Enter'||event.key==='Escape')){
         event.preventDefault();
-        cancelled=event.key==='Escape';
-        finish();rename.focus({preventScroll:true});
+        finish(event.key==='Escape',true);
       }
     });
-    input.addEventListener('blur',finish,{once:true});
+    input.addEventListener('blur',()=>finish(false,false),{once:true});
+    release=session.begin(finish);
     input.focus({preventScroll:true});input.select();
   },'fitness-editor-rename');
   rename.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();});
