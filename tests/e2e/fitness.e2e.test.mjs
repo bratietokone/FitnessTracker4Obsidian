@@ -972,6 +972,39 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       [...document.querySelectorAll('.prompt .suggestion-item')].find(item=>item.textContent.includes('Shared exercise')).click();
       await waitUntil({message:'Linked row missing',predicate:()=>editor()?.querySelectorAll('.fitness-editor-exercise').length===2});
       const linked=editor().querySelectorAll('.fitness-editor-exercise')[1];
+      // Inspect actual modal geometry, not only CSS declarations. A previous
+      // flex/grid alignment conflict shrank the entire load group to the right.
+      const modal=editor(),body=modal.querySelector('.fitness-program-editor-body');
+      const oldWidth=modal.style.width,oldMaxWidth=modal.style.maxWidth;
+      const layoutChecks=[];
+      try{
+        for(const width of [900,600,390,320]){
+          modal.style.width=width+'px';modal.style.maxWidth=width+'px';
+          await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+          const cardRect=linked.getBoundingClientRect();
+          const style=getComputedStyle(linked);
+          const left=cardRect.left+parseFloat(style.borderLeftWidth)+parseFloat(style.paddingLeft);
+          const right=cardRect.right-parseFloat(style.borderRightWidth)-parseFloat(style.paddingRight);
+          const fullWidth=selector=>{
+            const rect=linked.querySelector(selector).getBoundingClientRect();
+            return Math.abs(rect.left-left)<=2&&Math.abs(rect.right-right)<=2;
+          };
+          const bodyRect=body.getBoundingClientRect();
+          const usableLeft=bodyRect.left+body.clientLeft;
+          const usableRight=usableLeft+body.clientWidth;
+          const focusClearance=[...body.querySelectorAll(':scope > .fitness-field input,:scope > .fitness-field textarea')].every(input=>{
+            input.focus({preventScroll:true});
+            const rect=input.getBoundingClientRect();
+            return rect.left-usableLeft>=3&&usableRight-rect.right>=3;
+          });
+          const grid=linked.querySelector('.fitness-program-load-fields');
+          const columns=getComputedStyle(grid).gridTemplateColumns.split(/\s+/).length;
+          const expectedColumns=right-left<=380?1:2;
+          const noOverflow=body.scrollWidth<=body.clientWidth+1&&linked.scrollWidth<=linked.clientWidth+1&&grid.scrollWidth<=grid.clientWidth+1;
+          layoutChecks.push(fullWidth('.fitness-program-exercise-header')&&fullWidth('.fitness-program-load-fields')&&focusClearance&&columns===expectedColumns&&noOverflow);
+        }
+      }finally{modal.style.width=oldWidth;modal.style.maxWidth=oldMaxWidth;}
+      const editorLayout=layoutChecks.length===4&&layoutChecks.every(Boolean);
       fill(linked.querySelector('.fitness-program-sets'),'3');
       fill(linked.querySelector('.fitness-program-reps'),'8');
       fill(linked.querySelector('.fitness-program-weight'),'12.5');
@@ -997,9 +1030,9 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       const session=JSON.parse((await app.vault.read(newResult)).match(/\x60{3}fitness-result\s*\n([\s\S]*?)\n\x60{3}/)[1]);
       const snapshot=session.planSnapshot.blocks[0].exercises[1];
       const snapshotCorrect=snapshot.name==='Updated shared exercise'&&snapshot.exerciseId==='shared-link'&&snapshot.weightKg===12.5;
-      return {legacyRetained,linkedCorrect,newCorrect,nameChanged,snapshotCorrect,historyIntact:await app.vault.read(historicalFile)===historicalText};
+      return {legacyRetained,linkedCorrect,newCorrect,nameChanged,snapshotCorrect,editorLayout,historyIntact:await app.vault.read(historicalFile)===historicalText};
     });
-    expect(result).toEqual({legacyRetained:true,linkedCorrect:true,newCorrect:true,nameChanged:true,snapshotCorrect:true,historyIntact:true});
+    expect(result).toEqual({legacyRetained:true,linkedCorrect:true,newCorrect:true,nameChanged:true,snapshotCorrect:true,editorLayout:true,historyIntact:true});
   });
 
   it('navigates through More in a narrow pane and restores the desktop destinations', async () => {
