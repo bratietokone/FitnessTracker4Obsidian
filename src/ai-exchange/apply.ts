@@ -25,7 +25,7 @@ export interface PreparedImport {review:ImportReview;readonly reportFolder?:stri
 export interface PreparedMediaImport extends PreparedImport {
   readonly exerciseFolder:string;
   readonly images:readonly {name:string;info:MediaInfo;size:number}[];
-  readonly mediaReferences:readonly {id:string;mainImage?:string;inlineImages:readonly {path:string;alt:string}[]}[];
+  readonly mediaReferences:readonly {id:string;cardPath?:string;mainImage?:string;inlineImages:readonly {path:string;alt:string}[]}[];
 }
 /** Trusted application decoder, not supplied by an AI or by an archive.
  * Must verify bounded decoding before a media review may be created. */
@@ -118,7 +118,8 @@ export async function prepareMediaImport(app:Pick<App,'vault'>,repo:MediaReposit
     review:structuredClone(media.review),reportFolder,exerciseFolder:saved.exerciseFolder,
     images:[...source.attachments.values()].map(a=>({name:a.name,info:{...a.info},size:a.bytes.length})),
     mediaReferences:source.exercises.map(({proposal,media:refs})=>({
-      id:proposal.operation==='create'?proposal.card.id:proposal.id,mainImage:refs.mainImage,
+      id:proposal.operation==='create'?proposal.card.id:proposal.id,
+      cardPath:saved.exercises.get(exerciseKey(proposal.operation==='create'?proposal.card.id:proposal.id))?.path,mainImage:refs.mainImage,
       inlineImages:refs.inlineImages.map(ref=>({path:ref.path,alt:ref.alt}))
     }))
   };
@@ -131,6 +132,28 @@ export function reviewedAttachment(prepared:PreparedMediaImport,name:string):Ins
   const attachment=sessions.get(prepared)?.media?.prepared.source.attachments.get(name);
   if(!attachment)throw new Error('Image review is no longer valid');
   return copyAttachment(attachment);
+}
+
+/** Discarded UI reviews cannot be reused, even by detached controls. */
+export function discardImport(prepared:PreparedImport):void{sessions.delete(prepared);}
+
+export function previewMediaSelection(prepared:PreparedMediaImport,choices:MediaChoices):{writes:number;images:number;bytes:number}{
+  const session=sessions.get(prepared),media=session?.media;
+  if(!session||!media)throw new Error('Image review is no longer valid');
+  const plan=planMediaImport(media.prepared,choices),paths=new Map<string,string>(),cards=new Map<string,string>();
+  let index=0,bytes=0;
+  for(const [name,attachment] of plan.selected){
+    paths.set(name,session.snapshot.exerciseFolder+'/attachments/image-preview-'+(++index)+'.'+attachment.info.format);
+    bytes+=attachment.bytes.length;
+  }
+  for(const card of plan.textPlan.creates)cards.set(exerciseKey(card.id),media.repo.exercisePath(card.id));
+  for(const change of plan.textPlan.updates){
+    const key=exerciseKey(change.before.id),entry=session.snapshot.exercises.get(key);
+    if(!entry)throw new Error('Missing reviewed exercise');
+    cards.set(key,entry.path);
+  }
+  const resolved=resolveMediaPlan(plan,paths,cards,session.snapshot.exerciseFolder);
+  return {writes:resolved.creates.length+resolved.updates.length+Number(!!resolved.program)+Number(!!resolved.report),images:plan.selected.size,bytes};
 }
 
 function collectStoredMedia(completed:CompletedImport,stored:StoredMedia):void{

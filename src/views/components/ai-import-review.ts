@@ -2,9 +2,12 @@ import type { ViewText } from '../../locales/view';
 import { exerciseKey } from '../../domain/exercise';
 import { describePrescription } from '../../domain/validation';
 import { identifier, type TrainingProgram } from '../../domain/types';
-import { planImport, type ImportReview, type ImportChoices, type ExerciseChoice, type ProgramChoice, type ExerciseReview } from '../../ai-exchange/review';
+import { planImport, type ImportReview, type ExerciseChoice, type ProgramChoice, type ExerciseReview } from '../../ai-exchange/review';
 import { actionButton, decorativeIcon, labeledSelect } from './controls';
 import { renderReportMarkdown } from './report-markdown';
+import type { MediaChoices } from '../../ai-exchange/media-plan';
+import { previewMediaSelection } from '../../ai-exchange/apply';
+import { mediaSize, renderMediaChoice, type MediaReviewContext } from './ai-media-review';
 
 function programSummary(parent:HTMLElement,program:TrainingProgram,t:ViewText,label:string):void{
   const details=parent.createEl('details',{cls:'fitness-ai-review-detail'});
@@ -26,14 +29,22 @@ function showFields(parent:HTMLElement,label:string,value:unknown):void{
   detail.createEl('pre',{text:JSON.stringify(value,(_key,v)=>v===undefined?null:v,2),cls:'fitness-ai-review-text'});
 }
 
-export function renderAiReview(root:HTMLElement,t:ViewText,review:ImportReview,reportFolder:string|undefined,confirm:(choices:ImportChoices)=>Promise<void>,cancel:()=>void):HTMLElement{
+export function renderAiReview(root:HTMLElement,t:ViewText,review:ImportReview,reportFolder:string|undefined,confirm:(choices:MediaChoices)=>Promise<void>,cancel:()=>void,media?:MediaReviewContext):HTMLElement{
   const panel=root.createDiv({cls:'fitness-review'});
   panel.createEl('h4',{text:t('aiReviewResult')});
   const selections=new Map<string,ExerciseChoice>();
+  const mediaControls=new Map<string,{item:ExerciseReview;control:NonNullable<ReturnType<typeof renderMediaChoice>>}>();
   let program:ProgramChoice|undefined=review.program?.defaultAction?{action:'create'}:undefined;
   const copyId=identifier('program');
   const reportOnly=!!review.response.report&&!review.program&&!review.exercises.length;
   let saveReport=reportOnly&&reportFolder!==undefined;
+  if(media?.prepared.images.length){
+    const info=panel.createDiv({cls:'fitness-ai-media-summary'});
+    decorativeIcon(info,'folder','fitness-action-icon');
+    const label=info.createDiv({cls:'fitness-ai-review-label'});
+    label.createSpan({text:t('aiMediaDestination'),cls:'fitness-muted'});
+    label.createSpan({text:media.prepared.exerciseFolder+'/attachments'});
+  }
   if(review.program){
     const p=review.program;
     const group=panel.createEl('details',{cls:'fitness-ai-review-group fitness-ai-program-review'});
@@ -103,6 +114,7 @@ export function renderAiReview(root:HTMLElement,t:ViewText,review:ImportReview,r
         });
       if(!item.options.length)select.disabled=true;
       if(item.options.length===1&&item.defaultChoice)select.disabled=true;
+      if(media){const control=renderMediaChoice(card,t,media,item,refresh);if(control)mediaControls.set(exerciseKey(item.id),{item,control});}
       }
     }
   }
@@ -132,19 +144,31 @@ export function renderAiReview(root:HTMLElement,t:ViewText,review:ImportReview,r
     }
   }
   const status=panel.createEl('p',{cls:'fitness-muted'});
-  const choices=():ImportChoices=>({exercises:new Map(selections),program,saveReport});
+  const mediaStatus=media?.prepared.images.length?panel.createEl('p',{cls:'fitness-muted fitness-ai-media-status'}):undefined;
+  const choices=():MediaChoices=>{
+    const mainImages=new Map<string,'keep'|'use'>();
+    for(const [key,{control}] of mediaControls){const choice=control.choice();if(choice)mainImages.set(key,choice);}
+    return {exercises:new Map(selections),program,saveReport,...(media?{mainImages}:{})};
+  };
   const actions=panel.createDiv({cls:'fitness-row fitness-ai-review-actions'});
   const apply=actionButton(actions,t(reportOnly?'aiSaveReport':'aiApplyChanges'),'check',async()=>confirm(choices()),'fitness-primary');
   actionButton(actions,t('cancel'),'x',cancel);
   function refresh():void{
     try{
-      const plan=planImport(review,choices());
-      const writes=plan.creates.length+plan.updates.length+(plan.program?1:0)+(plan.report?1:0);
+      for(const [key,{item,control}] of mediaControls){const action=(selections.get(key)??item.defaultChoice)?.action;control.refresh(action==='create'||action==='update');}
+      let writes:number;
+      if(media){
+        const summary=previewMediaSelection(media.prepared,choices());writes=summary.writes;
+        if(mediaStatus)mediaStatus.setText(t('aiMediaSelected').replace('{count}',String(summary.images)).replace('{size}',mediaSize(summary.bytes)));
+      }else{
+        const plan=planImport(review,choices());
+        writes=plan.creates.length+plan.updates.length+(plan.program?1:0)+(plan.report?1:0);
+      }
       status.setText(t('aiWriteCount').replace('{count}',String(writes)));
       status.hidden=reportOnly;
       apply.disabled=writes===0;
     }catch{
-      status.setText(t('aiResolveChoices'));apply.disabled=true;
+      status.setText(t('aiResolveChoices'));if(mediaStatus)mediaStatus.setText('');apply.disabled=true;
     }
   }
   refresh();

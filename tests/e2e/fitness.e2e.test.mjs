@@ -426,6 +426,73 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
     expect(result).toEqual({initial:true,enabled:true,cancelled:true,reset:true,invalidated:true,unavailable:true,stillAi:true,noOtherWrites:true,content:true,count:1});
   });
 
+
+  it('reviews a real PNG and animated GIF from ZIP, cancels and imports deduplicated local images',async()=>{
+    const result=await run(async ({app,lib:{waitUntil}})=>{
+      const plugin=app.plugins.plugins['fitness-tracker'];
+      const dirs={programsFolder:'E2E-media/programs',resultsFolder:'E2E-media/results',exercisesFolder:'E2E-media/exercises',reportsFolder:'E2E-media/reports'};
+      Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:'',programCycleStartDates:{}});
+      await plugin.saveSettings();await plugin.openFitnessView();
+      const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0].view;await view.refresh();
+      const root=()=>view.containerEl.querySelector('.fitness-root');
+      const button=(text,container=root())=>[...container.querySelectorAll('button')].find(b=>b.textContent.trim()===text);
+      const review=()=>root().querySelector('.fitness-review');
+      button('Work with AI',root().querySelector('.fitness-tabs')).click();
+      await waitUntil({message:'AI navigation missing',predicate:()=>Boolean(root().querySelector('[data-ai-mode="import"]'))});
+      if(root().querySelector('[data-ai-mode="import"]').getAttribute('aria-pressed')!=='true')root().querySelector('[data-ai-mode="import"]').click();
+      await waitUntil({message:'AI form missing',predicate:()=>Boolean(button('Review response'))});
+      const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+      const png=decode('iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAEElEQVR4nGP8zwAFTDAGAwATKQED8NgHhAAAAABJRU5ErkJggg==');
+      const gif=decode('R0lGODlhAwACAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAAwACAAAIBgABCBwYEAAh+QQBCgABACwAAAAAAwACAIEAAP8AAAAAAAAAAAAIBgABCBwYEAA7');
+      const encoder=new TextEncoder(),fence=String.fromCharCode(96).repeat(3);
+      const card={exercise_id:'media-fixture',title:'Media fixture',image:'attachments/cover.png',description:'Technique\n\n![Step](attachments/step.png)\n\n![Animation](attachments/motion.gif)'};
+      const response=['---','ft_type: fitness_exchange','ft_schema: 2','task: library','---',fence+'fitness-exercises',JSON.stringify({exercises:[card]}),fence,''].join('\n');
+      function zip(entries){
+        const local=[],central=[];let offset=0;
+        for(const [name,bytes] of entries){
+          let crc=0xffffffff;
+          for(const b of bytes){crc^=b;for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}
+          crc=(crc^0xffffffff)>>>0;
+          const n=encoder.encode(name),l=new Uint8Array(30),c=new Uint8Array(46),lv=new DataView(l.buffer),cv=new DataView(c.buffer);
+          lv.setUint32(0,0x04034b50,true);lv.setUint16(4,20,true);lv.setUint32(14,crc,true);lv.setUint32(18,bytes.length,true);lv.setUint32(22,bytes.length,true);lv.setUint16(26,n.length,true);
+          cv.setUint32(0,0x02014b50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);cv.setUint32(16,crc,true);cv.setUint32(20,bytes.length,true);cv.setUint32(24,bytes.length,true);cv.setUint16(28,n.length,true);cv.setUint32(42,offset,true);
+          local.push(l,n,bytes);central.push(c,n);offset+=l.length+n.length+bytes.length;
+        }
+        const end=new Uint8Array(22),v=new DataView(end.buffer);
+        v.setUint32(0,0x06054b50,true);v.setUint16(8,entries.length,true);v.setUint16(10,entries.length,true);
+        v.setUint32(12,central.reduce((n,b)=>n+b.length,0),true);v.setUint32(16,offset,true);
+        return new File([...local,...central,end],'response.zip',{type:'application/zip'});
+      }
+      const transfer=new DataTransfer();
+      transfer.items.add(zip([['response.md',encoder.encode(response)],['attachments/cover.png',png],['attachments/step.png',png],['attachments/motion.gif',gif]]));
+      root().querySelector('.fitness-ai-dropzone').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer}));
+      const files=()=>app.vault.getFiles().filter(f=>f.path.startsWith(dirs.exercisesFolder+'/'));
+      const check=async()=>{button('Review response').click();await waitUntil({message:'ZIP review missing; check browser codec support',predicate:()=>Boolean(review())});};
+      await check();
+      const noWrite=files().length===0&&root().querySelector('.fitness-ai-source-name').textContent==='response.zip'&&!root().querySelector('.fitness-ai-source-disclosure').open;
+      root().querySelector('[data-review-group="aiNewCards"]').open=true;
+      const details=review().querySelector('.fitness-ai-media-detail');details.open=true;
+      await waitUntil({message:'Static image previews missing',predicate:()=>[...details.querySelectorAll('img')].filter(i=>i.complete&&i.naturalWidth>0).length===3});
+      const previews=[...details.querySelectorAll('img')].every(i=>i.src.startsWith('data:image/png;base64,'));
+      const select=details.querySelector('.fitness-ai-main-image-choice');
+      select.value='keep';select.dispatchEvent(new Event('change',{bubbles:true}));
+      const omitted=review().querySelector('.fitness-ai-media-status').textContent.includes('2');
+      const cancelLast=review().querySelector('.fitness-ai-review-actions button:last-child').textContent.trim()==='Cancel';
+      button('Cancel',review()).click();
+      const cancelled=!review()&&files().length===0&&root().querySelector('.fitness-ai-source-disclosure').open;
+      await check();
+      const save=button('Import selected changes',review());save.click();save.click();
+      await waitUntil({message:'ZIP import did not complete',predicate:()=>files().length===3&&files().some(f=>f.path.endsWith('/media-fixture.md'))});
+      const text=await app.vault.read(files().find(f=>f.path.endsWith('/media-fixture.md')));
+      const stored=files().filter(f=>f.path.includes('/attachments/'));
+      const cover=stored.find(f=>f.path.endsWith('.png')),motion=stored.find(f=>f.path.endsWith('.gif'));
+      const persisted=!!cover&&!!motion&&text.includes('[['+cover.path+']]')&&text.includes('![Step](attachments/'+cover.name+')')&&text.includes('![Animation](attachments/'+motion.name+')');
+      const exact=stored.length===2&&new Uint8Array(await app.vault.readBinary(cover)).every((b,i)=>b===png[i])&&new Uint8Array(await app.vault.readBinary(motion)).every((b,i)=>b===gif[i]);
+      return {noWrite,previews,omitted,cancelLast,cancelled,persisted,exact,count:files().length};
+    });
+    expect(result).toEqual({noWrite:true,previews:true,omitted:true,cancelLast:true,cancelled:true,persisted:true,exact:true,count:3});
+  });
+
   it('downloads actual AI ZIPs locally and consumes health consent once', async () => {
     await withOwnedDownloads(async download=>{
       await run(async ({app,lib:{waitUntil}})=>{

@@ -1,7 +1,9 @@
 import { Notice, TFile, type App } from 'obsidian';
 import { MAX_RESPONSE_BYTES, parseAiResponse } from '../../ai-exchange/response';
-import { prepareImport, applyImport, type PreparedImport } from '../../ai-exchange/apply';
-import type { ImportChoices } from '../../ai-exchange/review';
+import { prepareImport, prepareMediaImport, discardImport, applyImport, type PreparedImport, type PreparedMediaImport } from '../../ai-exchange/apply';
+import type { MediaChoices } from '../../ai-exchange/media-plan';
+import { ZIP_LIMITS } from '../../ai-exchange/archive-reader';
+import { browserMediaVerifier } from '../../ai-exchange/media-decoder';
 import type { AiContext } from '../../domain/types';
 import type { FitnessRepository } from '../../domain/repository';
 import type { UiLocale } from '../../locales';
@@ -26,6 +28,8 @@ export class AiExchangeTab {
   private readonly exporter:AiExportPanel;
   private mode:'export'|'import'='export';
   private importText='';
+  private importArchive:File|null=null;
+  private reviewing=false;
   private sourceName='';
   private importPreview:PreparedImport|null=null;
   private importReviewEl:HTMLElement|null=null;
@@ -40,8 +44,9 @@ export class AiExchangeTab {
   constructor(private readonly host:AiExchangeHost){
     this.exporter=new AiExportPanel(host);
   }
-  resetPreview():void {
+  resetPreview(discard=true):void {
     this.importRevision++;
+    if(discard&&this.importPreview)discardImport(this.importPreview);
     this.importPreview=null;
     this.savedReport=null;
     this.savedReportEl?.remove();
@@ -55,19 +60,21 @@ export class AiExchangeTab {
   private setImportText(text:string):void {
     this.resetPreview();
     this.importText=text;
+    this.importArchive=null;
     this.sourceName='';
   }
-  private async confirmImport(preview:PreparedImport,choices:ImportChoices):Promise<void>{
+  private async confirmImport(preview:PreparedImport,choices:MediaChoices):Promise<void>{
     if(this.applyingImport||this.importPreview!==preview)return;
-    this.resetPreview();
+    this.resetPreview(false);
     const revision=this.importRevision;
     this.applyingImport=true;
     try{
       const done=await applyImport(this.host.app,this.host.repo,preview,choices);
       if(done.program||done.created.length||done.updated.length)new Notice(this.host.t('aiImported').replace('{count}',String(done.created.length+done.updated.length)));
       if(done.report)new Notice(this.host.t('aiReportSaved'));
+      if(done.attachments?.length||done.reusedAttachments?.length)new Notice(this.host.t('aiMediaImported').replace('{created}',String(done.attachments?.length??0)).replace('{reused}',String(done.reusedAttachments?.length??0)));
       if(this.importRevision===revision){
-        this.importText='';this.sourceName='';
+        this.importText='';this.importArchive=null;this.sourceName='';
         if(done.report){
           this.savedReport={path:done.report,program:!!done.program,cards:!!(done.created.length||done.updated.length)};
           await this.host.redraw();
@@ -131,7 +138,7 @@ export class AiExchangeTab {
     decorativeIcon(upload,'upload-cloud','fitness-ai-drop-icon');
     upload.createEl('strong',{text:this.host.t('aiDropFile')});
     upload.createEl('p',{text:this.host.t('aiFileTypes'),cls:'fitness-muted'});
-    const input=upload.createEl('input',{type:'file',cls:'fitness-file-input'});input.accept='.md,.txt';input.hidden=true;
+    const input=upload.createEl('input',{type:'file',cls:'fitness-file-input'});input.accept='.md,.txt,.zip';input.hidden=true;
     input.setAttribute('aria-label',this.host.t('file'));
     actionButton(upload,this.host.t('aiChooseFile'),'folder-open',()=>input.click());
     const filename=upload.createEl('p',{text:this.sourceName,cls:'fitness-ai-source-name',attr:{role:'status'}});
@@ -145,7 +152,12 @@ export class AiExchangeTab {
     const readFile=(file:File)=>{
       this.setImportText('');source.value='';filename.hidden=true;filename.setText('');
       const revision=this.importRevision;
-      if(!/\.(md|txt)$/i.test(file.name)){new Notice(this.host.t('aiFileTypes'));return;}
+      if(!/\.(md|txt|zip)$/i.test(file.name)){new Notice(this.host.t('aiFileTypes'));return;}
+      if(/\.zip$/i.test(file.name)){
+        if(file.size>ZIP_LIMITS.archiveBytes){new Notice(this.host.t('aiZipTooLarge'));return;}
+        this.importArchive=file;this.sourceName=file.name;filename.setText(file.name);filename.hidden=false;
+        return;
+      }
       if(file.size>MAX_RESPONSE_BYTES){new Notice(this.host.t('aiTooLarge'));return;}
       this.readingFile=true;
       void file.text().then(text=>{
@@ -173,25 +185,38 @@ export class AiExchangeTab {
       if(files?.length===1)readFile(files[0]);
       else if(files?.length)new Notice(this.host.t('aiOneFile'));
     });
-    actionButton(sourceBody,this.host.t('aiReviewResponse'),'list-checks',async()=>{
-      if(this.readingFile||this.applyingImport)return;
+    const reviewButton=actionButton(sourceBody,this.host.t('aiReviewResponse'),'list-checks',async()=>{
+      if(this.readingFile||this.applyingImport||this.reviewing)return;
       this.resetPreview();
       const revision=this.importRevision;
+      this.reviewing=true;reviewButton.disabled=true;
       try{
-        const response=parseAiResponse(this.importText);
-        const prepared=await prepareImport(this.host.app,this.host.repo,response);
-        if(this.importRevision!==revision)return;
+        const file=this.importArchive;
+        let prepared:PreparedImport;
+        if(file){
+          const win=root.ownerDocument.defaultView;
+          if(!win)throw new Error('Image decoding unavailable');
+          const verifier=browserMediaVerifier(win);
+          const bytes=new Uint8Array(await file.arrayBuffer());
+          if(this.importRevision!==revision)return;
+          prepared=await prepareMediaImport(this.host.app,this.host.repo,bytes,async attachment=>{
+            if(this.importRevision!==revision)throw new Error('Image review cancelled');
+            await verifier(attachment);
+            if(this.importRevision!==revision)throw new Error('Image review cancelled');
+          });
+        }else prepared=await prepareImport(this.host.app,this.host.repo,parseAiResponse(this.importText));
+        if(this.importRevision!==revision){discardImport(prepared);return;}
         this.importPreview=prepared;
         sourceDisclosure.open=false;sourceStatus.hidden=false;
-        this.importReviewEl=renderAiReview(importing,this.host.t,prepared.review,prepared.reportFolder,choices=>this.confirmImport(prepared,choices),()=>this.resetPreview());
+        this.importReviewEl=renderAiReview(importing,this.host.t,prepared.review,prepared.reportFolder,choices=>this.confirmImport(prepared,choices),()=>this.resetPreview(), 'images' in prepared?{app:this.host.app,prepared:prepared as PreparedMediaImport}:undefined);
       }catch(error){
         if(this.importRevision===revision){this.resetPreview();new Notice(this.host.t('aiInvalid')+': '+String(error));}
-      }
+      }finally{this.reviewing=false;reviewButton.disabled=false;}
     },'fitness-primary');
     this.importReviewEl=null;
     if(this.importPreview){
       const prepared=this.importPreview;
-      this.importReviewEl=renderAiReview(importing,this.host.t,prepared.review,prepared.reportFolder,choices=>this.confirmImport(prepared,choices),()=>this.resetPreview());
+      this.importReviewEl=renderAiReview(importing,this.host.t,prepared.review,prepared.reportFolder,choices=>this.confirmImport(prepared,choices),()=>this.resetPreview(), 'images' in prepared?{app:this.host.app,prepared:prepared as PreparedMediaImport}:undefined);
     }
   }
 }

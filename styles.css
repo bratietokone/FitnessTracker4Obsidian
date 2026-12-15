@@ -894,3 +894,16 @@
 .fitness-ai-report-table table { width:100%; border-collapse:collapse; }
 .fitness-ai-report-table th,.fitness-ai-report-table td { border:1px solid var(--background-modifier-border); padding:5px 8px; text-align:start; vertical-align:top; }
 .fitness-ai-report-table th { background:var(--background-secondary); }
+
+/* Reviewed archive media stays in the existing adaptive AI surface. */
+.fitness-ai-media-summary { display:flex; align-items:center; gap:8px; padding:8px 0; min-width:0; }
+.fitness-ai-media-detail { min-width:0; border-top:1px solid var(--background-modifier-border); margin-top:8px; }
+.fitness-ai-media-detail[open] > .fitness-ai-review-summary::after { transform:rotate(45deg); }
+.fitness-ai-media-body { min-width:0; padding:4px 0 8px; }
+.fitness-ai-media-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)); gap:8px; margin:4px 0 8px; }
+.fitness-ai-media-figure { min-width:0; padding:8px; border:1px solid var(--background-modifier-border); border-radius:8px; background:var(--background-primary); overflow-wrap:anywhere; }
+.fitness-ai-media-figure > p { font-size:.8rem; margin:4px 0 0; }
+.fitness-ai-media-frame { display:flex; align-items:center; justify-content:center; min-height:84px; background:var(--background-secondary); border-radius:5px; margin:6px 0; padding:5px; text-align:center; }
+.fitness-ai-media-frame img { display:block; max-width:100%; max-height:180px; width:auto; height:auto; object-fit:contain; }
+.fitness-ai-media-status { overflow-wrap:anywhere; }
+@container fitness-pane (max-width:480px) { .fitness-ai-media-grid { grid-template-columns:minmax(0,1fr); } }

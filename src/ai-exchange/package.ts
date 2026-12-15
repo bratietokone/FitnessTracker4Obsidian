@@ -31,7 +31,10 @@ function responseSpec(task:AiTask,language:UiLocale):string {
     ...(task!=='analyze'?[
       'fitness-exercises: exercises[]. Entry: exercise_id, operation (create/default or update), title (required for create), aliases?, category?, primary_muscles?, secondary_muscles?, equipment?, description? (Markdown).',
       'Supply a complete create proposal for every referenced exercise not already present in the library. If no library was provided, supply cards for all unique references. Example IDs are illustrative; do not copy them as actual program IDs.' ,
-      'Lists are arrays of strings. An update contains at least one explicitly changed field; omitted fields stay unchanged. No deletion, automatic merge or image fields in this version.'
+      'Lists are arrays of strings. An update contains at least one explicitly changed field; omitted fields stay unchanged. No deletion or automatic merge. For text-only responses omit image fields and attachment references.'
+    ]:[]),
+    ...(task!=='analyze'?[
+      'Optional ZIP response: root response.md (same v2 Markdown), and attachments/ with portable ASCII filenames. Only referenced JPEG, PNG, GIF or WebP images. In fitness-exercises use optional image: attachments/example.png for the main image, and standalone Markdown ![alt](attachments/example.png) lines in description for additional images. An image-only update is allowed. No remote URLs or vault paths for images, no extra or missing files. ZIP limit 100 MiB, total inflated 150 MiB, each image 10 MiB and 16 megapixels, at most 200 attachments. No APNG, AVIF or SVG/BMP. If you cannot deliver actual image files, return Markdown without archive image references.'
     ]:[]),
     'fitness-report: title, body (Markdown). Use this block for recommendations to retain. Prose outside reserved blocks is not imported.'
   ];
