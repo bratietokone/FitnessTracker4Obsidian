@@ -827,7 +827,7 @@
 .fitness-secondary-page .fitness-ai-inline-field > .fitness-field { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:center; gap:10px; margin:8px 0; }
 .fitness-ai-inventory summary { cursor:pointer; padding:8px 0; overflow-wrap:anywhere; }
 .fitness-ai-inventory summary .fitness-action-icon { display:inline-flex; vertical-align:middle; margin-inline:4px 6px; }
-.fitness-ai-dropzone { display:flex; flex-direction:column; align-items:center; gap:8px; text-align:center; border:1px dashed var(--background-modifier-border); border-radius:10px; padding:18px 10px; min-width:0; overflow-wrap:anywhere; }
+.fitness-ai-dropzone { display:flex; flex-direction:column; align-items:center; gap:8px; text-align:center; border:1px dashed var(--background-modifier-border-hover,var(--text-faint)); border-radius:10px; padding:18px 10px; min-width:0; overflow-wrap:anywhere; }
 .fitness-ai-dropzone.is-dragging { border-color:var(--interactive-accent); background:var(--background-modifier-hover); }
 .fitness-ai-dropzone p { margin:0; }
 .fitness-ai-dropzone input[hidden],.fitness-ai-dropzone [hidden] { display:none!important; }

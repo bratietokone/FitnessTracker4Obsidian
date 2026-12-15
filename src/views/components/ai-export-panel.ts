@@ -93,7 +93,7 @@ export class AiExportPanel {
       taskHint.setText(t('aiTaskHint'+this.task));
       options.createEl('h4',{text:t('aiContextContents'),cls:'fitness-ai-section-heading'});
       const consent=options.createDiv({cls:'fitness-ai-consent fitness-ai-flat-group'});
-      const p=checkbox(consent,t('includeProfile'),selection.profile,checked=>{
+      const p=checkbox(consent,t('aiTrainingProfile'),selection.profile,checked=>{
         selection.profile=checked;if(!checked)selection.health=false;
         h.checked=selection.health;h.disabled=this.exporting||!checked;drawInventory();
       },this.exporting);
@@ -105,7 +105,9 @@ export class AiExportPanel {
       ],selection.library,value=>{selection.library=value as LibraryLevel;drawInventory();});
       library.disabled=this.exporting;
       const data=options.createDiv({cls:'fitness-ai-flat-group'});
-      checkbox(data,t('aiIncludeProgram'),selection.program,checked=>{selection.program=checked;drawOptions();},this.exporting||this.task==='update'||!programs.length);
+      const programRequired=this.task==='update';
+      const programCheck=checkbox(data,t(programRequired?'aiRequiredProgram':'aiIncludeProgram'),selection.program,checked=>{selection.program=checked;drawOptions();},this.exporting||programRequired||!programs.length);
+      programCheck.addClass('fitness-ai-program-check');
       if(selection.program){
         const select=labeledSelect(data.createDiv({cls:'fitness-ai-dependent'}),t('choose'),[{value:'',label:t('choose')},...programs.map(p=>({value:p.id,label:p.title}))],this.programId,value=>{this.programId=value;drawInventory();});
         select.disabled=this.exporting;

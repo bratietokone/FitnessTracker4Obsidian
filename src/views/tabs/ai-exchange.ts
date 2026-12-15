@@ -6,7 +6,7 @@ import type { AiContext } from '../../domain/types';
 import type { FitnessRepository } from '../../domain/repository';
 import type { UiLocale } from '../../locales';
 import type { ViewText } from '../../locales/view';
-import { actionButton, decorativeIcon, field, pageHeading, surface } from '../components/controls';
+import { actionButton, decorativeIcon, field, pageHeading } from '../components/controls';
 import { AiExportPanel } from '../components/ai-export-panel';
 import { renderAiReview } from '../components/ai-import-review';
 
@@ -80,10 +80,10 @@ export class AiExchangeTab {
       item.setAttribute('aria-pressed',String(this.mode===mode));
     }
     if(this.mode==='export'){
-      await this.exporter.render(surface(root,this.host.t('aiPrepare'),'package'));
+      await this.exporter.render(root.createDiv({cls:'fitness-panel fitness-surface fitness-ai-surface',attr:{role:'region','aria-label':this.host.t('aiPrepare')}}));
       return;
     }
-    const importing=surface(root,this.host.t('importAi'),'file-up');
+    const importing=root.createDiv({cls:'fitness-panel fitness-surface fitness-ai-surface',attr:{role:'region','aria-label':this.host.t('aiImportTab')}});
     const upload=importing.createDiv({cls:'fitness-ai-dropzone'});
     decorativeIcon(upload,'upload-cloud','fitness-ai-drop-icon');
     upload.createEl('strong',{text:this.host.t('aiDropFile')});

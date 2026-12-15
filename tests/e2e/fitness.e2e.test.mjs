@@ -312,6 +312,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       await waitUntil({message:'AI form missing',predicate:()=>Boolean(button('Review response'))});
       const separate=!button('Prepare AI package')&&root().querySelector('[data-ai-mode="import"]').getAttribute('aria-pressed')==='true';
       const localizedFile=Boolean(button('Choose file'))&&root().querySelector('input[type=file]').hidden;
+      if(root().querySelector('.fitness-ai-surface .fitness-surface-heading'))throw Error('Duplicate import heading');
       const program={format:'fitness-plan',schemaVersion:1,id:'review-fixture',version:1,title:'Imported fixture',days:[{id:'day-1',title:'Recovery',kind:'recovery',blocks:[]}]};
       const fence=String.fromCharCode(96).repeat(3);
       const responsePlan={program_id:program.id,version:1,name:program.title,workouts:[{workout_id:'day-1',name:'Strength',kind:'strength',blocks:[{id:'main',name:'Main',required:true,exercises:[{item_id:'item-1',exercise_id:'import-push',name:'Push-ups',sets:3,reps:8}]}]}]};
@@ -381,10 +382,15 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         root().querySelector('[data-ai-mode="export"]').click();
         await waitUntil({message:'Export form missing',predicate:()=>[...root().querySelectorAll('button')].some(b=>b.textContent.trim()==='Prepare AI package')});
         if(root().querySelector('.fitness-ai-dropzone'))throw Error('Import panel should be hidden');
+        if(root().querySelector('.fitness-ai-surface .fitness-surface-heading'))throw Error('Duplicate export heading');
+        if(!root().querySelector('.fitness-ai-inventory summary').textContent.includes('Archive files'))throw Error('Archive label missing');
         const fields=()=>[root().querySelector('.fitness-ai-profile'),root().querySelector('.fitness-ai-health')].filter(Boolean);
         if(fields().length!==2)throw Error('Expected two consent fields');
         // Explicitly initialize the view even if an earlier test selected a mode.
         const selects=[...root().querySelectorAll('select')];
+        selects[0].value='update';selects[0].dispatchEvent(new Event('change',{bubbles:true}));
+        const requiredProgram=root().querySelector('.fitness-ai-program-check');
+        if(!requiredProgram.checked||!requiredProgram.disabled||!requiredProgram.closest('label').textContent.includes('(required)'))throw Error('Required program not indicated');
         selects[0].value='create';selects[0].dispatchEvent(new Event('change',{bubbles:true}));
         await waitUntil({message:'Create mode missing',predicate:()=>root().querySelectorAll('select')[0]?.value==='create'});
         const [profile,health]=fields();
