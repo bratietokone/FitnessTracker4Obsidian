@@ -1,0 +1,32 @@
+{
+  "name": "fitness-tracker-e2e",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run --config vitest.config.mjs"
+  },
+  "devDependencies": {
+    "obsidian-integration-testing": "19.0.0",
+    "vitest": "5.1.2"
+  },
+  "overrides": {
+    "obsidian-integration-testing": {
+      "webdriverio": "9.32.0"
+    },
+    "@wdio/utils": {
+      "@puppeteer/browsers": "3.3.2"
+    },
+    "@wdio/config": {
+      "glob": "14.0.8"
+    },
+    "chromium-bidi": {
+      "zod": "^4.6.6"
+    },
+    "readdir-glob": {
+      "minimatch": "^11.0.13"
+    },
+    "puppeteer-core": "26.1.0",
+    "css-what": "8.1.0"
+  }
+}

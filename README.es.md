@@ -2,11 +2,11 @@
 
 **Idioma:** [English](README.md) | [Русский](README.ru.md) | [Español](README.es.md) | [简体中文](README.zh-CN.md)
 
-> **Versión de desarrollo sin publicar.** Todavía no registra entrenamientos.
+> **MVP sin publicar en una rama de desarrollo.** La rama main contiene la estructura inicial.
 
-Fitness Tracker será un plugin local para crear programas Markdown, registrar cada sesión en su propio archivo y preparar paquetes para usar con cualquier IA externa, sin chat integrado ni API.
+Fitness Tracker es un plugin local para crear programas Markdown, registrar cada sesión en su propio archivo y preparar paquetes para usar con cualquier IA externa, sin chat integrado ni API.
 
-Está previsto incluir un editor de programas, dos botones de resultado, archivos independientes para el historial, compatibilidad con Bases e interfaz en cuatro idiomas. Estas funciones aún **no están implementadas**.
+El MVP incluye editor de programas, registro de resultados, ciclos de calendario, historial básico e intercambio con IA externa. Las métricas detalladas y la integración con Bases siguen pendientes. Prueba las compilaciones en una bóveda separada.
 
 ## Desarrollo
 

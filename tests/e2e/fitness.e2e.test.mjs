@@ -1,0 +1,1269 @@
+import { describe, expect, it } from 'vitest';
+import { evalInObsidian } from 'obsidian-integration-testing';
+import { getTemporaryVault } from 'obsidian-integration-testing/vitest-global-setup-plugin';
+import { withOwnedDownloads, readExportedZip } from './owned-downloads.mjs';
+
+describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
+  const vault = getTemporaryVault();
+  const run = (callback, input = {}) => evalInObsidian({vaultPath: vault.path, callback, input});
+
+  it('loads the plugin and registers its command', async () => {
+    const {version,...status} = await run(({app,obsidianModule}) => ({
+      version:obsidianModule.apiVersion,
+      enabled: app.plugins.enabledPlugins.has('fitness-tracker'),
+      instance: Boolean(app.plugins.plugins['fitness-tracker']),
+      command: Boolean(app.commands.commands['fitness-tracker:open-fitness-tracker'])
+    }));
+    expect(version).toMatch(/^\d+\.\d+\.\d+/);
+    console.log('Running Obsidian API version:',version);
+    if(process.env.OBSIDIAN_E2E_COMPAT_VERSION)expect(version).toBe(process.env.OBSIDIAN_E2E_COMPAT_VERSION);
+    expect(status).toEqual({enabled:true, instance:true, command:true});
+  });
+
+  it('creates a sample program, selects the scheduled day and records a workout', async () => {
+    const result = await run(async ({app, lib:{waitUntil}}) => {
+      const plugin=app.plugins.plugins['fitness-tracker'];
+      if(!plugin) throw new Error('Fitness Tracker is not enabled');
+      // These paths are synthetic and belong only to the harness-owned temporary vault.
+      Object.assign(plugin.settings, {
+        language:'en', programsFolder:'E2E/programs', resultsFolder:'E2E/results',
+        exercisesFolder:'E2E/exercises', activeProgramId:'', programCycleStartDates:{},
+        sameDayPolicy:'update'
+      });
+      await plugin.saveSettings();
+      await plugin.openFitnessView();
+      const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0]?.view;
+      if(!view) throw new Error('Fitness Tracker workspace view did not open');
+      await view.refresh();
+      const root=()=>view.containerEl.querySelector('.fitness-root');
+      const buttons=()=>[...root().querySelectorAll('button')];
+      const byText=text=>buttons().find(b=>b.textContent.trim()===text);
+      await waitUntil({message:'Sample program action not rendered',predicate:()=>Boolean(byText('Create sample program'))});
+      byText('Create sample program').click();
+      const tiles=()=>[...root().querySelectorAll('.fitness-day-tile')];
+      const selected=()=>tiles().find(b=>b.getAttribute('aria-pressed')==='true');
+      await waitUntil({message:'Sample program did not render',predicate:()=>tiles().length===2 && Boolean(byText('All done'))});
+      const initial=selected()?.querySelector('.fitness-day-index')?.textContent;
+      const singleRow=getComputedStyle(root().querySelector('.fitness-day-tiles')).flexWrap==='nowrap';
+      const nav=[...root().querySelectorAll('.fitness-tabs button')].filter(b=>b.getClientRects().length>0);
+      const navIcons=nav.length===6&&nav.every(b=>Boolean(b.querySelector('.fitness-tab-icon svg')));
+      const selectedNav=nav.filter(b=>b.getAttribute('aria-pressed')==='true').map(b=>b.textContent.trim());
+      const combinedSelector=Boolean(root().querySelector('.fitness-training-selector > select'))&&Boolean(root().querySelector('.fitness-training-selector .fitness-day-tiles'));
+      const dayIcons=tiles().every(b=>Boolean(b.querySelector('.fitness-day-icon svg')));
+      const programSelect=root().querySelector('.fitness-training-selector > select');
+      const programSelectorStyle=getComputedStyle(programSelect);
+      const integratedSelector=programSelectorStyle.borderTopWidth==='0px'&&programSelectorStyle.boxShadow==='none'&&Boolean(programSelect.getAttribute('aria-label'))&&Boolean(root().querySelector('.fitness-cycle-length')?.textContent.includes('2'));
+      const unrecorded=root().querySelector('.fitness-result-status')?.textContent.trim()==='Not recorded';
+      const requiredOpen=root().querySelector('.fitness-required')?.open===true;
+      const exerciseRows=Boolean(root().querySelector('.fitness-exercise-link .fitness-exercise-name'))&&Boolean(root().querySelector('.fitness-exercise-link .fitness-muted'))&&Boolean(root().querySelector('.fitness-exercise-link .fitness-exercise-info svg'))&&!root().querySelector('.fitness-exercise-link-icon')&&!root().querySelector('.fitness-block-inner .fitness-hint');
+      const compactBlockCount=root().querySelector('.fitness-required .fitness-block-count')?.textContent==='2';
+      root().querySelector('.fitness-exercise-link').click();
+      await waitUntil({message:'Exercise instructions did not open',predicate:()=>Boolean(document.querySelector('.fitness-exercise-dialog'))});
+      const exerciseModal=document.querySelector('.fitness-exercise-dialog');
+      const exerciseOpened=exerciseModal.textContent.includes('Push-ups');
+      [...exerciseModal.querySelectorAll('button')].find(b=>b.textContent.trim()==='Cancel').click();
+      const resultGrid=getComputedStyle(root().querySelector('.fitness-result-buttons')).display==='grid';
+      const programId=plugin.settings.activeProgramId;
+      if(!programId) throw new Error('Sample program not active');
+      const yesterday=new Date(); yesterday.setDate(yesterday.getDate()-1);
+      const dateKey=[yesterday.getFullYear(),String(yesterday.getMonth()+1).padStart(2,'0'),String(yesterday.getDate()).padStart(2,'0')].join('-');
+      plugin.settings.programCycleStartDates[programId]=dateKey;
+      await plugin.saveSettings();
+      await view.refresh();
+      await waitUntil({message:'Expected calendar day 2',predicate:()=>selected()?.querySelector('.fitness-day-index')?.textContent==='2'});
+      const scheduled=selected().querySelector('.fitness-day-index').textContent;
+      const recoveryCard=Boolean(root().querySelector('.fitness-recovery-card'));
+      tiles()[0].click();
+      await waitUntil({message:'Manual choice not applied',predicate:()=>selected()?.querySelector('.fitness-day-index')?.textContent==='1' && Boolean(byText('All done'))});
+      const manual=selected().querySelector('.fitness-day-index').textContent;
+      byText('All done').click();
+      const results=()=>app.vault.getMarkdownFiles().filter(f=>f.path.startsWith('E2E/results/'));
+      await waitUntil({message:'Result not saved',predicate:()=>results().length===1 && Boolean(root().querySelector('.fitness-result-button.fitness-done'))});
+      const completeButton=root().querySelector('.fitness-result-button.fitness-done');
+      const otherButton=root().querySelectorAll('.fitness-result-button')[1];
+      const savedIndicator=root().querySelector('.fitness-result-status.is-complete')?.textContent.trim()==='Saved: Completed';
+      const visibleSavedState=getComputedStyle(completeButton).backgroundColor!==getComputedStyle(otherButton).backgroundColor&&getComputedStyle(completeButton).borderTopColor!==getComputedStyle(otherButton).borderTopColor;
+      // Exercise narrow-pane behavior without resizing the host window or emulating a mobile OS.
+      const pane=root();
+      const originalMaxWidth=pane.style.maxWidth;
+      const originalWidth=pane.style.width;
+      const narrowChecks=[];
+      try {
+        for(const width of [390,320]){
+          pane.style.width=width+'px';
+          pane.style.maxWidth=width+'px';
+          await waitUntil({message:'Narrow pane not laid out',predicate:()=>pane.clientWidth<=width&&pane.clientWidth>0});
+          const actions=[...pane.querySelectorAll('.fitness-result-button')];
+          const navButtons=[...pane.querySelectorAll('.fitness-tabs button')].filter(b=>b.getClientRects().length>0);
+          const more=pane.querySelector('.fitness-tab-more');
+          const compactNav=navButtons.map(b=>b.textContent.trim()).join('|')==='Training|Programs|Progress|More';
+          more.click();
+          const secondaryNav=[...pane.querySelectorAll('.fitness-tab-secondary')];
+          const disclosure=more.getAttribute('aria-expanded')==='true'&&secondaryNav.every(b=>b.getBoundingClientRect().height>=44)&&secondaryNav.map(b=>b.textContent.trim()).join('|')==='Exercises|Work with AI|Profile';
+          more.click();
+          const collapsed=more.getAttribute('aria-expanded')==='false'&&secondaryNav.every(b=>b.getClientRects().length===0);
+          const dayButtons=tiles();
+          const selector=pane.querySelector('.fitness-training-selector > select');
+          const secondary=[...pane.querySelectorAll('.fitness-result-secondary button')];
+          narrowChecks.push({
+            width,compactNav,disclosure,collapsed,
+            noPageOverflow:pane.scrollWidth<=pane.clientWidth+1,
+            touchTargets:[...actions,...navButtons,...dayButtons,selector,...secondary].every(b=>b.getBoundingClientRect().height>=44&&b.getBoundingClientRect().width>=44),
+            dayRow:getComputedStyle(pane.querySelector('.fitness-day-tiles')).flexWrap==='nowrap',
+            stacked:Math.abs(actions[0].getBoundingClientRect().top-actions[1].getBoundingClientRect().top)>1
+          });
+        }
+      } finally {
+        pane.style.width=originalWidth;
+        pane.style.maxWidth=originalMaxWidth;
+      }
+      const markdown=await app.vault.read(results()[0]);
+      const match=markdown.match(/\x60\x60\x60fitness-result\s*\n([\s\S]*?)\n\x60\x60\x60/);
+      if(!match) throw new Error('Missing result data block');
+      const saved=JSON.parse(match[1]);
+      return {initial,scheduled,manual,singleRow,navIcons,selectedNav,combinedSelector,dayIcons,integratedSelector,unrecorded,savedIndicator,visibleSavedState,narrowChecks,requiredOpen,exerciseRows,compactBlockCount,exerciseOpened,resultGrid,recoveryCard,programIdMatches:saved.programId===programId,
+        workoutId:saved.workoutId,status:saved.status,version:saved.programVersion,
+        snapshotTitle:saved.planSnapshot.title,anchorUnchanged:plugin.settings.programCycleStartDates[programId]===dateKey,
+        resultCount:results().length};
+    });
+    expect(result).toEqual({initial:'1',scheduled:'2',manual:'1',singleRow:true,navIcons:true,selectedNav:['Training'],combinedSelector:true,dayIcons:true,integratedSelector:true,unrecorded:true,savedIndicator:true,visibleSavedState:true,narrowChecks:[{width:390,compactNav:true,disclosure:true,collapsed:true,noPageOverflow:true,touchTargets:true,dayRow:true,stacked:false},{width:320,compactNav:true,disclosure:true,collapsed:true,noPageOverflow:true,touchTargets:true,dayRow:true,stacked:true}],requiredOpen:true,exerciseRows:true,compactBlockCount:true,exerciseOpened:true,resultGrid:true,recoveryCard:true,programIdMatches:true,
+      workoutId:'day-1',status:'done',version:1,snapshotTitle:'Upper body',anchorUnchanged:true,resultCount:1});
+  });
+
+  it('preserves a recorded plan and notes after program edits and creates a separate new session', async () => {
+    const result=await run(async ({app,lib:{waitUntil}})=>{
+      const plugin=app.plugins.plugins['fitness-tracker'];
+      const dirs={programsFolder:'E2E-history/programs',resultsFolder:'E2E-history/results',exercisesFolder:'E2E-history/exercises'};
+      for(const path of ['E2E-history',dirs.programsFolder,dirs.resultsFolder]) await app.vault.createFolder(path);
+      const oldWorkout={id:'day-1',title:'Original workout',blocks:[{id:'main',title:'Main',required:true,exercises:[{id:'push',name:'Push-ups',sets:2,reps:'5'}]}]};
+      const newWorkout=JSON.parse(JSON.stringify(oldWorkout));
+      newWorkout.title='Revised workout';
+      newWorkout.blocks[0].exercises[0].sets=4;
+      const program={format:'fitness-plan',schemaVersion:1,id:'history-program',version:2,title:'History fixture',days:[newWorkout]};
+      const now=new Date();
+      const session={format:'fitness-result',schemaVersion:1,id:'history-session',programId:program.id,programVersion:1,workoutId:'day-1',workoutTitle:oldWorkout.title,
+        occurredAt:now.toISOString(),status:'partial',deviationType:'partial',reason:'time',comment:'Initial comment',
+        planSnapshot:oldWorkout,measured:[{exerciseId:'push',reps:5}]};
+      const fence=String.fromCharCode(96).repeat(3);
+      await app.vault.create(dirs.programsFolder+'/history-program.md','---\ntype: fitness-program\n---\n\n'+fence+'fitness-plan\n'+JSON.stringify(program,null,2)+'\n'+fence+'\n');
+      const originalFile=await app.vault.create(dirs.resultsFolder+'/history-session.md',
+        ['---','type: fitness-result','session_id: history-session','status: partial','deviation_type: partial','reason: time','custom_tag: keep','---','','# Original workout','','Initial comment','','## Manual note','Keep this note.','',fence+'fitness-result',JSON.stringify(session,null,2),fence,'','## Tail','Keep the tail.',''].join('\n'));
+      Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:program.id,programCycleStartDates:{},sameDayPolicy:'update'});
+      await plugin.saveSettings();
+      await plugin.openFitnessView();
+      const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0]?.view;
+      await view.refresh();
+      const root=()=>view.containerEl.querySelector('.fitness-root');
+      const button=text=>[...root().querySelectorAll('button')].find(b=>b.textContent.trim()===text);
+      const results=()=>app.vault.getMarkdownFiles().filter(f=>f.path.startsWith(dirs.resultsFolder+'/'));
+      const read=async file=>{
+        const text=await app.vault.read(file);
+        const block=text.match(/\x60{3}fitness-result\s*\n([\s\S]*?)\n\x60{3}/);
+        if(!block)throw new Error('Missing result block');
+        return {text,data:JSON.parse(block[1])};
+      };
+      await waitUntil({message:'Old outcome not shown',predicate:()=>Boolean(root().querySelector('.fitness-result-button.fitness-deviated'))});
+      button('All done').click();
+      await waitUntil({message:'Updated outcome not shown',predicate:()=>Boolean(root().querySelector('.fitness-result-button.fitness-done'))});
+      const updated=await read(originalFile);
+      const countAfterUpdate=results().length;
+      button('Record another workout').click();
+      await waitUntil({message:'New session not ready',predicate:()=>Boolean(button('All done'))&&!root().querySelector('.fitness-result-button.fitness-done')});
+      button('All done').click();
+      await waitUntil({message:'Separate result not saved',predicate:()=>results().length===2&&Boolean(root().querySelector('.fitness-result-button.fitness-done'))});
+      const fresh=await read(results().find(f=>f.path!==originalFile.path));
+      const after=await read(originalFile);
+      return {countAfterUpdate,oldStatus:updated.data.status,oldVersion:updated.data.programVersion,oldTitle:updated.data.workoutTitle,
+        oldTimestamp:updated.data.occurredAt===session.occurredAt,oldPlan:JSON.stringify(updated.data.planSnapshot)===JSON.stringify(oldWorkout),
+        measured:updated.data.measured,notes:updated.text.includes('## Manual note\nKeep this note.')&&updated.text.includes('## Tail\nKeep the tail.'),
+        metadata:updated.text.includes('custom_tag: keep'),unchanged:after.text===updated.text,
+        newVersion:fresh.data.programVersion,newTitle:fresh.data.planSnapshot.title,newSets:fresh.data.planSnapshot.blocks[0].exercises[0].sets,
+        newMeasured:fresh.data.measured??null,total:results().length};
+    });
+    expect(result).toEqual({countAfterUpdate:1,oldStatus:'done',oldVersion:1,oldTitle:'Original workout',oldTimestamp:true,oldPlan:true,
+      measured:[{exerciseId:'push',reps:5}],notes:true,metadata:true,unchanged:true,newVersion:2,newTitle:'Revised workout',newSets:4,newMeasured:null,total:2});
+  });
+
+  it('blocks invalid persisted storage paths and rejects files moved outside their configured folder', async () => {
+    const result=await run(async ({app,lib:{waitUntil}})=>{
+      const plugin=app.plugins.plugins['fitness-tracker'];
+      const saved={programsFolder:plugin.settings.programsFolder,resultsFolder:plugin.settings.resultsFolder,exercisesFolder:plugin.settings.exercisesFolder};
+      await plugin.openFitnessView();
+      const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0]?.view;
+      const config=app.vault.configDir;
+      const sentinel=config+'/fitness-e2e-sentinel';
+      const rejected=async callback=>{try{await callback();return false;}catch{return true;}};
+      try{
+        const before=app.vault.getAbstractFileByPath(sentinel);
+        plugin.settings.exercisesFolder=sentinel;
+        await plugin.saveSettings();
+        await view.refresh();
+        await waitUntil({message:'Invalid storage not reported',predicate:()=>Boolean(view.containerEl.querySelector('.fitness-storage-error'))});
+        const blockedView=!view.containerEl.querySelector('.fitness-result-buttons');
+        const blockedCreate=await rejected(()=>view.repo.ensureFolder(sentinel));
+        const blockedExercise=await rejected(()=>view.repo.exercisePath('fixture'));
+        const unchanged=app.vault.getAbstractFileByPath(sentinel)===before;
+        Object.assign(plugin.settings,saved);
+        await plugin.saveSettings();
+        await view.refresh();
+        const fixture=await app.vault.create('E2E-unrelated-note.md','Unrelated fixture');
+        const blockedFile=await rejected(()=>view.repo.assertFileInFolder(fixture,'resultsFolder'));
+        const blockedWrite=await rejected(()=>view.repo.saveResult({id:'fixture'},fixture));
+        const intact=await app.vault.read(fixture)==='Unrelated fixture';
+        return {blockedView,blockedCreate,blockedExercise,unchanged,blockedFile,blockedWrite,intact};
+      }finally{
+        Object.assign(plugin.settings,saved);
+        await plugin.saveSettings();
+        await view.refresh();
+      }
+    });
+    expect(result).toEqual({blockedView:true,blockedCreate:true,blockedExercise:true,unchanged:true,blockedFile:true,blockedWrite:true,intact:true});
+  });
+
+  it('edits and archives a program without changing saved results, and protects the active program from deletion', async () => {
+    const result=await run(async ({app,lib:{waitUntil}})=>{
+      const plugin=app.plugins.plugins['fitness-tracker'];
+      const dirs={programsFolder:'E2E-editor/programs',resultsFolder:'E2E-editor/results',exercisesFolder:'E2E-editor/exercises'};
+      for(const path of ['E2E-editor',dirs.programsFolder,dirs.resultsFolder]) await app.vault.createFolder(path);
+      const workout={id:'day-1',title:'Original day',kind:'recovery',blocks:[]};
+      const make=(id,title)=>({format:'fitness-plan',schemaVersion:1,id,version:1,title,days:[workout]});
+      const original=make('editor-original','Editor original');
+      const other=make('editor-other','Editor alternative');
+      const fence=String.fromCharCode(96).repeat(3);
+      const serialize=p=>['---','type: fitness-program','---','',fence+'fitness-plan',JSON.stringify(p,null,2),fence,''].join('\n');
+      const originalFile=await app.vault.create(dirs.programsFolder+'/editor-original.md',serialize(original));
+      await app.vault.create(dirs.programsFolder+'/editor-other.md',serialize(other));
+      const session={format:'fitness-result',schemaVersion:1,id:'editor-history',programId:original.id,programVersion:1,workoutId:workout.id,workoutTitle:workout.title,occurredAt:new Date().toISOString(),status:'recovery',planSnapshot:workout};
+      const resultText=['---','type: fitness-result','---','',fence+'fitness-result',JSON.stringify(session,null,2),fence,''].join('\n');
+      const resultFile=await app.vault.create(dirs.resultsFolder+'/editor-history.md',resultText);
+      Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:original.id,programCycleStartDates:{},sameDayPolicy:'update'});
+      await plugin.saveSettings();
+      await plugin.openFitnessView();
+      const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0]?.view;
+      await view.refresh();
+      const root=()=>view.containerEl.querySelector('.fitness-root');
+      const button=(container,text)=>[...container.querySelectorAll('button')].find(b=>b.textContent.trim()===text);
+      const row=title=>[...root().querySelectorAll('.fitness-program-entry')].find(r=>r.querySelector('strong')?.textContent===title);
+      button(root(),'Programs').click();
+      await waitUntil({message:'Program rows missing',predicate:()=>Boolean(row('Editor original')&&row('Editor alternative'))});
+      const activeProtected=button(row('Editor original'),'Remove').disabled;
+      button(row('Editor original'),'Edit program').click();
+      await waitUntil({message:'Editor did not open',predicate:()=>Boolean(document.querySelector('.fitness-editor-modal'))});
+      const editor=document.querySelector('.fitness-editor-modal');
+      const titleInput=editor.querySelector('input');
+      titleInput.value='Editor revised';
+      titleInput.dispatchEvent(new Event('input',{bubbles:true}));
+      button(editor,'Save program').click();
+      await waitUntil({message:'Updated program not shown',predicate:()=>Boolean(row('Editor revised'))});
+      const updated=await app.vault.read(originalFile);
+      const archive=app.vault.getMarkdownFiles().filter(f=>f.path.startsWith(dirs.programsFolder+'/_history/'));
+      const archived=archive.length===1 && await app.vault.read(archive[0])===serialize(original);
+      const updatedVersion=JSON.parse(updated.match(/\x60{3}fitness-plan\s*\n([\s\S]*?)\n\x60{3}/)[1]).version;
+      button(row('Editor alternative'),'Make active').click();
+      await waitUntil({message:'Active program not changed',predicate:()=>plugin.settings.activeProgramId===other.id && Boolean(row('Editor revised'))&&!button(row('Editor revised'),'Remove').disabled});
+      button(row('Editor revised'),'Remove').click();
+      await waitUntil({message:'Delete confirmation missing',predicate:()=>[...document.querySelectorAll('.modal')].some(m=>m.textContent.includes('Delete program'))});
+      const modal=[...document.querySelectorAll('.modal')].find(m=>m.textContent.includes('Delete program'));
+      // The harness owns a temporary vault on /tmp; GIO system trash may
+      // refuse internal mounts. Exercise Obsidian's recoverable local trash
+      // instead, without changing production behavior or a personal vault.
+      if(typeof app.vault.getConfig!=='function'||typeof app.vault.setConfig!=='function')
+        throw new Error('Test vault trash configuration API unavailable');
+      const originalPath=originalFile.path;
+      const previousTrash=app.vault.getConfig('trashOption');
+      let trashed=false;
+      try{
+        await app.vault.setConfig('trashOption','local');
+        if(app.vault.getConfig('trashOption')!=='local')throw new Error('Could not select vault-local trash');
+        button(modal,'Remove').click();
+        await waitUntil({message:'Program not removed',predicate:()=>!app.vault.getAbstractFileByPath(originalPath)&&!row('Editor revised')});
+        const pending=['.trash'];
+        while(pending.length&&!trashed){
+          const trash=await app.vault.adapter.list(pending.pop());
+          pending.push(...trash.folders);
+          for(const path of trash.files){
+            if(await app.vault.adapter.read(path)===updated){trashed=true;break;}
+          }
+        }
+      }finally{
+        await app.vault.setConfig('trashOption',previousTrash);
+      }
+      const intact=await app.vault.read(resultFile)===resultText;
+      const archiveIntact=archive.length===1 && await app.vault.read(archive[0])===serialize(original);
+      return {activeProtected,updatedVersion,archived,intact,archiveIntact,trashed,otherActive:plugin.settings.activeProgramId===other.id};
+    });
+    expect(result).toEqual({activeProtected:true,updatedVersion:2,archived:true,intact:true,archiveIntact:true,trashed:true,otherActive:true});
+  });
+
+  it('reviews AI Markdown before importing and never writes an unconfirmed draft', async () => {
+    const result=await run(async ({app,lib:{waitUntil}})=>{
+      const plugin=app.plugins.plugins['fitness-tracker'];
+      const dirs={programsFolder:'E2E-import/programs',resultsFolder:'E2E-import/results',exercisesFolder:'E2E-import/exercises'};
+      Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:'',programCycleStartDates:{}});
+      await plugin.saveSettings();
+      await plugin.openFitnessView();
+      const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0]?.view;
+      await view.refresh();
+      const root=()=>view.containerEl.querySelector('.fitness-root');
+      const button=(text,container=root())=>[...container.querySelectorAll('button')].find(b=>b.textContent.trim()===text);
+      button('Work with AI',root().querySelector('.fitness-tabs')).click();
+      await waitUntil({message:'AI navigation missing',predicate:()=>Boolean(root().querySelector('[data-ai-mode="import"]'))});
+      root().querySelector('[data-ai-mode="import"]').click();
+      await waitUntil({message:'AI form missing',predicate:()=>Boolean(button('Review response'))});
+      const separate=!button('Prepare AI package')&&root().querySelector('[data-ai-mode="import"]').getAttribute('aria-pressed')==='true';
+      const localizedFile=Boolean(button('Choose file'))&&root().querySelector('input[type=file]').hidden;
+      if(root().querySelector('.fitness-ai-surface .fitness-surface-heading'))throw Error('Duplicate import heading');
+      const program={format:'fitness-plan',schemaVersion:1,id:'review-fixture',version:1,title:'Imported fixture',days:[{id:'day-1',title:'Recovery',kind:'recovery',blocks:[]}]};
+      const fence=String.fromCharCode(96).repeat(3);
+      const responsePlan={program_id:program.id,version:1,name:program.title,workouts:[{workout_id:'day-1',name:'Strength',kind:'strength',blocks:[{id:'main',name:'Main',required:true,exercises:[{item_id:'item-1',exercise_id:'import-push',name:'Push-ups',sets:3,reps:8}]}]}]};
+      const cards={exercises:[{exercise_id:'import-push',title:'Push-ups',description:'Technique from AI'}]};
+      const markdown=['---','ft_type: fitness_exchange','ft_schema: 2','task: create','---','',fence+'fitness-plan',JSON.stringify(responsePlan,null,2),fence,'',fence+'fitness-exercises',JSON.stringify(cards,null,2),fence,''].join('\n');
+      const input=()=>[...root().querySelectorAll('textarea')].at(-1);
+      const set=text=>{const el=input();el.value=text;el.dispatchEvent(new Event('input',{bubbles:true}));};
+      const programs=()=>app.vault.getMarkdownFiles().filter(f=>f.path.startsWith(dirs.programsFolder+'/'));
+      const transfer=new DataTransfer();
+      transfer.items.add(new File([markdown],'response.md',{type:'text/markdown'}));
+      root().querySelector('.fitness-ai-dropzone').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer}));
+      await waitUntil({message:'Dropped response not loaded',predicate:()=>input().value===markdown});
+      const dropped=root().querySelector('.fitness-ai-source-name').textContent==='response.md';
+      button('Review response').click();
+      await waitUntil({message:'Review missing',predicate:()=>Boolean(root().querySelector('.fitness-review'))});
+      const exercises=()=>app.vault.getMarkdownFiles().filter(f=>f.path.startsWith(dirs.exercisesFolder+'/'));
+      const noWrite=programs().length===0&&exercises().length===0;
+      const reviewed=root().querySelector('.fitness-review').textContent.includes(program.title);
+      const group=root().querySelector('[data-review-group="aiNewCards"]');
+      const compact=Boolean(group&&!group.open);
+      group.open=true;
+      const groupContent=group.textContent.includes('Push-ups');
+      button('Cancel',root().querySelector('.fitness-review')).click();
+      const cancelled=!root().querySelector('.fitness-review')&&input().value===markdown&&programs().length===0;
+      button('Review response').click();
+      await waitUntil({message:'Review after cancellation missing',predicate:()=>Boolean(root().querySelector('.fitness-review'))});
+      const staleButton=button('Import selected changes',root().querySelector('.fitness-review'));
+      set('invalid edited Markdown');
+      staleButton.click();
+      const invalidated=!root().querySelector('.fitness-review')&&programs().length===0&&exercises().length===0;
+      button('Review response').click();
+      await waitUntil({message:'Invalid draft was not reported',predicate:()=>[...document.querySelectorAll('.notice')].some(n=>n.textContent.includes('Invalid AI response'))});
+      const invalidNoWrite=!root().querySelector('.fitness-review')&&programs().length===0&&exercises().length===0;
+      set(markdown);
+      button('Review response').click();
+      await waitUntil({message:'Fresh review missing',predicate:()=>Boolean(root().querySelector('.fitness-review'))});
+      const confirm=button('Import selected changes',root().querySelector('.fitness-review'));
+      confirm.click();
+      confirm.click();
+      await waitUntil({message:'Confirmed import missing',predicate:()=>programs().length===1&&Boolean(root().querySelector('.fitness-program-entry'))});
+      const data=await app.vault.read(programs()[0]);
+      const restored=JSON.parse(data.match(/\x60{3}fitness-plan\s*\n([\s\S]*?)\n\x60{3}/)[1]);
+      const cardText=await app.vault.read(exercises()[0]);
+      return {separate,localizedFile,dropped,compact,groupContent,cancelled,noWrite,reviewed,invalidated,invalidNoWrite,imported:restored.id===program.id&&restored.title===program.title,count:programs().length,card:exercises().length===1&&cardText.includes('Technique from AI')&&restored.days[0].blocks[0].exercises[0].exerciseId==='import-push'};
+    });
+    expect(result).toEqual({separate:true,localizedFile:true,dropped:true,compact:true,groupContent:true,cancelled:true,noWrite:true,reviewed:true,invalidated:true,invalidNoWrite:true,imported:true,count:1,card:true});
+  });
+
+  it('downloads actual AI ZIPs locally and consumes health consent once', async () => {
+    await withOwnedDownloads(async download=>{
+      await run(async ({app,lib:{waitUntil}})=>{
+        const plugin=app.plugins.plugins['fitness-tracker'];
+        Object.assign(plugin.settings,{
+          language:'en',programsFolder:'E2E-export/programs',resultsFolder:'E2E-export/results',
+          exercisesFolder:'E2E-export/exercises',activeProgramId:'',programCycleStartDates:{},
+          aiContext:{goal:'SYNTHETIC_E2E_GOAL',experience:'',equipment:'',schedule:'',preferences:'',health:'SYNTHETIC_E2E_HEALTH'}
+        });
+        await plugin.saveSettings();
+        await plugin.openFitnessView();
+        const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0]?.view;
+        await view.refresh();
+        const root=()=>view.containerEl.querySelector('.fitness-root');
+        const tab=[...root().querySelectorAll('.fitness-tabs button')].find(b=>b.textContent.trim()==='Work with AI');
+        if(!tab)throw Error('AI tab missing');
+        tab.click();
+        await waitUntil({message:'AI navigation missing',predicate:()=>Boolean(root().querySelector('[data-ai-mode="export"]'))});
+        root().querySelector('[data-ai-mode="export"]').click();
+        await waitUntil({message:'Export form missing',predicate:()=>[...root().querySelectorAll('button')].some(b=>b.textContent.trim()==='Prepare AI package')});
+        if(root().querySelector('.fitness-ai-dropzone'))throw Error('Import panel should be hidden');
+        if(root().querySelector('.fitness-ai-surface .fitness-surface-heading'))throw Error('Duplicate export heading');
+        if(!root().querySelector('.fitness-ai-inventory summary').textContent.includes('Archive files'))throw Error('Archive label missing');
+        const fields=()=>[root().querySelector('.fitness-ai-profile'),root().querySelector('.fitness-ai-health')].filter(Boolean);
+        if(fields().length!==2)throw Error('Expected two consent fields');
+        // Explicitly initialize the view even if an earlier test selected a mode.
+        const selects=[...root().querySelectorAll('select')];
+        selects[0].value='update';selects[0].dispatchEvent(new Event('change',{bubbles:true}));
+        const requiredProgram=root().querySelector('.fitness-ai-program-check');
+        if(!requiredProgram.checked||!requiredProgram.disabled||!requiredProgram.closest('label').textContent.includes('(required)'))throw Error('Required program not indicated');
+        selects[0].value='create';selects[0].dispatchEvent(new Event('change',{bubbles:true}));
+        await waitUntil({message:'Create mode missing',predicate:()=>root().querySelectorAll('select')[0]?.value==='create'});
+        const [profile,health]=fields();
+        if(profile.checked)profile.click();
+        if(health.checked||!health.disabled)throw Error('Health consent should be off without profile');
+      });
+
+      const trigger=(consent)=>run(async ({app,lib:{waitUntil},consent})=>{
+        const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0]?.view;
+        const root=()=>view.containerEl.querySelector('.fitness-root');
+        const button=()=>[...root().querySelectorAll('button')].find(b=>b.textContent.trim()==='Prepare AI package');
+        const fields=()=>[root().querySelector('.fitness-ai-profile'),root().querySelector('.fitness-ai-health')].filter(Boolean);
+        await waitUntil({message:'Export button not ready',predicate:()=>button()&&!button().disabled&&fields().length===2});
+        const [profile,health]=fields();
+        if(consent==='both'){
+          if(!profile.checked)profile.click();
+          if(health.disabled)throw Error('Health option not enabled');
+          if(!health.checked)health.click();
+        }else if(consent==='repeat'){
+          if(!profile.checked||health.checked)throw Error('Health consent was not consumed');
+        }else if(profile.checked||health.checked)throw Error('Unexpected default consent');
+        const before=button();
+        before.click();
+        await waitUntil({message:'Export did not finish',predicate:()=>button()&&button()!==before&&!button().disabled});
+        if(fields()[1].checked)throw Error('Health consent remained enabled after export');
+      },{consent});
+      const first=readExportedZip(await download(()=>trigger('none'),'fitness-ai-package-en.zip'));
+      expect([...first.keys()]).toEqual(['ai-request.md','format-spec.md','example-response.md','exercise-library.md']);
+      expect([...first.values()].join('\n')).not.toContain('SYNTHETIC_E2E_');
+      const second=readExportedZip(await download(()=>trigger('both'),'fitness-ai-package-en.zip'));
+      expect([...second.keys()]).toEqual(['ai-request.md','format-spec.md','example-response.md','ai-context.md','exercise-library.md']);
+      expect(second.get('ai-context.md')).toContain('SYNTHETIC_E2E_GOAL');
+      expect(second.get('ai-context.md')).toContain('SYNTHETIC_E2E_HEALTH');
+      const third=readExportedZip(await download(()=>trigger('repeat'),'fitness-ai-package-en.zip'));
+      expect([...third.keys()]).toEqual([...second.keys()]);
+      expect(third.get('ai-context.md')).toContain('SYNTHETIC_E2E_GOAL');
+      expect([...third.values()].join('\n')).not.toContain('SYNTHETIC_E2E_HEALTH');
+    });
+  },60000);
+
+  it('renders searchable native settings and rejects an invalid folder change', async () => {
+    const result=await run(async ({app,lib:{waitUntil}})=>{
+      const plugin=app.plugins.plugins['fitness-tracker'];
+      plugin.settings.language='en';
+      await plugin.saveSettings();
+      const before=plugin.settings.resultsFolder;
+      const previousPolicy=plugin.settings.sameDayPolicy;
+      try{
+        app.setting.open();
+        await app.setting.openTabById('fitness-tracker');
+        const find=()=>[...document.querySelectorAll('.setting-item')].filter(row=>row.querySelector('input,select'));
+        await waitUntil({message:'Fitness Tracker settings missing',predicate:()=>find().some(row=>row.querySelector('input')?.value===before)});
+        const folder=find().find(row=>row.querySelector('input')?.value===before)?.querySelector('input');
+        const policy=find().map(row=>row.querySelector('select')).find(select=>select&&[...select.options].some(option=>option.value==='update')&&[...select.options].some(option=>option.value==='create'));
+        if(!folder||!policy)throw Error('Settings controls not rendered');
+        const change=(input,value)=>{input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));};
+        change(folder,'../outside');
+        const rejected=plugin.settings.resultsFolder===before;
+        change(folder,'E2E-settings/results');
+        await waitUntil({message:'Valid path not saved',predicate:()=>plugin.settings.resultsFolder==='E2E-settings/results'});
+        const nextPolicy=previousPolicy==='create'?'update':'create';
+        change(policy,nextPolicy);
+        await waitUntil({message:'Declarative dropdown not saved',predicate:()=>plugin.settings.sameDayPolicy===nextPolicy});
+        let data;
+        await waitUntil({message:'Settings persistence not yet reflected',predicate:async()=>{data=await plugin.loadData();return data&&data.resultsFolder==='E2E-settings/results'&&data.sameDayPolicy===nextPolicy;}});
+        return {rejected,path:data.resultsFolder,policy:data.sameDayPolicy,expectedPolicy:nextPolicy};
+      }finally{
+        app.setting.close();
+        plugin.settings.resultsFolder=before;plugin.settings.sameDayPolicy=previousPolicy;
+        await plugin.saveSettings();
+      }
+    });
+    expect(result.rejected).toBe(true);
+    expect(result.path).toBe('E2E-settings/results');
+    expect(result.policy).toBe(result.expectedPolicy);
+  });
+
+  it('renders the secondary pages without horizontal overflow and preserves recorded outcome counts', async () => {
+    const result=await run(async ({app,lib:{waitUntil}})=>{
+      const plugin=app.plugins.plugins['fitness-tracker'];
+      const dirs={programsFolder:'E2E-layout/programs',resultsFolder:'E2E-layout/results',exercisesFolder:'E2E-layout/exercises'};
+      for(const path of ['E2E-layout',dirs.programsFolder,dirs.resultsFolder])await app.vault.createFolder(path);
+      const workout={id:'day-1',title:'Long workout title for the narrow pane',blocks:[{id:'main',title:'Main',required:true,exercises:[{id:'push',name:'Push-ups',sets:2,reps:'5'}]}]};
+      const program={format:'fitness-plan',schemaVersion:1,id:'layout-program',version:1,title:'Long program title for narrow pane verification',days:[workout]};
+      const fence=String.fromCharCode(96).repeat(3);
+      const serialize=(kind,value)=>fence+kind+'\n'+JSON.stringify(value)+'\n'+fence+'\n';
+      await app.vault.create(dirs.programsFolder+'/layout-program.md',serialize('fitness-plan',program));
+      await app.vault.create(dirs.programsFolder+'/layout-alternative.md',serialize('fitness-plan',{...program,id:'layout-alternative',title:'Alternative program'}));
+      for(const [i,status] of ['done','partial','modified','skipped','recovery'].entries()){
+        const snapshot=status==='recovery'?{id:'day-2',title:'Recovery',kind:'recovery',blocks:[]}:workout;
+        const entry={format:'fitness-result',schemaVersion:1,id:'layout-result-'+i,programId:program.id,programVersion:1,workoutId:snapshot.id,workoutTitle:snapshot.title,occurredAt:new Date(Date.now()-i*86400000).toISOString(),status,planSnapshot:snapshot};
+        if(['partial','modified','skipped'].includes(status))entry.deviationType=status;
+        if(status==='partial'||status==='modified')entry.reason='time';
+        await app.vault.create(dirs.resultsFolder+'/'+entry.id+'.md',serialize('fitness-result',entry));
+      }
+      const old={format:'fitness-result',schemaVersion:1,id:'layout-old',programId:program.id,programVersion:1,workoutId:workout.id,workoutTitle:workout.title,occurredAt:new Date(Date.now()-100*86400000).toISOString(),status:'done',planSnapshot:workout};
+      await app.vault.create(dirs.resultsFolder+'/layout-old.md',serialize('fitness-result',old));
+      await app.vault.create(dirs.resultsFolder+'/layout-other.md',serialize('fitness-result',{...old,id:'layout-other',programId:'layout-alternative',occurredAt:new Date().toISOString()}));
+      await app.vault.create(dirs.resultsFolder+'/layout-orphan.md',serialize('fitness-result',{...old,id:'layout-orphan',programId:'deleted-program',occurredAt:new Date().toISOString()}));
+      Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:program.id,programCycleStartDates:{}});
+      await plugin.saveSettings();await plugin.openFitnessView();
+      const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0]?.view;
+      await view.refresh();
+      const pane=view.containerEl.querySelector('.fitness-root');
+      const width=pane.style.width,max=pane.style.maxWidth;
+      const nav=()=>pane.querySelector('.fitness-tabs');
+      const go=async(label,selector)=>{
+        const target=[...nav().querySelectorAll('button')].find(b=>b.textContent.trim()===label);
+        if(!target.getClientRects().length)nav().querySelector('.fitness-tab-more').click();
+        target.click();
+        await waitUntil({message:label+' not ready',predicate:()=>Boolean(pane.querySelector(selector))});
+      };
+      const checks=[],selectThemes=[],metricLayouts=[];
+      let counts,collapsed,journalCount,activeProtected;
+      try{
+        for(const size of [700,390,320]){
+          pane.style.width=size+'px';pane.style.maxWidth=size+'px';
+          for(const [label,selector] of [['Programs','.fitness-program-list .fitness-program-entry'],['Progress','.fitness-metrics'],['Work with AI','.fitness-ai-consent'],['Profile','.fitness-content textarea']]){
+            await go(label,selector);
+            if(label==='Programs')activeProtected=pane.querySelector('.fitness-program-active .fitness-danger-action').disabled;
+            if(label==='Progress'){
+              const values=[...pane.querySelectorAll('.fitness-metric-value')];
+              counts=values.map(el=>Number(el.textContent));
+              const tops=values.map(el=>el.getBoundingClientRect().top);
+              const rowSize=Number(pane.querySelector('.fitness-metrics').dataset.columns);
+              metricLayouts.push(tops.every((top,i)=>Math.abs(top-tops[Math.floor(i/rowSize)*rowSize])<1));
+              const journal=pane.querySelector('.fitness-journal');collapsed=!journal.open;journal.open=true;
+              await waitUntil({message:'Journal did not render',predicate:()=>journal.querySelectorAll('.fitness-journal-entry').length===5});
+              journalCount=journal.querySelectorAll('.fitness-journal-entry').length;
+            }
+            const noOverflow=pane.scrollWidth<=pane.clientWidth+1;
+            const targets=[...pane.querySelectorAll('.fitness-content button.fitness-action')].filter(b=>b.getClientRects().length>0);
+            checks.push({size,label,noOverflow,touch:size>480||targets.every(b=>b.getBoundingClientRect().height>=44&&b.getBoundingClientRect().width>=44)});
+          }
+        }
+        // Computed option colors are testable; the operating system's native
+        // popup itself still needs manual visual verification.
+        const body=pane.ownerDocument.body;
+        const wasLight=body.classList.contains('theme-light'),wasDark=body.classList.contains('theme-dark');
+        const probe=pane.ownerDocument.createElement('span');
+        probe.style.cssText='position:absolute;visibility:hidden;background-color:var(--background-primary);color:var(--text-normal)';
+        try{
+          pane.style.width='700px';pane.style.maxWidth='700px';
+          for(const [label,selector] of [['Training','.fitness-training-selector select'],['Progress','.fitness-progress-selector select'],['Work with AI','.fitness-ai-consent']]){
+            await go(label,selector);
+            pane.appendChild(probe);
+            for(const theme of ['light','dark']){
+              body.classList.toggle('theme-light',theme==='light');
+              body.classList.toggle('theme-dark',theme==='dark');
+              const expected=getComputedStyle(probe);
+              const selects=[...pane.querySelectorAll('.fitness-content select')];
+              const options=selects.flatMap(s=>[...s.options]);
+              selectThemes.push({
+                label,theme,
+                scheme:selects.length>0&&selects.every(s=>getComputedStyle(s).colorScheme===theme),
+                options:options.length>=2&&options.every(o=>{
+                  const style=getComputedStyle(o);
+                  return style.backgroundColor===expected.backgroundColor&&style.backgroundColor!=='rgba(0, 0, 0, 0)'&&style.color===expected.color;
+                })
+              });
+            }
+          }
+        }finally{
+          probe.remove();
+          body.classList.toggle('theme-light',wasLight);
+          body.classList.toggle('theme-dark',wasDark);
+        }
+        await go('Progress','.fitness-progress-content .fitness-metrics');
+        const selects=()=>pane.querySelectorAll('.fitness-progress-selector select');
+        const change=(el,value)=>{el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));};
+        const read=()=>[...pane.querySelectorAll('.fitness-metric-value')].map(el=>Number(el.textContent));
+        const readReasons=()=>Array.from(pane.querySelectorAll('.fitness-reason-row'),row=>({label:row.querySelector('.fitness-reason-label').textContent,count:Number(row.querySelector('.fitness-reason-count').textContent),percent:row.querySelector('.fitness-reason-percent').textContent}));
+        const defaultReasons=readReasons();
+        const defaultPeriod=selects()[1].value;
+        const defaultRate=pane.querySelector('.fitness-completion-value').textContent;
+        const activity=Boolean(pane.querySelector('.fitness-activity-plot'));
+        const bars=[...pane.querySelectorAll('button.fitness-activity-column')];
+        const ticks=[...pane.querySelectorAll('.fitness-activity-tick')].map(el=>Number(el.textContent));
+        const first=bars[0];
+        first.click();
+        const chartSelection=first.getAttribute('aria-pressed')==='true'&&bars.filter(b=>b.getAttribute('aria-pressed')==='true').length===1&&Boolean(pane.querySelector('.fitness-activity-detail-date').textContent)&&pane.querySelectorAll('.fitness-activity-detail-item').length===4;
+        const chartDates=bars.every(b=>b.querySelector('.fitness-activity-date span')&&b.getAttribute('aria-label'));
+        const consistentSelectors=Array.from(selects()).every(s=>getComputedStyle(s).borderTopWidth==='0px'&&getComputedStyle(s).boxShadow==='none');
+        change(selects()[1],'all');
+        const allTime=read();
+        change(selects()[0],'');
+        const allPrograms=read();
+        const allReasons=readReasons();
+        const cycleDisabled=Array.from(selects()[1].options).find(o=>o.value==='cycle').disabled;
+        change(selects()[0],'layout-alternative');
+        const otherProgram=read();
+        const otherReasonsEmpty=Boolean(pane.querySelector('.fitness-deviation-reasons-empty'))&&readReasons().length===0;
+        const activeUnchanged=plugin.settings.activeProgramId===program.id;
+        change(selects()[1],'custom');
+        const inputs=pane.querySelectorAll('.fitness-progress-dates input');
+        change(inputs[0],'2020-01-02');change(inputs[1],'2020-01-01');
+        const invalidNoCounts=!pane.querySelector('.fitness-metrics')&&!pane.querySelector('.fitness-progress-range').hidden;
+        change(inputs[0],'2020-01-01');
+        const empty=read();
+        const emptyReasons=Boolean(pane.querySelector('.fitness-deviation-reasons-empty'))&&readReasons().length===0;
+        const customRangeHidden=pane.querySelector('.fitness-progress-range').hidden;
+        const emptyRate=pane.querySelector('.fitness-completion-value').textContent;
+        change(selects()[0],program.id);change(selects()[1],'30');
+        // Real transition: keep the same rendered chart, selection and filters
+        // while shrinking and expanding the pane, using the Russian labels.
+        plugin.settings.language='ru';
+        const resizeChecks=[];
+        try{
+          await view.refresh();
+          await waitUntil({message:'Russian progress not ready',predicate:()=>Boolean(pane.querySelector('.fitness-activity-plot'))});
+          const currentPlot=pane.querySelector('.fitness-activity-plot');
+          const selected=currentPlot.querySelector('button[aria-pressed="true"]');
+          const interval=pane.querySelector('.fitness-activity-detail-date').textContent;
+          const fields=pane.querySelector('.fitness-progress-fields');
+          const metrics=pane.querySelector('.fitness-metrics');
+          const labelFits=()=>[...metrics.querySelectorAll('.fitness-fit-slot')].every(el=>el.querySelector('.fitness-fit-intrinsic').getBoundingClientRect().width<=el.clientWidth+1);
+          const selectedVisible=()=>{
+            const a=currentPlot.getBoundingClientRect(),b=selected.getBoundingClientRect();
+            return b.left>=a.left-1&&b.right<=a.left+currentPlot.clientWidth+1;
+          };
+          for(const size of [700,660,569,480,390,320,700]){
+            pane.style.width=size+'px';pane.style.maxWidth=size+'px';
+            // Container queries use the content box, not the requested
+            // border-box width (Obsidian padding and scrollbars may differ).
+            const columns=el=>getComputedStyle(el).gridTemplateColumns.split(' ').length;
+            const contentWidth=()=>{
+              const style=getComputedStyle(pane);
+              return pane.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+            };
+            // ResizeObserver is asynchronous; on expansion labels may already
+            // fit the previous, narrower grid before it has added columns.
+            const expectedColumns=()=>{
+              const required=Math.ceil(Math.max(...Array.from(metrics.querySelectorAll('.fitness-fit-slot'),slot=>
+                slot.closest('.fitness-metric').getBoundingClientRect().width-slot.getBoundingClientRect().width+
+                slot.querySelector('.fitness-fit-intrinsic').getBoundingClientRect().width)))+1;
+              const gap=parseFloat(getComputedStyle(metrics).columnGap)||0;
+              return [4,2,1].find(n=>n*required+(n-1)*gap<=metrics.clientWidth)??1;
+            };
+            await waitUntil({message:'Progress content does not fit at '+size,predicate:()=>selectedVisible()&&labelFits()&&columns(metrics)===expectedColumns()});
+            const fits=labelFits();
+            const shell=pane.querySelector('.fitness-shell');
+            const shellBounds=shell.getBoundingClientRect(),paneBounds=pane.getBoundingClientRect();
+            resizeChecks.push({size,contentWidth:contentWidth(),metrics:columns(metrics),expectedMetrics:expectedColumns(),fields:columns(fields),fits,
+              geometry:{scrollWidth:pane.scrollWidth,clientWidth:pane.clientWidth,shellLeft:shellBounds.left,paneLeft:paneBounds.left,shellRight:shellBounds.right,paneRight:paneBounds.right},
+              noOverflow:pane.scrollWidth<=pane.clientWidth+1&&shellBounds.left>=paneBounds.left-1&&shellBounds.right<=paneBounds.right+1,
+              preserved:pane.querySelector('.fitness-activity-plot')===currentPlot&&selected.getAttribute('aria-pressed')==='true'&&pane.querySelector('.fitness-activity-detail-date').textContent===interval});
+          }
+          const before=Number(metrics.dataset.columns);
+          const intrinsic=metrics.querySelector('.fitness-fit-intrinsic');
+          intrinsic.style.fontSize='2rem';
+          await waitUntil({message:'Grid did not adapt to larger label',predicate:()=>labelFits()&&Number(metrics.dataset.columns)<=before});
+          intrinsic.style.fontSize='';
+          await waitUntil({message:'Grid did not restore after font change',predicate:()=>labelFits()&&Number(metrics.dataset.columns)===before});
+        }finally{
+          plugin.settings.language='en';
+          pane.style.width='700px';pane.style.maxWidth='700px';
+          await view.refresh();
+        }
+        const localizedDates=[],localizedReasons=[];
+        try{
+          for(const [language,locale] of [['en','en-US'],['ru','ru-RU'],['es','es-ES'],['zh-CN','zh-CN']]){
+            plugin.settings.language=language;
+            await view.refresh();
+            const scope=pane.querySelector('.fitness-progress-range');
+            const now=new Date();
+            const today=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate());
+            const formatter=new Intl.DateTimeFormat(locale,{day:'2-digit',month:'2-digit',year:'numeric',timeZone:'UTC'});
+            const expected=formatter.format(new Date(today-29*86400000))+' — '+formatter.format(new Date(today));
+            localizedDates.push({language,matches:scope.textContent===expected,underPeriod:scope.parentElement.contains(selects()[1])});
+            localizedReasons.push({language,rows:readReasons()});
+          }
+        }finally{
+          plugin.settings.language='en';
+          await view.refresh();
+        }
+        return {checks,counts,collapsed,journalCount,activeProtected,selectThemes,metricLayouts,chartSelection,chartDates,ticks,consistentSelectors,defaultPeriod,defaultRate,activity,allTime,allPrograms,cycleDisabled,otherProgram,activeUnchanged,invalidNoCounts,empty,emptyRate,customRangeHidden,resizeChecks,localizedDates,defaultReasons,allReasons,otherReasonsEmpty,emptyReasons,localizedReasons};
+      }finally{
+        pane.style.width=width;pane.style.maxWidth=max;
+        await go('Training','.fitness-training-selector');
+      }
+    });
+    expect(result.counts).toEqual([1,2,1,1]);
+    expect(result.collapsed).toBe(true);
+    expect(result.journalCount).toBe(5);
+    expect(result.activeProtected).toBe(true);
+    expect(result.checks).toHaveLength(12);
+    expect(result.checks.every(c=>c.noOverflow&&c.touch)).toBe(true);
+    expect(result.selectThemes).toHaveLength(6);
+    expect(result.selectThemes.filter(c=>!c.scheme||!c.options)).toEqual([]);
+    expect(result.defaultPeriod).toBe('30');
+    expect(result.defaultRate).toBe('25%');
+    expect(result.activity).toBe(true);
+    expect(result.metricLayouts).toEqual([true,true,true]);
+    expect(result.chartSelection).toBe(true);
+    expect(result.chartDates).toBe(true);
+    expect(result.ticks[0]).toBe(0);
+    expect(result.ticks.length).toBeGreaterThan(1);
+    expect(result.consistentSelectors).toBe(true);
+    expect(result.allTime).toEqual([2,2,1,1]);
+    expect(result.allPrograms).toEqual([4,2,1,1]);
+    expect(result.cycleDisabled).toBe(true);
+    expect(result.otherProgram).toEqual([1,0,0,0]);
+    expect(result.activeUnchanged).toBe(true);
+    expect(result.invalidNoCounts).toBe(true);
+    expect(result.empty).toEqual([0,0,0,0]);
+    expect(result.emptyRate).toBe('—');
+    expect(result.customRangeHidden).toBe(true);
+    expect(result.defaultReasons).toEqual([{label:'Not enough time',count:2,percent:'67%'},{label:'No reason specified',count:1,percent:'33%'}]);
+    expect(result.allReasons).toEqual(result.defaultReasons);
+    expect(result.otherReasonsEmpty).toBe(true);
+    expect(result.emptyReasons).toBe(true);
+    expect(result.localizedReasons.map(x=>x.rows.map(r=>r.label))).toEqual([
+      ['Not enough time','No reason specified'],['Не хватило времени','Причина не указана'],
+      ['Falta de tiempo','Sin motivo indicado'],['时间不足','未注明原因']
+    ]);
+    expect(result.resizeChecks.map(c=>c.size)).toEqual([700,660,569,480,390,320,700]);
+    expect(result.resizeChecks.filter(c=>![1,2,4].includes(c.metrics)||c.metrics!==c.expectedMetrics||c.fields!==(c.contentWidth>640?2:1)||!c.fits||!c.noOverflow||!c.preserved)).toEqual([]);
+    expect(result.resizeChecks[4].metrics).toBeLessThan(4);
+    expect(result.resizeChecks[5].metrics).toBeLessThan(4);
+    expect(result.resizeChecks.at(-1).metrics).toBe(result.resizeChecks[0].metrics);
+    expect(result.localizedDates).toEqual(['en','ru','es','zh-CN'].map(language=>({language,matches:true,underPeriod:true})));
+  });
+
+  it('filters the entire journal and mounts at most the selected page of records', async () => {
+    const result=await run(async ({app,lib:{waitUntil}})=>{
+      const plugin=app.plugins.plugins['fitness-tracker'];
+      const dirs={programsFolder:'E2E-journal/programs',resultsFolder:'E2E-journal/results',exercisesFolder:'E2E-journal/exercises'};
+      for(const path of ['E2E-journal',dirs.programsFolder,dirs.resultsFolder])await app.vault.createFolder(path);
+      const workout={id:'day-1',title:'Regular workout',blocks:[{id:'main',title:'Main',required:true,exercises:[{id:'push',name:'Push-ups',sets:2,reps:'5'}]}]};
+      const rare={...workout,id:'day-2',title:'Rare older workout'};
+      const program={format:'fitness-plan',schemaVersion:1,id:'journal-program',version:1,title:'Journal program',days:[workout,rare]};
+      const fence=String.fromCharCode(96).repeat(3);
+      const serialize=(kind,value)=>fence+kind+'\n'+JSON.stringify(value)+'\n'+fence+'\n';
+      await app.vault.create(dirs.programsFolder+'/program.md',serialize('fitness-plan',program));
+      for(let i=0;i<126;i++){
+        const snapshot=i===125?rare:workout;
+        const status=i===125?'skipped':i===10?'modified':i===20?'partial':'done';
+        const entry={format:'fitness-result',schemaVersion:1,id:'journal-'+i,programId:program.id,programVersion:1,workoutId:snapshot.id,workoutTitle:snapshot.title,occurredAt:new Date(Date.now()-i*86400000).toISOString(),status,planSnapshot:snapshot};
+        if(status!=='done')entry.deviationType=status;
+        if(i===125)entry.reason='Travel';
+        if(i===10)entry.reason='time';
+        await app.vault.create(dirs.resultsFolder+'/'+entry.id+'.md',serialize('fitness-result',entry));
+      }
+      Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:program.id,journalPageSize:25,programCycleStartDates:{}});
+      await plugin.saveSettings();await plugin.openFitnessView();
+      const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0]?.view;
+      await view.refresh();
+      const pane=view.containerEl.querySelector('.fitness-root');
+      const oldWidth=pane.style.width,oldMax=pane.style.maxWidth;
+      const change=(el,value)=>{el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));};
+      const q=selector=>pane.querySelector(selector);
+      const count=()=>pane.querySelectorAll('.fitness-journal-entry').length;
+      const go=label=>[...pane.querySelectorAll('.fitness-tabs button')].find(b=>b.textContent.trim()===label).click();
+      try{
+        pane.style.width='390px';pane.style.maxWidth='390px';go('Progress');
+        await waitUntil({message:'Journal progress not ready',predicate:()=>Boolean(q('.fitness-journal'))});
+        const filters=()=>pane.querySelectorAll('.fitness-progress-selector select');
+        change(filters()[0],program.id);change(filters()[1],'all');
+        const collapsed=!q('.fitness-journal').open&&count()===0;
+        q('.fitness-journal').open=true;
+        await waitUntil({message:'First page not mounted',predicate:()=>count()===25});
+        const firstPage=q('.fitness-journal-shown').textContent;
+        const initialControls={clearHidden:q('.fitness-journal-clear-search').hidden,resetHidden:q('.fitness-journal-reset').hidden,searchIcon:Boolean(q('.fitness-journal-search-icon svg')),openLabel:q('.fitness-journal-open-note').getAttribute('aria-label'),openTitle:q('.fitness-journal-open-note').title,statusIcon:Boolean(q('.fitness-journal-status-icon svg')),sizeCompact:q('.fitness-journal-size').getBoundingClientRect().width<=80,flatFilters:[...q('.fitness-journal-fields').querySelectorAll('select')].every(s=>getComputedStyle(s).borderTopWidth==='0px'&&getComputedStyle(s).boxShadow==='none')};
+        const limits=[...q('.fitness-journal-size').options].map(o=>o.value);
+        q('.fitness-journal-last').click();
+        const lastPage={count:count(),text:q('.fitness-journal-shown').textContent,rare:q('.fitness-journal-entry').textContent.includes('Rare older workout')};
+        q('.fitness-journal-prev').click();
+        const previous=count();
+        q('.fitness-journal-first').click();
+        q('.fitness-journal-next').click();
+        const second=q('.fitness-journal-shown').textContent;
+        change(q('.fitness-journal-size'),'50');
+        const fifty={count:count(),text:q('.fitness-journal-shown').textContent};
+        change(q('.fitness-journal-size'),'100');
+        const hundred=count();
+        await waitUntil({message:'Page size not saved',predicate:()=>plugin.settings.journalPageSize===100});
+        const savedSize=plugin.settings.journalPageSize;
+        const search=q('.fitness-journal-search');
+        search.value='rare older';search.dispatchEvent(new Event('input',{bubbles:true}));
+        const searchResult={count:count(),text:q('.fitness-journal-shown').textContent};
+        const activeControls=!q('.fitness-journal-clear-search').hidden&&!q('.fitness-journal-reset').hidden;
+        q('.fitness-journal-clear-search').click();
+        const cleared={value:search.value,count:count(),clearHidden:q('.fitness-journal-clear-search').hidden,resetHidden:q('.fitness-journal-reset').hidden,focused:search.ownerDocument.activeElement===search};
+        const day=q('.fitness-journal-day-filter');
+        change(day,[...day.options].find(o=>o.textContent==='Rare older workout').value);
+        const dayResult=count();
+        change(q('.fitness-journal-status-filter'),'done');
+        const combined=count();
+        q('.fitness-journal-reset').click();
+        const beforeStats=[...pane.querySelectorAll('.fitness-metric-value')].map(e=>e.textContent);
+        const reasonButton=Array.from(pane.querySelectorAll('.fitness-reason-link')).find(b=>b.textContent.includes('Travel'));
+        q('.fitness-journal').open=false;
+        reasonButton.click();
+        const reasonResult={open:q('.fitness-journal').open,count:count(),value:q('.fitness-journal-reason-filter').value,reason:q('.fitness-journal-reason').textContent};
+        const unchanged=JSON.stringify(beforeStats)===JSON.stringify([...pane.querySelectorAll('.fitness-metric-value')].map(e=>e.textContent));
+        const missingButton=Array.from(pane.querySelectorAll('.fitness-reason-link')).find(b=>b.textContent.includes('No reason specified'));
+        missingButton.click();
+        const missingResult={count:count(),value:q('.fitness-journal-reason-filter').value};
+        const noOverflow=pane.scrollWidth<=pane.clientWidth+1;
+        const layouts=[];
+        for(const size of [700,390,320]){
+          pane.style.width=size+'px';pane.style.maxWidth=size+'px';
+          const box=q('.fitness-journal-search-box'),journal=q('.fitness-journal');
+          const open=q('.fitness-journal-open-note'),rect=open.getBoundingClientRect();
+          layouts.push({size,noOverflow:pane.scrollWidth<=pane.clientWidth+1,searchFits:box.scrollWidth<=box.clientWidth+1,searchWidth:search.clientWidth>80,journalFits:journal.scrollWidth<=journal.clientWidth+1,touch:size>480||rect.width>=44&&rect.height>=44});
+        }
+        await view.refresh();
+        const reopenedCollapsed=!q('.fitness-journal').open&&count()===0;
+        q('.fitness-journal').open=true;
+        await waitUntil({message:'Saved page size not restored',predicate:()=>count()===100});
+        return {collapsed,firstPage,limits,lastPage,previous,second,fifty,hundred,savedSize,searchResult,dayResult,combined,reasonResult,unchanged,missingResult,noOverflow,reopenedCollapsed,restoredSize:q('.fitness-journal-size').value,initialControls,activeControls,cleared,layouts};
+      }finally{
+        pane.style.width=oldWidth;pane.style.maxWidth=oldMax;
+        plugin.settings.journalPageSize=25;await plugin.saveSettings();
+        go('Training');
+        await waitUntil({message:'Training not restored',predicate:()=>Boolean(q('.fitness-training-selector'))});
+      }
+    });
+    expect(result).toEqual({collapsed:true,firstPage:'Showing 1–25 of 126',limits:['25','50','100'],lastPage:{count:1,text:'Showing 126–126 of 126',rare:true},previous:25,second:'Showing 26–50 of 126',fifty:{count:50,text:'Showing 1–50 of 126'},hundred:100,savedSize:100,searchResult:{count:1,text:'Showing 1–1 of 1'},dayResult:1,combined:0,reasonResult:{open:true,count:1,value:'"Travel"',reason:'Travel'},unchanged:true,missingResult:{count:1,value:'null'},noOverflow:true,reopenedCollapsed:true,restoredSize:'100',initialControls:{clearHidden:true,resetHidden:true,searchIcon:true,openLabel:'Open note',openTitle:'Open note',statusIcon:true,sizeCompact:true,flatFilters:true},activeControls:true,cleared:{value:'',count:100,clearHidden:true,resetHidden:true,focused:true},layouts:[700,390,320].map(size=>({size,noOverflow:true,searchFits:true,searchWidth:true,journalFits:true,touch:true}))});
+  });
+
+  it('browses the exercise library and shares the renamed card with training', async () => {
+    const result=await run(async ({app,lib:{waitUntil}})=>{
+      const plugin=app.plugins.plugins['fitness-tracker'];
+      const dirs={programsFolder:'E2E-library/programs',resultsFolder:'E2E-library/results',exercisesFolder:'E2E-library/exercises'};
+      for(const path of ['E2E-library',dirs.programsFolder,dirs.resultsFolder,dirs.exercisesFolder,dirs.exercisesFolder+'/nested'])await app.vault.createFolder(path);
+      const imagePath=dirs.exercisesFolder+'/demo.png';
+      await app.vault.createBinary(imagePath,Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0U8AAAAASUVORK5CYII='),c=>c.charCodeAt(0)).buffer);
+      const cardPath=dirs.exercisesFolder+'/nested/renamed.md';
+      const original='---\ntype: fitness-exercise\nexercise_id: shared\ntitle: Zebra exercise\naliases: [Rare alias]\ncategory: Custom category\nprimary_muscles: [Custom muscle]\nequipment: [Custom equipment]\nimage: "[['+imagePath+']]"\n---\n\n## Technique\nUnique instructions.\n';
+      const file=await app.vault.create(cardPath,original);
+      for(let i=0;i<26;i++)await app.vault.create(dirs.exercisesFolder+'/other-'+i+'.md','---\ntype: fitness-exercise\nexercise_id: other-'+i+'\ntitle: Exercise '+String(i).padStart(2,'0')+'\n---\n\nOther description.\n');
+      await app.vault.create(dirs.exercisesFolder+'/ordinary.md','# Ordinary note');
+      const workout={id:'day-1',title:'Day',blocks:[{id:'main',title:'Main',required:true,exercises:[{id:'item-1',exerciseId:'shared',name:'Old prescription name',sets:2,reps:'5'},{id:'item-2',exerciseId:'SHARED',name:'Same card',sets:1,reps:'4'}]}]};
+      const program={format:'fitness-plan',schemaVersion:1,id:'library-program',version:1,title:'Library program',days:[workout]};
+      const fence=String.fromCharCode(96).repeat(3);
+      await app.vault.create(dirs.programsFolder+'/program.md',fence+'fitness-plan\n'+JSON.stringify(program)+'\n'+fence+'\n');
+      Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:program.id,libraryPageSize:25,programCycleStartDates:{}});
+      await plugin.saveSettings();await plugin.openFitnessView();
+      const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0]?.view;
+      await view.refresh();
+      const pane=view.containerEl.querySelector('.fitness-root');
+      const oldWidth=pane.style.width,oldMax=pane.style.maxWidth;
+      const q=selector=>pane.querySelector(selector);
+      const count=()=>pane.querySelectorAll('.fitness-library-card').length;
+      const go=label=>{
+        const target=[...pane.querySelectorAll('.fitness-tabs button')].find(b=>b.textContent.trim()===label);
+        if(!target.getClientRects().length)q('.fitness-tab-more').click();
+        target.click();
+      };
+      const change=(el,value)=>{el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));};
+      try{
+        pane.style.width='390px';pane.style.maxWidth='390px';go('Exercises');
+        await waitUntil({message:'Library not loaded',predicate:()=>count()===25});
+        const initial={count:count(),more:q('.fitness-tab-more').classList.contains('contains-selected'),first:q('.fitness-library-card').textContent.includes('Exercise 00')};
+        q('.fitness-library-next').click();
+        const second={count:count(),last:Boolean(q('[data-exercise-id="shared"]'))};
+        const search=q('.fitness-library-search');
+        const searchFor=value=>{search.value=value;search.dispatchEvent(new Event('input',{bubbles:true}));};
+        searchFor('zEbRa');
+        const titleMatch=count()===1&&Boolean(q('[data-exercise-id="shared"]'));
+        const excludedText=['Unique instructions','Custom category','Custom muscle','Custom equipment'].every(value=>{searchFor(value);return count()===0;});
+        searchFor('rare alias');
+        const filtered=count()===1&&Boolean(q('[data-exercise-id="shared"]'));
+        change(q('.fitness-library-category'),'Custom category');
+        change(q('.fitness-library-muscle'),'Custom muscle');
+        change(q('.fitness-library-equipment'),'Custom equipment');
+        const combined=count()===1;
+        const row=q('.fitness-library-card');
+        const thumbnail=Boolean(row.querySelector('img'))&&row.textContent.includes('Programs: 1');
+        row.click();
+        await waitUntil({message:'Detail not rendered',predicate:()=>Boolean(q('.fitness-library-usage'))});
+        const detail=q('.fitness-library-detail');
+        const content=detail.textContent.includes('Unique instructions.')&&detail.textContent.includes('Custom muscle')&&Boolean(detail.querySelector('.fitness-exercise-cover img'));
+        const used=q('.fitness-library-usage').textContent.includes('Library program');
+        q('.fitness-library-back').click();
+        const preserved=q('.fitness-library-search').value==='rare alias'&&q('.fitness-library-equipment').value==='Custom equipment'&&count()===1;
+        q('.fitness-journal-reset').click();
+        change(q('.fitness-library-sort'),'usage');
+        const usageSort=q('.fitness-library-card').dataset.exerciseId==='shared';
+        change(q('.fitness-library-size'),'50');
+        const all=count()===27&&plugin.settings.libraryPageSize===50;
+        const widths=[];
+        for(const size of [700,390,320]){
+          pane.style.width=size+'px';pane.style.maxWidth=size+'px';
+          widths.push(pane.scrollWidth<=pane.clientWidth+1&&q('.fitness-library-card').scrollWidth<=q('.fitness-library-card').clientWidth+1);
+        }
+        go('Training');
+        await waitUntil({message:'Training not ready',predicate:()=>Boolean(q('.fitness-exercise-link'))});
+        q('.fitness-exercise-link').click();
+        await waitUntil({message:'Shared exercise preview missing',predicate:()=>Boolean(document.querySelector('.fitness-exercise-dialog .fitness-exercise-body'))&&document.querySelector('.fitness-exercise-dialog').textContent.includes('Unique instructions.')});
+        const modal=document.querySelector('.fitness-exercise-dialog');
+        const sameCard=modal.textContent.includes('Zebra exercise')&&Boolean(modal.querySelector('.fitness-exercise-cover img'));
+        [...modal.querySelectorAll('button')].find(b=>b.textContent.trim()==='Cancel').click();
+        return {initial,second,titleMatch,excludedText,filtered,combined,thumbnail,content,used,preserved,usageSort,all,widths,sameCard,unchanged:(await app.vault.read(file))===original};
+      }finally{
+        pane.style.width=oldWidth;pane.style.maxWidth=oldMax;
+        plugin.settings.libraryPageSize=25;await plugin.saveSettings();
+        go('Training');
+        await waitUntil({message:'Training not restored',predicate:()=>Boolean(q('.fitness-training-selector'))});
+      }
+    });
+    expect(result).toEqual({initial:{count:25,more:true,first:true},second:{count:2,last:true},titleMatch:true,excludedText:true,filtered:true,combined:true,thumbnail:true,content:true,used:true,preserved:true,usageSort:true,all:true,widths:[true,true,true],sameCard:true,unchanged:true});
+  });
+
+  it('creates, edits and removes an unused exercise without losing user properties',async()=>{
+    const result=await run(async ({app,lib:{waitUntil}})=>{
+      const plugin=app.plugins.plugins['fitness-tracker'];
+      const dirs={programsFolder:'E2E-exercise-edit/programs',resultsFolder:'E2E-exercise-edit/results',exercisesFolder:'E2E-exercise-edit/exercises'};
+      for(const path of ['E2E-exercise-edit',dirs.programsFolder,dirs.resultsFolder,dirs.exercisesFolder])await app.vault.createFolder(path);
+      Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:'',libraryPageSize:25});
+      await plugin.saveSettings();await plugin.openFitnessView();
+      const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0].view;
+      await view.refresh();
+      const pane=view.containerEl.querySelector('.fitness-root');
+      const tab=[...pane.querySelectorAll('.fitness-tabs button')].find(b=>b.textContent.trim()==='Exercises');
+      if(!tab.getClientRects().length)pane.querySelector('.fitness-tab-more').click();
+      tab.click();
+      const q=selector=>pane.querySelector(selector);
+      const modal=()=>document.querySelector('.fitness-exercise-editor');
+      const fill=(el,value)=>{el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));};
+      await waitUntil({message:'Add exercise missing',predicate:()=>Boolean(q('.fitness-library-add'))});
+      q('.fitness-library-add').click();
+      await waitUntil({message:'Editor missing',predicate:()=>Boolean(modal())});
+      fill(modal().querySelector('.fitness-exercise-editor-name'),'New exercise');
+      fill(modal().querySelector('.fitness-exercise-editor-description'),'## Technique\n\nKeep this text.');
+      const upload=modal().querySelector('.fitness-exercise-upload');
+      const data=new DataTransfer();
+      data.items.add(new File([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0U8AAAAASUVORK5CYII='),c=>c.charCodeAt(0))],'local.png',{type:'image/png'}));
+      upload.files=data.files;upload.dispatchEvent(new Event('change',{bubbles:true}));
+      modal().querySelector('.fitness-exercise-save').click();
+      await waitUntil({message:'Created card missing',predicate:()=>Boolean(q('.fitness-library-edit'))});
+      const file=app.vault.getMarkdownFiles().find(f=>f.path.startsWith(dirs.exercisesFolder+'/'));
+      const original=await app.vault.read(file);
+      const attachment=app.vault.getFiles().find(f=>f.path.startsWith(dirs.exercisesFolder+'/attachments/'));
+      const created=original.includes('New exercise')&&original.includes('Keep this text.')&&Boolean(attachment)&&Boolean(q('.fitness-exercise-cover img'));
+      await app.vault.process(file,text=>text.replace('type: fitness-exercise','type: fitness-exercise\ncustom: preserve'));
+      q('.fitness-library-edit').click();
+      await waitUntil({message:'Edit dialog missing',predicate:()=>Boolean(modal())});
+      fill(modal().querySelector('.fitness-exercise-editor-name'),'Renamed exercise');
+      modal().querySelector('.fitness-exercise-unlink-image').click();
+      modal().querySelector('.fitness-exercise-save').click();
+      await waitUntil({message:'Edited card missing',predicate:()=>Boolean(q('.fitness-library-detail-heading'))&&q('.fitness-library-detail-heading').textContent.includes('Renamed exercise')});
+      const updated=await app.vault.read(file);
+      const edited=updated.includes('custom: preserve')&&updated.includes('Keep this text.')&&!q('.fitness-exercise-cover img')&&Boolean(app.vault.getAbstractFileByPath(attachment.path));
+      q('.fitness-library-delete').click();
+      await waitUntil({message:'Delete confirmation missing',predicate:()=>Boolean(document.querySelector('.fitness-exercise-confirm-delete'))});
+      // The isolated vault is on /tmp, where the system trash may be unavailable.
+      // Test recoverable Obsidian-local trash, then restore the harness setting.
+      if(typeof app.vault.getConfig!=='function'||typeof app.vault.setConfig!=='function')
+        throw new Error('Test vault trash configuration API unavailable');
+      const originalPath=file.path;
+      const previousTrash=app.vault.getConfig('trashOption');
+      let trashed=false;
+      try{
+        await app.vault.setConfig('trashOption','local');
+        if(app.vault.getConfig('trashOption')!=='local')throw new Error('Could not select vault-local trash');
+        document.querySelector('.fitness-exercise-confirm-delete').click();
+        await waitUntil({message:'Deleted card still visible',predicate:()=>!app.vault.getAbstractFileByPath(originalPath)&&Boolean(q('.fitness-library-add'))&&!q('.fitness-library-card')});
+        const pending=['.trash'];
+        while(pending.length&&!trashed){
+          const trash=await app.vault.adapter.list(pending.pop());
+          pending.push(...trash.folders);
+          for(const path of trash.files){
+            if(await app.vault.adapter.read(path)===updated){trashed=true;break;}
+          }
+        }
+      }finally{
+        await app.vault.setConfig('trashOption',previousTrash);
+      }
+      return {created,edited,deleted:!app.vault.getAbstractFileByPath(originalPath),attachmentRetained:Boolean(app.vault.getAbstractFileByPath(attachment.path)),trashed};
+    });
+    expect(result).toEqual({created:true,edited:true,deleted:true,attachmentRetained:true,trashed:true});
+  });
+
+  it('links shared library exercises to programs and snapshots current titles without rewriting history',async()=>{
+    const result=await run(async ({app,lib:{waitUntil}})=>{
+      const plugin=app.plugins.plugins['fitness-tracker'];
+      const dirs={programsFolder:'E2E-linked/programs',resultsFolder:'E2E-linked/results',exercisesFolder:'E2E-linked/exercises'};
+      for(const path of ['E2E-linked',dirs.programsFolder,dirs.resultsFolder,dirs.exercisesFolder])await app.vault.createFolder(path);
+      const card=await app.vault.create(dirs.exercisesFolder+'/renamed.md','---\ntype: fitness-exercise\nexercise_id: shared-link\ntitle: Shared exercise\naliases: [Rare shared]\n---\n\nTechnique.\n');
+      const workout={id:'day-1',title:'Day',blocks:[{id:'main',title:'Main',required:true,exercises:[{id:'legacy',name:'Legacy exercise',sets:2,reps:'5'}]}]};
+      const p={format:'fitness-plan',schemaVersion:1,id:'linked-program',version:1,title:'Linked program',days:[workout,{id:'day-2',title:'Rest',kind:'recovery',blocks:[]}]};
+      const fence=String.fromCharCode(96).repeat(3);
+      const serialize=(kind,value)=>fence+kind+'\n'+JSON.stringify(value)+'\n'+fence+'\n';
+      const programFile=await app.vault.create(dirs.programsFolder+'/program.md',serialize('fitness-plan',p));
+      const historic={format:'fitness-result',schemaVersion:1,id:'linked-history',programId:p.id,programVersion:1,workoutId:workout.id,workoutTitle:workout.title,occurredAt:'2025-01-01T10:00:00Z',status:'done',planSnapshot:workout};
+      const historicalText=serialize('fitness-result',historic);
+      const historicalFile=await app.vault.create(dirs.resultsFolder+'/history.md',historicalText);
+      Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:p.id,programCycleStartDates:{},sameDayPolicy:'update'});
+      await plugin.saveSettings();await plugin.openFitnessView();
+      const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0].view;
+      await view.refresh();
+      const pane=view.containerEl.querySelector('.fitness-root');
+      const button=(root,text)=>[...root.querySelectorAll('button')].find(b=>b.textContent.trim()===text);
+      const editor=()=>document.querySelector('.fitness-program-editor');
+      const fill=(el,value)=>{el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));};
+      button(pane,'Programs').click();
+      await waitUntil({message:'Program missing',predicate:()=>Boolean(pane.querySelector('.fitness-program-entry'))});
+      button(pane.querySelector('.fitness-program-entry'),'Edit program').click();
+      await waitUntil({message:'Editor missing',predicate:()=>Boolean(editor()?.querySelector('.fitness-program-add-existing'))});
+      const legacy=editor().querySelector('.fitness-editor-exercise');
+      const days=[...editor().querySelectorAll('details.fitness-program-day')];
+      const initiallyCompact=days.length===2&&days[0].open&&!days[1].open&&editor().querySelector('details.fitness-editor-block').open&&!legacy.open;
+      const daySummary=days[0].querySelector(':scope > summary');
+      const block=editor().querySelector('details.fitness-editor-block');
+      const blockSummary=block.querySelector(':scope > summary');
+      const noDuplicateNames=!days[0].querySelector(':scope > .fitness-editor-disclosure-content > .fitness-field')&&!block.querySelector(':scope > .fitness-editor-disclosure-content > .fitness-field');
+      daySummary.querySelector('.fitness-editor-rename').click();
+      const dayInput=daySummary.querySelector('.fitness-editor-heading-input');
+      const renameOpened=Boolean(dayInput)&&days[0].open;
+      fill(dayInput,'Renamed day');
+      const confirmRename=daySummary.querySelector('.fitness-editor-rename');
+      const checkShown=confirmRename.classList.contains('is-confirming')&&confirmRename.getAttribute('aria-label')==='Confirm name';
+      confirmRename.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true}));
+      confirmRename.click();
+      const checkCommitted=checkShown&&!daySummary.querySelector('.fitness-editor-heading-input')&&daySummary.querySelector('.fitness-editor-heading-title').textContent==='Renamed day'&&!confirmRename.classList.contains('is-confirming')&&confirmRename.getAttribute('aria-label')==='Rename day'&&days[0].open;
+      blockSummary.querySelector('.fitness-editor-rename').click();
+      const cancelledInput=blockSummary.querySelector('.fitness-editor-heading-input');
+      fill(cancelledInput,'Discard this');
+      cancelledInput.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true,cancelable:true}));
+      if(!editor()?.isConnected)throw new Error('Escape during inline rename closed the program editor');
+      if(blockSummary.querySelector('.fitness-editor-heading-input'))throw new Error('Escape did not exit inline rename');
+      const renameCancelled=blockSummary.querySelector('.fitness-editor-heading-title').textContent==='Main'&&block.open;
+      blockSummary.querySelector('.fitness-editor-rename').click();
+      const blockInput=blockSummary.querySelector('.fitness-editor-heading-input');
+      fill(blockInput,'Renamed block');
+      blockInput.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+      const toggle=blockSummary.querySelector('.fitness-program-block-type');
+      const blockMeta=blockSummary.querySelector('.fitness-program-block-meta');
+      toggle.click();
+      const toggleIndependent=toggle.getAttribute('aria-pressed')==='false'&&blockMeta.textContent.includes('Additional workout')&&block.open;
+      toggle.click();
+      const headingBehavior=noDuplicateNames&&renameOpened&&checkCommitted&&renameCancelled&&toggleIndependent&&toggle.getAttribute('aria-pressed')==='true'&&blockMeta.textContent.includes('Main workout')&&block.open&&days[0].open;
+      legacy.querySelector('summary').click();
+      const legacyRetained=legacy.open&&legacy.querySelector('input').value==='Legacy exercise';
+      legacy.querySelector('summary').click();
+      if(!editor()?.isConnected)throw new Error('Program editor closed during heading controls');
+      editor().querySelector('.fitness-program-add-existing').click();
+      await waitUntil({message:'Library picker missing',predicate:()=>Boolean(document.querySelector('.prompt input'))});
+      fill(document.querySelector('.prompt input'),'Rare shared');
+      await waitUntil({message:'Alias did not find card',predicate:()=>[...document.querySelectorAll('.prompt .suggestion-item')].some(item=>item.textContent.includes('Shared exercise'))});
+      [...document.querySelectorAll('.prompt .suggestion-item')].find(item=>item.textContent.includes('Shared exercise')).click();
+      await waitUntil({message:'Linked row missing',predicate:()=>editor()?.querySelectorAll('.fitness-editor-exercise').length===2});
+      const linked=editor().querySelectorAll('.fitness-editor-exercise')[1];
+      const addedExpanded=linked.open&&!editor().querySelector('.fitness-editor-exercise').open;
+      // Inspect actual modal geometry, not only CSS declarations. A previous
+      // flex/grid alignment conflict shrank the entire load group to the right.
+      const modal=editor(),body=modal.querySelector('.fitness-program-editor-body');
+      const oldWidth=modal.style.width,oldMaxWidth=modal.style.maxWidth;
+      const layoutChecks=[],extremeChecks=[];
+      try{
+        for(const width of [900,600,390,320]){
+          modal.style.width=width+'px';modal.style.maxWidth=width+'px';
+          await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+          const headingAlignment=[...modal.querySelectorAll('details.fitness-program-day[open] > summary,details.fitness-editor-block[open] > summary')].every(summary=>{
+            const action=summary.querySelector('.fitness-editor-rename');
+            action.click();
+            const input=summary.querySelector('.fitness-editor-heading-input');
+            const a=action.getBoundingClientRect(),i=input.getBoundingClientRect();
+            const aligned=Math.abs((a.top+a.bottom)/2-(i.top+i.bottom)/2)<=2;
+            action.click();
+            return aligned&&!summary.querySelector('.fitness-editor-heading-input');
+          });
+          const cardRect=linked.getBoundingClientRect();
+          const style=getComputedStyle(linked);
+          const left=cardRect.left+parseFloat(style.borderLeftWidth)+parseFloat(style.paddingLeft);
+          const right=cardRect.right-parseFloat(style.borderRightWidth)-parseFloat(style.paddingRight);
+          const fullWidth=selector=>{
+            const rect=linked.querySelector(selector).getBoundingClientRect();
+            return Math.abs(rect.left-left)<=2&&Math.abs(rect.right-right)<=2;
+          };
+          const bodyRect=body.getBoundingClientRect();
+          const usableLeft=bodyRect.left+body.clientLeft;
+          const usableRight=usableLeft+body.clientWidth;
+          const focusClearance=[...body.querySelectorAll(':scope > .fitness-field input,:scope > .fitness-field textarea')].every(input=>{
+            input.focus({preventScroll:true});
+            const rect=input.getBoundingClientRect();
+            return rect.left-usableLeft>=3&&usableRight-rect.right>=3;
+          });
+          const grid=linked.querySelector('.fitness-program-load-fields');
+          const columns=getComputedStyle(grid).gridTemplateColumns.split(/\s+/).length;
+          const expectedColumns=right-left<=380?1:right-left>=620?4:2;
+          const footer=modal.querySelector('.fitness-program-editor-footer');
+          const footerRect=footer.getBoundingClientRect();
+          body.scrollTop=body.scrollHeight;
+          const footerStable=Math.abs(footer.getBoundingClientRect().top-footerRect.top)<=1&&footerRect.bottom<=modal.getBoundingClientRect().bottom+1&&footerRect.top>=bodyRect.bottom-1;
+          const dayCards=[...modal.querySelectorAll('details.fitness-program-day')];
+          const dayGap=dayCards[1].getBoundingClientRect().top-dayCards[0].getBoundingClientRect().bottom;
+          const daySeparation=dayGap>=15&&parseFloat(getComputedStyle(dayCards[0]).borderTopWidth)>=1;
+          const headerControlsFit=[...modal.querySelectorAll('summary.fitness-editor-summary')].filter(s=>s.getClientRects().length).every(s=>{
+            const bounds=s.getBoundingClientRect();
+            const buttons=[...s.querySelectorAll(':scope > button.fitness-program-header-action,:scope > button.fitness-editor-rename')];
+            const rects=buttons.map(button=>button.getBoundingClientRect());
+            return rects.every(r=>r.left>=bounds.left-1&&r.right<=bounds.right+1&&Math.abs(r.width-r.height)<=1&&Math.abs(r.width-rects[0].width)<=1);
+          });
+          const noOverflow=headerControlsFit&&daySeparation&&body.scrollWidth<=body.clientWidth+1&&linked.scrollWidth<=linked.clientWidth+1&&grid.scrollWidth<=grid.clientWidth+1&&footerStable;
+          const wideHeadersUnchanged=width!==900||[...modal.querySelectorAll('details.fitness-program-day[open] > summary,details.fitness-editor-block[open] > summary')].every(summary=>{
+            const label=summary.querySelector('.fitness-editor-summary-label').getBoundingClientRect();
+            const buttons=[...summary.querySelectorAll(':scope > button')];
+            return buttons.every(button=>{
+              const rect=button.getBoundingClientRect();
+              return Math.abs((rect.top+rect.bottom)/2-(label.top+label.bottom)/2)<=2;
+            });
+          });
+          layoutChecks.push(wideHeadersUnchanged&&headingAlignment&&fullWidth('.fitness-program-exercise-header')&&fullWidth('.fitness-program-load-fields')&&focusClearance&&columns===expectedColumns&&noOverflow);
+        }
+        // Below 320px this is a graceful fallback, not a fully supported layout.
+        // Verify that header text remains readable and actions remain in bounds.
+        for(const width of [260,240]){
+          modal.style.width=width+'px';modal.style.maxWidth=width+'px';
+          await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+          const summaries=[...modal.querySelectorAll('summary.fitness-editor-summary')].filter(s=>s.getClientRects().length);
+          extremeChecks.push(summaries.length>0&&summaries.every(summary=>{
+            const label=summary.querySelector('.fitness-editor-summary-label,.fitness-program-exercise-label');
+            const bounds=summary.getBoundingClientRect(),text=label.getBoundingClientRect();
+            const actions=[...summary.querySelectorAll(':scope > button')];
+            return text.width>=48&&actions.length>0&&actions.every(action=>{
+              const rect=action.getBoundingClientRect();
+              return rect.width>=43&&rect.left>=bounds.left-1&&rect.right<=bounds.right+1&&rect.top>=text.bottom-1;
+            });
+          }));
+        }
+      }finally{modal.style.width=oldWidth;modal.style.maxWidth=oldMaxWidth;}
+      const editorLayout=layoutChecks.length===4&&layoutChecks.every(Boolean)&&extremeChecks.length===2&&extremeChecks.every(Boolean);
+      fill(linked.querySelector('.fitness-program-sets'),'3');
+      fill(linked.querySelector('.fitness-program-reps'),'8');
+      fill(linked.querySelector('.fitness-program-weight'),'12.5');
+      const liveSummary=linked.querySelector('.fitness-program-load-summary').textContent.includes('3 × 8')&&linked.querySelector('.fitness-program-load-summary').textContent.includes('12.5 kg');
+      linked.querySelector('summary').click();
+      const collapsedFields=linked.querySelector('.fitness-program-load-fields').getClientRects().length===0;
+      linked.querySelector('summary').click();
+      const retainedValues=linked.querySelector('.fitness-program-weight').value==='12.5';
+      editor().querySelector('.fitness-program-add-new').click();
+      await waitUntil({message:'New card editor missing',predicate:()=>Boolean(document.querySelector('.fitness-exercise-editor'))});
+      fill(document.querySelector('.fitness-exercise-editor-name'),'New linked exercise');
+      document.querySelector('.fitness-exercise-save').click();
+      await waitUntil({message:'New exercise not attached',predicate:()=>editor()?.querySelectorAll('.fitness-editor-exercise').length===3});
+      const updatedRows=editor().querySelectorAll('.fitness-editor-exercise');
+      const expansionRetained=!updatedRows[0].open&&updatedRows[1].open&&updatedRows[2].open&&!editor().querySelectorAll('details.fitness-program-day')[1].open;
+      const compactEditor=initiallyCompact&&addedExpanded&&liveSummary&&collapsedFields&&retainedValues&&expansionRetained;
+      button(editor(),'Save program').click();
+      await waitUntil({message:'Program not saved',predicate:()=>!editor()&&pane.querySelector('.fitness-program-entry')?.textContent.includes('v2')});
+      const saved=JSON.parse((await app.vault.read(programFile)).match(/\x60{3}fitness-plan\s*\n([\s\S]*?)\n\x60{3}/)[1]);
+      const rows=saved.days[0].blocks[0].exercises;
+      const headingsSaved=saved.days[0].title==='Renamed day'&&saved.days[0].blocks[0].title==='Renamed block'&&saved.days[0].blocks[0].required;
+      const linkedCorrect=rows[1].exerciseId==='shared-link'&&rows[1].id!=='shared-link'&&rows[1].sets===3&&rows[1].reps==='8'&&rows[1].weightKg===12.5;
+      const newCorrect=rows[2].name==='New linked exercise'&&rows[2].exerciseId!==rows[2].id&&app.vault.getMarkdownFiles().some(f=>f.path===dirs.exercisesFolder+'/'+rows[2].exerciseId+'.md');
+      const oldProgram=await app.vault.read(programFile);
+      await app.vault.process(card,text=>text.replace('title: Shared exercise','title: Updated shared exercise'));
+      button(pane,'Training').click();
+      await waitUntil({message:'Renamed exercise not shown',predicate:()=>[...pane.querySelectorAll('.fitness-exercise-name')].some(el=>el.textContent==='Updated shared exercise')&&Boolean(pane.querySelector('.fitness-result-buttons button'))});
+      const nameChanged=await app.vault.read(programFile)===oldProgram;
+      pane.querySelector('.fitness-result-buttons button').click();
+      await waitUntil({message:'New session not recorded',predicate:()=>app.vault.getMarkdownFiles().filter(f=>f.path.startsWith(dirs.resultsFolder+'/')).length===2});
+      const newResult=app.vault.getMarkdownFiles().find(f=>f.path.startsWith(dirs.resultsFolder+'/')&&f!==historicalFile);
+      const session=JSON.parse((await app.vault.read(newResult)).match(/\x60{3}fitness-result\s*\n([\s\S]*?)\n\x60{3}/)[1]);
+      const snapshot=session.planSnapshot.blocks[0].exercises[1];
+      const snapshotCorrect=snapshot.name==='Updated shared exercise'&&snapshot.exerciseId==='shared-link'&&snapshot.weightKg===12.5;
+      return {legacyRetained,linkedCorrect,newCorrect,nameChanged,snapshotCorrect,editorLayout,compactEditor,headingBehavior,headingsSaved,historyIntact:await app.vault.read(historicalFile)===historicalText};
+    });
+    expect(result).toEqual({legacyRetained:true,linkedCorrect:true,newCorrect:true,nameChanged:true,snapshotCorrect:true,editorLayout:true,compactEditor:true,headingBehavior:true,headingsSaved:true,historyIntact:true});
+  });
+
+  it('reorders days, blocks and exercises through native menus without changing identities or history',async()=>{
+    const result=await run(async ({app,lib:{waitUntil}})=>{
+      const plugin=app.plugins.plugins['fitness-tracker'];
+      const dirs={programsFolder:'E2E-order/programs',resultsFolder:'E2E-order/results',exercisesFolder:'E2E-order/exercises'};
+      for(const path of ['E2E-order',dirs.programsFolder,dirs.resultsFolder,dirs.exercisesFolder])await app.vault.createFolder(path);
+      const main={id:'main',title:'Strength',required:true,exercises:[{id:'one',name:'First',sets:2,reps:'8'},{id:'two',name:'Second',durationMinutes:5}]};
+      const optional={id:'optional',title:'Mobility',required:false,exercises:[{id:'three',name:'Third'}]};
+      const day={id:'day-a',title:'Alpha',blocks:[main,optional]};
+      const p={format:'fitness-plan',schemaVersion:1,id:'order-program',version:1,title:'Order program',days:[day,{id:'day-b',title:'Beta',kind:'recovery',blocks:[]}]};
+      const fence=String.fromCharCode(96).repeat(3);
+      const serialize=(kind,value)=>fence+kind+'\n'+JSON.stringify(value)+'\n'+fence+'\n';
+      const original=serialize('fitness-plan',p);
+      const file=await app.vault.create(dirs.programsFolder+'/program.md',original);
+      const history=serialize('fitness-result',{format:'fitness-result',schemaVersion:1,id:'order-history',programId:p.id,programVersion:1,workoutId:day.id,workoutTitle:day.title,occurredAt:'2025-01-01T10:00:00Z',status:'done',planSnapshot:day});
+      const historic=await app.vault.create(dirs.resultsFolder+'/history.md',history);
+      Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:p.id,programCycleStartDates:{}});
+      await plugin.saveSettings();await plugin.openFitnessView();
+      const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0].view;
+      await view.refresh();
+      const pane=view.containerEl.querySelector('.fitness-root');
+      const button=(root,text)=>[...root.querySelectorAll('button')].find(b=>b.textContent.trim()===text);
+      const editor=()=>document.querySelector('.fitness-program-editor');
+      const days=()=>[...editor().querySelectorAll('details.fitness-program-day')];
+      const blocks=()=>[...editor().querySelectorAll('details.fitness-editor-block')];
+      const rows=()=>[...editor().querySelectorAll('details.fitness-editor-exercise')];
+      const name=node=>node.querySelector(':scope > summary strong').textContent;
+      const move=async(node,direction)=>{
+        const trigger=node.querySelector(':scope > summary > .fitness-program-order-menu');
+        trigger.click();
+        const item=()=>[...document.querySelectorAll('.menu .menu-item')].find(el=>el.getClientRects().length&&el.textContent.trim()===direction);
+        await waitUntil({message:'Native order menu missing: '+direction,predicate:()=>Boolean(item())});
+        item().click();
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      };
+      button(pane,'Programs').click();
+      await waitUntil({message:'Program missing',predicate:()=>Boolean(pane.querySelector('.fitness-program-entry'))});
+      button(pane.querySelector('.fitness-program-entry'),'Edit program').click();
+      await waitUntil({message:'Order editor missing',predicate:()=>Boolean(editor()?.querySelector('.fitness-program-order-menu'))});
+      rows()[0].querySelector('summary').click();
+      await move(rows()[0],'Move down');
+      const exercisesMoved=name(rows()[0])==='Second'&&name(rows()[1])==='First'&&rows()[1].open&&!rows()[0].open&&rows()[1].querySelector('.fitness-program-sets').value==='2';
+      await move(blocks()[1],'Move up');
+      const blocksMoved=name(blocks()[0])==='Mobility'&&!blocks()[0].open&&name(blocks()[1])==='Strength'&&blocks()[1].open&&blocks()[0].querySelector('.fitness-program-block-type').getAttribute('aria-pressed')==='false';
+      await move(days()[1],'Move up');
+      const daysMoved=name(days()[0])==='Beta'&&!days()[0].open&&name(days()[1])==='Alpha'&&days()[1].open&&days()[0].querySelector('.fitness-program-day-number').textContent==='1'&&days()[1].querySelector('.fitness-program-day-number').textContent==='2';
+      const beforeSave=await app.vault.read(file)===original;
+      const deleteRetained=editor().querySelectorAll('.fitness-program-remove-day').length===2&&editor().querySelectorAll('.fitness-program-remove-block').length===2&&editor().querySelectorAll('.fitness-program-remove-prescription').length===3;
+      button(editor(),'Save program').click();
+      await waitUntil({message:'Reordered program not saved',predicate:()=>!editor()&&pane.querySelector('.fitness-program-entry')?.textContent.includes('v2')});
+      const saved=JSON.parse((await app.vault.read(file)).match(/\x60{3}fitness-plan\s*\n([\s\S]*?)\n\x60{3}/)[1]);
+      const persisted=saved.days.map(d=>d.id).join(',')==='day-b,day-a'&&saved.days[1].blocks.map(b=>b.id).join(',')==='optional,main'&&saved.days[1].blocks[1].exercises.map(e=>e.id).join(',')==='two,one'&&saved.days[1].blocks[1].exercises[1].sets===2&&saved.days[1].blocks[1].exercises[1].reps==='8'&&saved.days[1].blocks[0].required===false;
+      return {exercisesMoved,blocksMoved,daysMoved,beforeSave,deleteRetained,persisted,historyIntact:await app.vault.read(historic)===history};
+    });
+    expect(result).toEqual({exercisesMoved:true,blocksMoved:true,daysMoved:true,beforeSave:true,deleteRetained:true,persisted:true,historyIntact:true});
+  });
+
+  it('navigates through More in a narrow pane and restores the desktop destinations', async () => {
+    const result=await run(async ({app,lib:{waitUntil}})=>{
+      const plugin=app.plugins.plugins['fitness-tracker'];
+      await plugin.openFitnessView();
+      const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0]?.view;
+      await view.refresh();
+      const pane=view.containerEl.querySelector('.fitness-root');
+      const originalWidth=pane.style.width,originalMax=pane.style.maxWidth;
+      const nav=()=>pane.querySelector('.fitness-tabs');
+      const more=()=>nav().querySelector('.fitness-tab-more');
+      const destination=text=>[...nav().querySelectorAll('button')].find(b=>b.textContent.trim()===text);
+      const visible=()=>[...nav().querySelectorAll('button')].filter(b=>b.getClientRects().length>0);
+      try {
+        pane.style.width='390px';pane.style.maxWidth='390px';
+        await waitUntil({message:'More is not visible',predicate:()=>more().getClientRects().length>0});
+        more().click();destination('Profile').click();
+        await waitUntil({message:'Profile not rendered',predicate:()=>destination('Profile').getAttribute('aria-pressed')==='true'&&Boolean(pane.querySelector('.fitness-content textarea'))});
+        const profileSelected=more().classList.contains('contains-selected')&&more().getAttribute('aria-expanded')==='false';
+        more().click();destination('Work with AI').click();
+        await waitUntil({message:'AI not rendered',predicate:()=>destination('Work with AI').getAttribute('aria-pressed')==='true'&&[...pane.querySelectorAll('.fitness-content button')].some(b=>b.textContent.trim()==='Prepare AI package')});
+        const aiSelected=more().classList.contains('contains-selected');
+        pane.style.width='700px';pane.style.maxWidth='700px';
+        await waitUntil({message:'Desktop destinations not restored',predicate:()=>more().getClientRects().length===0&&visible().length===6});
+        return {profileSelected,aiSelected,desktop:visible().map(b=>b.textContent.trim()),active:destination('Work with AI').getAttribute('aria-pressed')};
+      } finally {
+        pane.style.width=originalWidth;pane.style.maxWidth=originalMax;
+        destination('Training').click();
+        await waitUntil({message:'Training not restored',predicate:()=>destination('Training').getAttribute('aria-pressed')==='true'&&Boolean(pane.querySelector('.fitness-content'))});
+      }
+    });
+    expect(result).toEqual({profileSelected:true,aiSelected:true,desktop:['Training','Programs','Progress','Exercises','Work with AI','Profile'],active:'true'});
+  });
+
+  it('persists settings and re-registers the command after re-enabling', async () => {
+    const result=await run(async ({app}) => {
+      const id='fitness-tracker';
+      const original=app.plugins.plugins[id];
+      if(!original) throw new Error('Plugin not enabled');
+      original.settings.sameDayPolicy='create';
+      original.settings.journalPageSize=50;
+      await original.saveSettings();
+      try {
+        await app.plugins.disablePlugin(id);
+        const absent=!app.plugins.plugins[id];
+        await app.plugins.enablePlugin(id);
+        const restored=app.plugins.plugins[id];
+        if(!restored) throw new Error('Plugin failed to re-enable');
+        return {absent,newInstance:restored!==original,policy:restored.settings.sameDayPolicy,journalPageSize:restored.settings.journalPageSize,
+          command:Boolean(app.commands.commands[id+':open-fitness-tracker'])};
+      } finally {
+        if(!app.plugins.plugins[id]) await app.plugins.enablePlugin(id);
+      }
+    });
+    expect(result).toEqual({absent:true,newInstance:true,policy:'create',journalPageSize:50,command:true});
+  });
+});

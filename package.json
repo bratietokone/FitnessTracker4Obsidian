@@ -8,7 +8,13 @@
     "test": "node --test tests/*.test.cjs",
     "typecheck": "tsc --noEmit --skipLibCheck -p tsconfig.json",
     "validate": "node scripts/validate-manifest.cjs",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test:e2e:setup": "node scripts/check-e2e-lockfile.cjs && npm --prefix tests/e2e ci --include=dev --include=optional --no-audit --no-fund",
+    "test:e2e:check": "node scripts/check-e2e-lockfile.cjs && node --check scripts/prepare-e2e.cjs && node --check scripts/check-e2e-dependencies.cjs && node --check scripts/check-e2e-tests.cjs && node --check tests/e2e/vitest.config.mjs && node scripts/check-e2e-tests.cjs && node scripts/prepare-e2e.cjs",
+    "test:e2e": "npm run build && node scripts/prepare-e2e.cjs && node scripts/check-e2e-dependencies.cjs && npm --prefix tests/e2e test"
+  },
+  "dependencies": {
+    "fflate": "0.8.3"
   },
   "devDependencies": {
     "@codemirror/state": "^6.7.6",
@@ -18,7 +24,8 @@
     "eslint": "^9.39.1",
     "eslint-plugin-obsidianmd": "0.6.0",
     "obsidian": "^1.14.4",
-    "typescript": "5.8.3"
+    "typescript": "5.8.3",
+    "yaml": "2.9.1"
   },
   "overrides": {
     "@microsoft/eslint-plugin-sdl": {

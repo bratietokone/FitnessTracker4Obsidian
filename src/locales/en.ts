@@ -8,7 +8,11 @@ export const EN = {
   programs: 'Programs', results: 'Results', exercises: 'Exercises',
   folderHelp: 'Vault-relative folder. No parent traversal allowed.',
   invalidFolder: 'Invalid folder path.',
-  statusCommand: 'Show development status',
-  statusMessage: 'Fitness Tracker is an unreleased scaffold. Workout features are not yet available.'
+  sameDayPolicy: 'Saving another workout on the same day',
+  sameDayPolicyDesc: 'What to do when this workout already has a result today.',
+  sameDayAsk: 'Ask every time (recommended)',
+  sameDayUpdate: "Update today's latest result",
+  sameDayCreate: 'Always create a separate record',
+  openCommand: 'Open workout view'
 } as const;
 export type TranslationKey = keyof typeof EN;

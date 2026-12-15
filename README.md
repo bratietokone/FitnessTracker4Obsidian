@@ -2,11 +2,11 @@
 
 **Documentation language:** [English](README.md) | [Русский](README.ru.md) | [Español](README.es.md) | [简体中文](README.zh-CN.md)
 
-> **Development scaffold — unreleased.** The plugin does not yet track workouts or import training programs.
+> **Unreleased MVP candidate in feature branch.** The stable main branch still contains only the development scaffold.
 
-Fitness Tracker is a planned local-first Obsidian plugin for customizable Markdown training plans, one-tap workout status, a separate Markdown result per session, and an optional export/import workflow with external AI tools (no built-in chat or AI API connections).
+Fitness Tracker is an unreleased local-first Obsidian plugin for customizable Markdown training plans, one-tap workout status, a separate Markdown result per session, and an optional export/import workflow with external AI tools (no built-in chat or AI API connections).
 
-## Planned features
+## MVP scope and planned features
 
 - Create and edit reusable training programs.
 - Mark planned workouts **Done** or **Not as planned**; explain deviations only when needed.
@@ -17,7 +17,7 @@ Fitness Tracker is a planned local-first Obsidian plugin for customizable Markdo
 
 ## Status and development
 
-The `main` branch is a minimal TypeScript scaffold. See [architecture](docs/architecture.md), [development plan](docs/development-plan.md), and [data contract](docs/data-contract.md) for the intended behavior. Features listed above are **not yet implemented**.
+The `main` branch is a minimal TypeScript scaffold; the MVP candidate is developed in a separate PR. See [architecture](docs/architecture.md), [development plan](docs/development-plan.md), and [data contract](docs/data-contract.md) for the intended behavior. The MVP branch already implements workout recording, editable programs, repeating calendar cycles, basic history, and external AI exchange. Detailed measurements, Bases dashboards and desktop acceptance remain follow-up work.
 
 ```bash
 npm ci
@@ -28,7 +28,7 @@ npm run build
 npm test
 ```
 
-To test a build manually, copy `main.js` and `manifest.json` to `<Vault>/.obsidian/plugins/fitness-tracker/`, then reload Community plugins and enable **Fitness Tracker**. The scaffold only registers a verification command and settings; it does not modify workout files.
+To test a build manually, copy `main.js`, `manifest.json` and `styles.css` (MVP) to `<Vault>/.obsidian/plugins/fitness-tracker/`, then reload Community plugins and enable **Fitness Tracker**. The stable main scaffold only registers a verification command and settings. The feature branch contains an MVP candidate; test it in a separate vault before using real records.
 
 **Development policy:** each feature is discussed and implemented through a separate branch and PR, followed by local testing. No GitHub release is created without a separate explicit decision. The CI workflow uploads development artifacts but does not publish releases.
 

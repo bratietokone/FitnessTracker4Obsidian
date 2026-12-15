@@ -61,7 +61,7 @@ To stop using this hook without disturbing any pre-existing configuration, resto
 
 ## Obsidian E2E and privacy
 
-CI is headless and does not launch Obsidian. Later GUI/E2E scenarios should run with the isolated vault/profile pattern used by Linker on a disposable VM, not the maintainer's personal Obsidian vault. Keep failure screenshots and state dumps private until inspected. External-AI exchange must not transmit optional health data without consent on each export.
+CI is headless and does not launch Obsidian. The opt-in desktop E2E harness uses the isolated vault/profile pattern from Linker. Run it on a disposable VM, not the maintainer's personal Obsidian vault. See [desktop E2E instructions](../tests/e2e/README.md). CI validates its separate lockfile, audits it and stages the plugin, but never launches the desktop. No native clipboard shortcuts or system file dialogs are included. Keep failure screenshots and state dumps private until inspected. External-AI exchange must not transmit optional health data without consent on each export.
 
 No automatic GitHub release or publishing workflow is configured. Version changes and publication require separate approval.
 
@@ -72,3 +72,19 @@ The initial local audit on 2026-12-14 (before this update) reported 14 advisorie
 Use the same root development dependency versions and lock resolution as Linker4Obsidian, including eslint-plugin-obsidianmd 0.6.0 and the scoped @microsoft/eslint-plugin-sdl override for eslint-plugin-n ^17.21.2. The direct @codemirror/state dependency matches Linker's tested dependency set. Keep the project's own name, version and scripts. The override should be revisited when upgrading the lint tooling. Node 22.13+ is needed for the updated tools. Do not run forced npm audit downgrades.
 
 The new lockfile requires fresh npm ci, audit, lint, typecheck, unit tests, deterministic build and a new Gitleaks scan before acceptance. An audit result is a snapshot, not a guarantee of security. Do not treat a green scaffold test as verification of the separate MVP branches.
+
+## Vault path boundaries
+
+Storage folders must be literal, portable, vault-relative paths. Hidden folders, traversal, control characters, platform-ambiguous segments and the active Vault.configDir (including its ancestors and descendants) are refused. Existing invalid settings are not silently migrated or overwritten; the view asks the user to correct them. Reads and mutations verify the current configured folder, exclude program history from editable programs, and refuse a stale or moved TFile before updating or trashing it. Exercise IDs are validated before constructing a filename. These are logical vault API boundaries, not an operating-system sandbox: do not rely on them to isolate symlinks or an untrusted vault filesystem.
+
+## AI exchange export boundary
+
+Package construction is local and uses a fixed list of Markdown filenames. Create mode excludes the current program; update mode requires and includes the selected program. The optional profile document is excluded unless selected, and the dedicated health field is included only with both profile and health consent. Standalone profile export excludes that field. The UI captures export choices at invocation, prevents overlapping exports in the same view, and consumes health consent even on failure. The archive is not encrypted. Free-text prompts, other profile fields and program content can themselves contain personal information; the plugin cannot identify or redact such content automatically. Review the archive before sharing it with an external AI. Unit tests inspect actual ZIP contents and CRCs. The added opt-in desktop case uses the harness-provided owned loopback CDP endpoint to save actual completed Chromium downloads only in a unique temporary directory; it checks ZIP content and CRCs, consent reset, then denies further downloads and removes the directory. It fails closed if download control is unavailable. Desktop E2E passed 9/9 on installed Obsidian 1.15.1 at be637c4, including actual ZIP downloads, content and CRC checks and consent reset. The expanded suite also passed 9/9 on pinned Obsidian 1.13.4 at 70c5827, with identical production code and tests to be637c4.
+
+## AI import confirmation boundary
+
+Import has a 1 MiB UTF-8 byte limit. Both native and exchange Markdown require a single unambiguous fitness-plan fence. Input edits, file selection and navigation invalidate any existing review immediately; stale asynchronous file/review completions cannot reinstate it. A confirmation is tied to the current review object and consumed before saving, even on failure. Review is required again after a failed save. Confirmed replacement also uses the repository's original-program check. Import performs no automatic write before explicit confirmation and does not execute content. The preview is a summary and change list, not a medical assessment of the plan.
+
+## ZIP library transition
+
+The local export writer now uses pinned fflate 0.8.3 (MIT; patched for GHSA-px8p-9vwx-vf98), bundled using its browser entry. This adds compressed text/binary ZIP transport without platform utilities. Generated paths are restricted to portable ASCII segments with duplicate and file/directory collision rejection; the fixed ZIP timestamp avoids exporting filesystem timestamps. Tests independently validate the ZIP directory, raw DEFLATE payloads, uncompressed sizes and CRC32 with Node zlib in the harness only. No untrusted ZIP extraction is enabled yet. The future ZIP reader must enforce archive limits, path safety and review/confirmation before any vault write; selecting a patched library is not a substitute for those checks.
