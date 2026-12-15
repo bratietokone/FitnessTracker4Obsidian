@@ -5,7 +5,13 @@ const esbuild=require('esbuild');
 const Module=require('node:module');
 const code=esbuild.buildSync({entryPoints:['src/ai-exchange/review.ts'],bundle:true,write:false,platform:'node',format:'cjs',target:'node22',external:['obsidian']}).outputFiles[0].text;
 const m=new Module('review',module);m.paths=Module._nodeModulePaths(process.cwd());
-m._compile(code,'review.cjs');
+const YAML=require('yaml');
+const original=Module._load;
+Module._load=function(request,parent,isMain){
+  if(request==='obsidian')return {parseYaml:YAML.parse,stringifyYaml:YAML.stringify};
+  return original.call(this,request,parent,isMain);
+};
+try{m._compile(code,'review.cjs');}finally{Module._load=original;}
 const {reviewResponse,planImport}=m.exports;
 const card=(id,title,other={})=>({id,title,aliases:[],primaryMuscles:[],secondaryMuscles:[],equipment:[],body:'',...other});
 const old=card('PUSH','Отжимания',{aliases:['Push-up'],category:'Strength',image:'old.webp',body:'Personal notes'});
