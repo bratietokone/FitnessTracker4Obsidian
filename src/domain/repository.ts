@@ -134,6 +134,24 @@ export class FitnessRepository {
     if(collision || this.app.vault.getAbstractFileByPath(path))
       throw new Error('File path already exists: '+(collision?.path ?? path));
   }
+  /** Read-only checks for planned new files before a multi-file AI import. */
+  preflightImportDestinations(exerciseIds:readonly string[],newProgramId?:string):void {
+    const paths=exerciseIds.map(id=>this.exercisePath(id));
+    if(newProgramId!==undefined)paths.push(this.getFolder('programsFolder')+'/'+slug(newProgramId)+'.md');
+    const seen=new Set<string>();
+    for(const path of paths){
+      const key=path.normalize('NFC').toLowerCase();
+      if(seen.has(key))throw new Error('Import destination collision: '+path);
+      seen.add(key);
+      this.assertAvailablePath(path);
+      let parent='';
+      for(const segment of path.split('/').slice(0,-1)){
+        parent=parent?parent+'/'+segment:segment;
+        const existing=this.app.vault.getAbstractFileByPath(parent);
+        if(existing&&!(existing instanceof TFolder))throw new Error('Path collides with a file: '+parent);
+      }
+    }
+  }
   async readPrograms(strict=false): Promise<{ program: TrainingProgram; file: TFile }[]> {
     const dir = this.getFolder('programsFolder');
     const files = this.app.vault.getMarkdownFiles().filter(f => this.isManagedFile(f.path,dir,'programsFolder'));
@@ -150,7 +168,7 @@ export class FitnessRepository {
     assertUniqueEntries(found,entry=>entry.program.id,entry=>entry.file.path,'program');
     return found;
   }
-  async saveProgram(program: TrainingProgram, previousFile?: TFile, expectedPrevious?: TrainingProgram): Promise<TFile> {
+  async saveProgram(program: TrainingProgram, previousFile?: TFile, expectedPrevious?: TrainingProgram, expectedMarkdown?:string): Promise<TFile> {
     const valid = validateProgram(program);
     if (!valid.ok) throw new Error(valid.errors.join('; '));
     const dir = this.getFolder('programsFolder');
@@ -165,6 +183,7 @@ export class FitnessRepository {
     if (previousFile) {
       this.assertFileInFolder(previousFile,'programsFolder');
       const before=await this.app.vault.read(previousFile);
+      if(expectedMarkdown!==undefined&&before!==expectedMarkdown)throw new Error('Program Markdown changed since review; reopen and review before saving');
       const previous=loadProgramMarkdown(before);
       if(previous.id!==program.id)throw new Error('Program ID mismatch');
       if(expectedPrevious && JSON.stringify(previous)!==JSON.stringify(expectedPrevious))
