@@ -61,9 +61,9 @@ test('v2 rejects malformed YAML, aliases, duplicate fields, unknown schema and a
   const example=fence+'text\n'+fence+'fitness-exercises\n'+fence+'\n';
   assert.equal(parseAiResponse(response('library',[example,section('fitness-exercises',cards)])).exercises.length,1);
 });
-test('legacy v1 and native program imports stay supported',()=>{
+test('AI response parser rejects old exchange and internal storage formats',()=>{
   const v1='---\nft_type: program_exchange\nft_schema: 1\nprogram_id: home\nversion: 1\nname: Home\nschedule_mode: manual\n---\n'+section('fitness-plan',{workouts:[{workout_id:'rest',name:'Rest',kind:'recovery',blocks:[]}]});
-  const old=parseAiResponse(v1);assert.equal(old.schema,1);assert.equal(old.program.days[0].id,'rest');
+  assert.throws(()=>parseAiResponse(v1),/Expected fitness_exchange response/);
   const native={format:'fitness-plan',schemaVersion:1,id:'native',version:1,title:'Native',days:[{id:'rest',title:'Rest',kind:'recovery',blocks:[]}]};
-  assert.deepEqual(parseAiResponse(fence+'fitness-plan\n'+JSON.stringify(native)+'\n'+fence).program,native);
+  assert.throws(()=>parseAiResponse(fence+'fitness-plan\n'+JSON.stringify(native)+'\n'+fence),/Expected fitness_exchange response/);
 });

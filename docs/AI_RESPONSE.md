@@ -1,6 +1,6 @@
 # AI response contract — first implementation increment
 
-Status: parser foundation implemented, UI, export instructions, media transport and applying changes are pending. Markdown is the canonical response; ZIP will contain response.md plus explicitly referenced attachments. Both will use one validated response model. Existing v1 program-exchange and native program Markdown remain supported. No schema migration of stored vault files.
+Status: parser foundation implemented, UI, export instructions, media transport and applying changes are pending. Markdown is the canonical response; ZIP will contain response.md plus explicitly referenced attachments. Both will use one validated response model. The maintainer explicitly chose v2 as the sole external AI exchange format. No v1 fallback or native vault file import through the new AI response parser. Internal vault storage remains unchanged; no schema migration of stored vault files.
 
 ## Markdown v2
 
@@ -53,4 +53,4 @@ exercises:
 
 ## Boundaries
 
-The parser is pure and returns typed proposals. It cannot resolve existing cards, choose an update, create files, download media, or apply anything. Explicit update is not consent. The review/application layer will check all references, possible name collisions, stale originals and destination safety; preserve unknown existing fields and history. No automatic overwrite. Image fields are intentionally not accepted in this text-only increment; their reference semantics and archive validation must be added together. The old UI continues to import v1 until the new review flow is implemented. No ZIP extraction or report persistence yet.
+The parser is pure and returns typed proposals. It cannot resolve existing cards, choose an update, create files, download media, or apply anything. Explicit update is not consent. The review/application layer will check all references, possible name collisions, stale originals and destination safety; preserve unknown existing fields and history. No automatic overwrite. Image fields are intentionally not accepted in this text-only increment; their reference semantics and archive validation must be added together. The pre-existing UI temporarily retains its old workflow until the new review flow and matching export templates replace it. Remove the obsolete external exchange code and update its tests during that coordinated cutover; retain native storage readers and writers. No ZIP extraction or report persistence yet.

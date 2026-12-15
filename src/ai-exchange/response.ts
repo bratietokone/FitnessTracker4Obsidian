@@ -1,6 +1,5 @@
 import { parseDocument, isMap, visit, isAlias } from 'yaml';
 import { exerciseKey, type ExerciseCard } from '../domain/exercise';
-import { loadProgramMarkdown } from '../domain/markdown';
 import { validateProgram } from '../domain/validation';
 import type { TrainingProgram, Workout, Block, Prescription } from '../domain/types';
 
@@ -11,7 +10,7 @@ export type ExerciseProposal=
   | {operation:'create';card:ExerciseCard}
   | {operation:'update';id:string;changes:ExercisePatch};
 export interface AiResponse {
-  schema:1|2;
+  schema:2;
   task:AiTask;
   program?:TrainingProgram;
   exercises:ExerciseProposal[];
@@ -182,13 +181,8 @@ function readReport(source:string):{title:string;body:string} {
 export function parseAiResponse(input:string):AiResponse {
   if(new TextEncoder().encode(input).length>MAX_RESPONSE_BYTES)throw new Error('Imported Markdown exceeds 1 MiB');
   const source=input.replace(/^\uFEFF/,'').trim();
-  // Preserve the established v1/native import behavior. Only an explicit v2
-  // exchange header selects the new parser, and unknown exchange types fail closed.
   const front=header(source);
-  if(front?.meta.ft_type!=='fitness_exchange'){
-    if(front?.meta.ft_type!==undefined&&front.meta.ft_type!=='program_exchange')throw new Error('Unsupported AI exchange type');
-    return {schema:1,task:'create',program:loadProgramMarkdown(source),exercises:[]};
-  }
+  if(front?.meta.ft_type!=='fitness_exchange')throw new Error('Expected fitness_exchange response');
   const {meta,body}=front;
   keys(meta,['ft_type','ft_schema','task'],'response header');
   if(meta.ft_schema!==2)throw new Error('Unsupported AI response schema');

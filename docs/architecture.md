@@ -23,4 +23,4 @@ Do not publish a release until explicitly authorized after CI and local Obsidian
 
 ## AI exchange extension (approved design, not yet implemented)
 
-See [AI exchange design](AI_EXCHANGE.md) for the four task profiles, editable context selection, independent context providers, prompt assembly, and shared local package builder. Keep context preparation transport-independent. Existing program-exchange v1 compatibility and per-export health consent are required. No AI API integration is authorized in this phase.
+See [AI exchange design](AI_EXCHANGE.md) for the four task profiles, editable context selection, independent context providers, prompt assembly, and shared local package builder. Keep context preparation transport-independent. Only the new external AI response format v2 is required; external v1 compatibility is explicitly out of scope. Native vault storage formats and per-export health consent remain unchanged. No AI API integration is authorized in this phase.
