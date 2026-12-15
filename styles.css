@@ -800,3 +800,12 @@
 @container fitness-program-form (max-width:200px) {
   .fitness-program-editor .fitness-program-exercise-identity .fitness-library-thumb { display:none; }
 }
+
+/* AI exchange: shared neutral surfaces, readable conflict review at narrow widths. */
+.fitness-ai-options,.fitness-ai-inventory,.fitness-ai-review-card { min-width:0; max-width:100%; overflow-wrap:anywhere; }
+.fitness-ai-options > .fitness-ai-consent { margin:8px 0; }
+.fitness-ai-inventory { margin:8px 0 12px; color:var(--text-muted); }
+.fitness-ai-inventory ul { padding-inline-start:20px; }
+.fitness-ai-review-card { padding:10px; margin:8px 0; border:1px solid var(--background-modifier-border); border-radius:8px; background:var(--background-secondary); }
+.fitness-ai-review-detail { margin:6px 0; }
+.fitness-ai-review-text { white-space:pre-wrap; overflow-wrap:anywhere; max-width:100%; font-family:var(--font-text); font-size:.86rem; }

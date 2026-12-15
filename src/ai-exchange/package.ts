@@ -30,6 +30,7 @@ function responseSpec(task:AiTask,language:UiLocale):string {
     ]:[]),
     ...(task!=='analyze'?[
       'fitness-exercises: exercises[]. Entry: exercise_id, operation (create/default or update), title (required for create), aliases?, category?, primary_muscles?, secondary_muscles?, equipment?, description? (Markdown).',
+      'Supply a complete create proposal for every referenced exercise not already present in the library. If no library was provided, supply cards for all unique references. Example IDs are illustrative; do not copy them as actual program IDs.' ,
       'Lists are arrays of strings. An update contains at least one explicitly changed field; omitted fields stay unchanged. No deletion, automatic merge or image fields in this version.'
     ]:[]),
     'fitness-report: title, body (Markdown). Use this block for recommendations to retain. Prose outside reserved blocks is not imported.'

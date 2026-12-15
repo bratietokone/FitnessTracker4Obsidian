@@ -18,7 +18,7 @@ function loadTypescript(path){
   try {loaded._compile(compiled,path);return loaded.exports;}
   finally {Module._load=original;}
 }
-const {loadProgramMarkdown,programToAiExchange,programToMarkdown,resultToMarkdown,loadResultMarkdown,updateResultMarkdown}
+const {loadProgramMarkdown,programToMarkdown,resultToMarkdown,loadResultMarkdown,updateResultMarkdown}
   =loadTypescript('src/domain/markdown.ts');
 
 const program={format:'fitness-plan',schemaVersion:1,id:'home-8-days',version:1,
@@ -39,27 +39,42 @@ const program={format:'fitness-plan',schemaVersion:1,id:'home-8-days',version:1,
     {id:'day-3',title:'Восстановление',kind:'recovery',blocks:[]}
   ]};
 
-test('approved YAML AI Exchange imports with cardio degrees preserved',()=>{
-  const exported=programToAiExchange(program);
-  assert.match(exported,/ft_type: program_exchange/);
-  const restored=loadProgramMarkdown(exported);
+const {parseAiResponse,MAX_RESPONSE_BYTES}=loadTypescript('src/ai-exchange/response.ts');
+const {prepareContext}=loadTypescript('src/ai-exchange/context.ts');
+const {buildContextPackage}=loadTypescript('src/ai-exchange/package.ts');
+const {taskDefaults}=loadTypescript('src/ai-exchange/task-profiles.ts');
+const {reviewResponse}=loadTypescript('src/ai-exchange/review.ts');
+const fence=String.fromCharCode(96).repeat(3);
+const responseHeader='---\nft_type: fitness_exchange\nft_schema: 2\ntask: create\n---\n';
+function responseFor(p){
+  const workouts=p.days.map(day=>({workout_id:day.id,name:day.title,kind:day.kind,workday:day.workday,notes:day.notes,
+    blocks:day.blocks.map(block=>({id:block.id,name:block.title,required:block.required,exercises:block.exercises.map(ex=>({
+      item_id:ex.id,exercise_id:ex.exerciseId||ex.id,name:ex.name,target:ex.target
+    }))}))}));
+  return responseHeader+fence+'fitness-plan\n'+YAML.stringify({program_id:p.id,version:p.version,name:p.title,description:p.description,workouts}).trimEnd()+'\n'+fence+'\n';
+}
+const importProgram=source=>parseAiResponse(source).program;
+test('v2 YAML AI response imports with cardio degrees preserved',()=>{
+  const exported=responseFor(program);
+  assert.match(exported,/ft_type: fitness_exchange/);
+  const restored=importProgram(exported);
   assert.equal(restored.id,program.id);
   assert.equal(restored.days[0].workday,true);
   assert.equal(restored.days[2].kind,'recovery');
   assert.deepEqual(restored.days[1].blocks[0].exercises[0].target.incline_deg_options,[8,10]);
   assert.equal(restored.days[1].blocks[0].exercises[0].target.speed_kmh_min,5);
-  const exportedAgain=programToAiExchange(restored);
-  const second=loadProgramMarkdown(exportedAgain);
+  const exportedAgain=responseFor(restored);
+  const second=importProgram(exportedAgain);
   assert.deepEqual(second.days[1].blocks[0].exercises[0].target.incline_deg_options,[8,10]);
 });
 test('native Markdown roundtrip retains plan snapshot',()=>{
   assert.deepEqual(loadProgramMarkdown(programToMarkdown(program)),program);
 });
 test('malformed exchange is rejected instead of silently rewritten',()=>{
-  const valid=programToAiExchange(program);
-  assert.throws(()=>loadProgramMarkdown(valid.replace('item_id: push-1','item_id: ../unsafe')));
-  assert.throws(()=>loadProgramMarkdown(valid.replace('ft_schema: 1','ft_schema: 999')));
-  assert.throws(()=>loadProgramMarkdown(valid+'\n```fitness-plan\nworkouts: []\n```\n'));
+  const valid=responseFor(program);
+  assert.throws(()=>importProgram(valid.replace('item_id: push-1','item_id: ../unsafe')));
+  assert.throws(()=>importProgram(valid.replace('ft_schema: 2','ft_schema: 999')));
+  assert.throws(()=>importProgram(valid+'\n```fitness-plan\nworkouts: []\n```\n'));
 });
 test('session result survives Markdown serialization',()=>{
   const result={format:'fitness-result',schemaVersion:1,id:'session-abc',
@@ -121,40 +136,38 @@ test('result update fails closed on identity mismatch, ambiguous fences or unsaf
 });
 
 test('exchange refuses invalid versions and malformed nested lists instead of discarding data',()=>{
-  const valid=programToAiExchange(program);
+  const valid=responseFor(program);
   for(const version of ['0','-1','1.5']){
-    assert.throws(()=>loadProgramMarkdown(valid.replace(/^version: 1$/m,'version: '+version)),/version/);
+    assert.throws(()=>importProgram(valid.replace(/^version: 1$/m,'version: '+version)),/version/);
   }
   const header=valid.slice(0,valid.indexOf('```fitness-plan'));
-  const exchange=(workouts)=>header+'```fitness-plan\n'+YAML.stringify({workouts}).trimEnd()+'\n```\n';
+  const exchange=(workouts)=>header+'```fitness-plan\n'+YAML.stringify({program_id:program.id,version:1,name:program.title,workouts}).trimEnd()+'\n```\n';
   const day={workout_id:'day-1',name:'Day',kind:'strength'};
   const block={id:'main',name:'Main',required:true};
   for(const blocks of [undefined,null,{},'incorrect']){
-    assert.throws(()=>loadProgramMarkdown(exchange([{...day,blocks}])),/blocks list/);
+    assert.throws(()=>importProgram(exchange([{...day,blocks}])),/Invalid list: blocks/);
   }
   for(const exercises of [undefined,null,{},'incorrect']){
-    assert.throws(()=>loadProgramMarkdown(exchange([{...day,blocks:[{...block,exercises}]}])),/exercises list/);
+    assert.throws(()=>importProgram(exchange([{...day,blocks:[{...block,exercises}]}])),/Invalid list: exercises/);
   }
 });
 test('exchange rejects reversed ranges and retains max-only prescriptions',()=>{
   const changed=structuredClone(program);
   const ex=changed.days[0].blocks[0].exercises[0];
   ex.target={type:'reps',sets_max:2,reps_min:12,reps_max:8};
-  assert.throws(()=>loadProgramMarkdown(programToAiExchange(changed)),/range/);
+  assert.throws(()=>importProgram(responseFor(changed)),/range/);
   ex.target={type:'reps',sets_max:2,reps_max:8};
   const cardio=changed.days[1].blocks[0].exercises[0];
   cardio.target={type:'cardio',minutes_max:20,speed_kmh_max:5.5};
-  const restored=loadProgramMarkdown(programToAiExchange(changed));
+  const restored=importProgram(responseFor(changed));
   assert.equal(restored.days[0].blocks[0].exercises[0].reps,'8');
   assert.match(restored.days[1].blocks[0].exercises[0].details,/5.5 km\/h/);
 });
 
-test('AI import preview refuses ambiguous replacement candidates',()=>{
-  const {importAiPreview}=loadTypescript('src/ai-exchange/ai.ts');
-  const source=programToAiExchange(program);
-  const entry={program,file:{path:'first.md'}};
-  assert.equal(importAiPreview(source,[entry]).existing,entry);
-  assert.throws(()=>importAiPreview(source,[entry,{program,file:{path:'second.md'}}]),/Duplicate program ID/);
+test('AI review refuses ambiguous replacement candidates',()=>{
+  const parsed=parseAiResponse(responseFor(program));
+  assert.equal(reviewResponse(parsed,[],[program]).program.existing.id,program.id);
+  assert.throws(()=>reviewResponse(parsed,[],[program,program]),/Duplicate program ID/);
 });
 
 test('all session outcomes leave measured values absent unless explicitly recorded',()=>{
@@ -167,7 +180,7 @@ test('all session outcomes leave measured values absent unless explicitly record
   }
 });
 
-const {buildAiPackage,buildAiContext}=loadTypescript('src/ai-exchange/ai.ts');
+const {buildAiContext}=loadTypescript('src/ai-exchange/ai.ts');
 const {crc32,inflateRawSync}=require('node:zlib');
 const {createZip}=loadTypescript('src/ai-exchange/archive.ts');
 const profileFixture={goal:'SYNTHETIC_GOAL',experience:'SYNTHETIC_EXPERIENCE',
@@ -216,25 +229,27 @@ async function inspectZip(blob,binary=false){
 }
 test('ZIP export is valid in all four languages and includes no unsolicited profile or program',async()=>{
   for(const lang of ['en','es','ru','zh-CN']){
-    const files=await inspectZip(buildAiPackage(lang,'create','SYNTHETIC_PROMPT',false,true,profileFixture,program));
-    assert.deepEqual([...files.keys()],['ai-request.md','format-spec.md','example-program.md']);
+    const context=prepareContext('create',{...taskDefaults('create'),profile:false,health:true,library:'none'},{today:'2026-12-15',profile:profileFixture,program});
+    const files=await inspectZip(buildContextPackage(lang,'create',context,'SYNTHETIC_PROMPT'));
+    assert.deepEqual([...files.keys()],['ai-request.md','format-spec.md','example-response.md']);
     assert.match(files.get('ai-request.md'),/SYNTHETIC_PROMPT/);
     const contents=[...files.values()].join('\n');
     for(const value of Object.values(profileFixture))assert.equal(contents.includes(value),false);
     assert.equal(contents.includes(program.id),false);
-    assert.equal(loadProgramMarkdown(files.get('example-program.md')).id,'example-program');
+    assert.equal(importProgram(files.get('example-response.md')).id,'example-program');
   }
 });
 test('ZIP profile and health consent are independent; update includes only the selected program',async()=>{
   for(const includeProfile of [false,true])for(const includeHealth of [false,true]){
-    const files=await inspectZip(buildAiPackage('ru','update','',includeProfile,includeHealth,profileFixture,program));
+    const context=prepareContext('update',{...taskDefaults('update'),profile:includeProfile,health:includeHealth,library:'none',history:false},{today:'2026-12-15',profile:profileFixture,program});
+    const files=await inspectZip(buildContextPackage('ru','update',context,''));
     assert.equal(files.has('current-program.md'),true);
-    assert.equal(loadProgramMarkdown(files.get('current-program.md')).id,program.id);
+    assert.match(files.get('current-program.md'),new RegExp(program.id));
     assert.equal(files.has('ai-context.md'),includeProfile);
     assert.equal([...files.values()].join('\n').includes(profileFixture.health),includeProfile&&includeHealth);
     assert.equal([...files.values()].join('\n').includes(profileFixture.goal),includeProfile);
   }
-  assert.throws(()=>buildAiPackage('en','update','',false,false,profileFixture),/existing program/);
+  assert.throws(()=>prepareContext('update',taskDefaults('update'),{today:'2026-12-15'}),/selected program/);
 });
 test('standalone context export always excludes the dedicated health field',async()=>{
   for(const lang of ['en','es','ru','zh-CN']){
@@ -244,36 +259,32 @@ test('standalone context export always excludes the dedicated health field',asyn
   }
 });
 
-test('native and exchange imports reject multiple, incomplete or malformed plan fences',()=>{
-  const {importAiPreview}=loadTypescript('src/ai-exchange/ai.ts');
-  for(const valid of [programToMarkdown(program),programToAiExchange(program)]){
-    for(const source of [
-      valid+valid,valid+'\n```FITNESS-PLAN\n',valid.replace(/```\s*$/,'````'),
-      valid.replace('```fitness-plan','prefix ```fitness-plan')
-    ])assert.throws(()=>importAiPreview(source,[]),/exactly one fitness-plan/);
-    assert.equal(importAiPreview(valid.replace(/\n/g,'\r\n'),[]).program.id,program.id);
-  }
-});
-test('import limit counts UTF-8 bytes before parsing, including multibyte text',()=>{
-  const {importAiPreview,MAX_IMPORT_BYTES}=loadTypescript('src/ai-exchange/ai.ts');
+test('native storage rejects multiple, incomplete or malformed plan fences',()=>{
   const valid=programToMarkdown(program);
-  const bytes=Buffer.byteLength(valid);
-  assert.equal(importAiPreview(valid+' '.repeat(MAX_IMPORT_BYTES-bytes),[]).program.id,program.id);
-  assert.throws(()=>importAiPreview(valid+' '.repeat(MAX_IMPORT_BYTES-bytes+1),[]),/1 MiB/);
-  assert.throws(()=>importAiPreview(valid+'界'.repeat(Math.ceil(MAX_IMPORT_BYTES/3)),[]),/1 MiB/);
+  for(const source of [
+    valid+valid,valid+'\n'+fence+'FITNESS-PLAN\n',valid.replace(/\x60{3}\s*$/,fence+'\x60'),
+    valid.replace(fence+'fitness-plan','prefix '+fence+'fitness-plan')
+  ])assert.throws(()=>loadProgramMarkdown(source),/exactly one fitness-plan/);
+  assert.equal(loadProgramMarkdown(valid.replace(/\n/g,'\r\n')).id,program.id);
 });
-test('import diff reports metadata and workout reordering, not just changed workouts',()=>{
-  const {importAiPreview}=loadTypescript('src/ai-exchange/ai.ts');
+test('v2 import limit counts UTF-8 bytes before parsing, including multibyte text',()=>{
+  const valid=responseFor(program);
+  const bytes=Buffer.byteLength(valid);
+  assert.equal(importProgram(valid+' '.repeat(MAX_RESPONSE_BYTES-bytes)).id,program.id);
+  assert.throws(()=>importProgram(valid+' '.repeat(MAX_RESPONSE_BYTES-bytes+1)),/1 MiB/);
+  assert.throws(()=>importProgram(valid+'界'.repeat(Math.ceil(MAX_RESPONSE_BYTES/3))),/1 MiB/);
+});
+test('v2 review retains original and proposed metadata and workout order',()=>{
   const changed=structuredClone(program);
   changed.title='Updated title';
   changed.description='Updated description';
   changed.days.reverse();
-  const preview=importAiPreview(programToMarkdown(changed),[{program,file:{path:'existing.md'}}]);
-  assert.ok(preview.changes.some(x=>x.includes('Program title')));
-  assert.ok(preview.changes.some(x=>x.includes('Program description')));
-  assert.ok(preview.changes.some(x=>x.includes('Workout order')));
+  const review=reviewResponse(parseAiResponse(responseFor(changed)),[],[program]);
+  assert.equal(review.program.existing.title,program.title);
+  assert.equal(review.program.proposed.title,changed.title);
+  assert.equal(review.program.proposed.description,changed.description);
+  assert.deepEqual(review.program.proposed.days.map(d=>d.id),changed.days.map(d=>d.id));
 });
-
 
 test('ZIP transport compresses text and retains exact binary bytes',async()=>{
   const text='Техника выполнения · 动作说明 · '.repeat(400);

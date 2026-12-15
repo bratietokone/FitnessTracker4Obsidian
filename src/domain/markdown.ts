@@ -1,4 +1,4 @@
-import { parseYaml, stringifyYaml } from 'obsidian';
+import { parseYaml } from 'obsidian';
 import { parseProgramJson, validateResult, validateProgram } from './validation';
 import { withSessionOutcome, type SessionOutcome } from './session';
 import type { TrainingProgram, SessionResult, Workout, Block, Prescription } from './types';
@@ -96,27 +96,6 @@ function quoted(value:string):string{return JSON.stringify(value);}
 export function programToMarkdown(p:TrainingProgram):string {
   return ['---','type: fitness-program','program_id: '+quoted(p.id),'program_version: '+p.version,'title: '+quoted(p.title),
     '---','','# '+p.title,'',p.description||'','', '```fitness-plan',JSON.stringify(p,null,2),'```',''].join('\n');
-}
-export function programToAiExchange(p:TrainingProgram):string {
-  const workouts=p.days.map(day=>({
-    workout_id:day.id,name:day.title,kind:day.kind==='recovery'?'recovery':day.kind==='training'?'strength':(day.kind||'strength'),
-    ...(day.workday!==undefined?{workday:day.workday}:{}),
-    ...(day.notes?{notes:day.notes}:{}),
-    blocks:day.blocks.map(block=>({id:block.id,name:block.title,required:block.required,
-      exercises:block.exercises.map(ex=>({
-        item_id:ex.id,exercise_id:ex.exerciseId||ex.id,name:ex.name,
-        target:ex.target || (ex.durationMinutes!==undefined?
-          {type:'duration',minutes_min:ex.durationMinutes,minutes_max:ex.durationMinutes}:
-          ex.sets!==undefined?{
-            type:'reps',sets_min:ex.sets,sets_max:ex.sets,
-            reps_min:Number.parseInt(ex.reps||'0',10)||1,
-            reps_max:Number.parseInt((ex.reps||'').split(/[–-]/).pop()||'0',10)||1
-          } :{type:'instruction',text:ex.details||''})
-      }))}))
-  }));
-  return ['---','ft_type: program_exchange','ft_schema: 1','program_id: '+quoted(p.id),
-    'version: '+p.version,'name: '+quoted(p.title),'schedule_mode: manual','---','',
-    '# '+p.title,'','```fitness-plan',stringifyYaml({workouts}).trimEnd(),'```',''].join('\n');
 }
 export function resultToMarkdown(r:SessionResult):string {
   return ['---','type: fitness-result','session_id: '+quoted(r.id),'program_id: '+quoted(r.programId),

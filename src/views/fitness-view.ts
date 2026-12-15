@@ -41,9 +41,10 @@ export class FitnessView extends ItemView {
       choosePrograms:(parent,programs,chosen)=>this.choosePrograms(parent,programs,chosen)
     });
     this.ai = new AiExchangeTab({
-      repo:this.repo, t:key=>this.t(key), locale:()=>this.locale,
-      profile:()=>this.plugin.settings.aiContext, activeProgram:()=>this.activeProgram(),
-      redraw:()=>this.draw(), showPrograms:async()=>{this.tab='programs';await this.draw();}
+      app:this.app,repo:this.repo,t:key=>this.t(key),locale:()=>this.locale,
+      profile:()=>this.plugin.settings.aiContext,activeId:()=>this.plugin.settings.activeProgramId||this.chosenProgramId,
+      redraw:()=>this.draw(),showPrograms:async()=>{this.tab='programs';await this.draw();},
+      showLibrary:async()=>{this.tab='exercises';await this.draw();}
     });
   }
   getViewType(): string { return FITNESS_VIEW_TYPE; }
@@ -58,6 +59,7 @@ export class FitnessView extends ItemView {
     this.libraryRender?.abort();
     this.libraryRender=null;
     this.training.dispose();
+    this.ai.resetPreview();
   }
   async refresh(): Promise<void> { await this.draw(); }
 
