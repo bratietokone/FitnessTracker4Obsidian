@@ -70,6 +70,9 @@ test('rejects false declared output before copying beyond the limit, bad CRC and
 test('rejects too many entries, declared total inflated limit and extreme compression',()=>{
   const entries=Array.from({length:201},(_,i)=>({name:'attachments/x'+i+'.png'}));
   assert.throws(()=>readResponseArchive(zip([response,...entries])),/count|too many/);
+  const pseudoRandom=Buffer.concat(Array.from({length:512},(_,i)=>require('node:crypto').createHash('sha256').update(String(i)).digest()));
+  const tooLarge=Array.from({length:16},(_,i)=>({name:'attachments/large'+i+'.png',data:pseudoRandom,size:ZIP_LIMITS.imageBytes}));
+  assert.throws(()=>readResponseArchive(zip([response,...tooLarge])),/total inflated size/);
   // Stored entries would require large fixtures; declared deflate sizes fail before allocation.
   const dense=Buffer.alloc(2*1024*1024,65);
   assert.throws(()=>readResponseArchive(zip([response,{name:'attachments/a.png',data:dense}])),/compression ratio/);
