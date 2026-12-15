@@ -909,11 +909,32 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       const edited=updated.includes('custom: preserve')&&updated.includes('Keep this text.')&&!q('.fitness-exercise-cover img')&&Boolean(app.vault.getAbstractFileByPath(attachment.path));
       q('.fitness-library-delete').click();
       await waitUntil({message:'Delete confirmation missing',predicate:()=>Boolean(document.querySelector('.fitness-exercise-confirm-delete'))});
-      document.querySelector('.fitness-exercise-confirm-delete').click();
-      await waitUntil({message:'Deleted card still visible',predicate:()=>Boolean(q('.fitness-library-add'))&&!q('.fitness-library-card')});
-      return {created,edited,deleted:!app.vault.getAbstractFileByPath(file.path),attachmentRetained:Boolean(app.vault.getAbstractFileByPath(attachment.path))};
+      // The isolated vault is on /tmp, where the system trash may be unavailable.
+      // Test recoverable Obsidian-local trash, then restore the harness setting.
+      if(typeof app.vault.getConfig!=='function'||typeof app.vault.setConfig!=='function')
+        throw new Error('Test vault trash configuration API unavailable');
+      const originalPath=file.path;
+      const previousTrash=app.vault.getConfig('trashOption');
+      let trashed=false;
+      try{
+        await app.vault.setConfig('trashOption','local');
+        if(app.vault.getConfig('trashOption')!=='local')throw new Error('Could not select vault-local trash');
+        document.querySelector('.fitness-exercise-confirm-delete').click();
+        await waitUntil({message:'Deleted card still visible',predicate:()=>!app.vault.getAbstractFileByPath(originalPath)&&Boolean(q('.fitness-library-add'))&&!q('.fitness-library-card')});
+        const pending=['.trash'];
+        while(pending.length&&!trashed){
+          const trash=await app.vault.adapter.list(pending.pop());
+          pending.push(...trash.folders);
+          for(const path of trash.files){
+            if(await app.vault.adapter.read(path)===updated){trashed=true;break;}
+          }
+        }
+      }finally{
+        await app.vault.setConfig('trashOption',previousTrash);
+      }
+      return {created,edited,deleted:!app.vault.getAbstractFileByPath(originalPath),attachmentRetained:Boolean(app.vault.getAbstractFileByPath(attachment.path)),trashed};
     });
-    expect(result).toEqual({created:true,edited:true,deleted:true,attachmentRetained:true});
+    expect(result).toEqual({created:true,edited:true,deleted:true,attachmentRetained:true,trashed:true});
   });
 
   it('navigates through More in a narrow pane and restores the desktop destinations', async () => {
