@@ -6,7 +6,7 @@ type Dimensions={width:number;height:number;frames:number};
 export const MEDIA_LIMITS=Object.freeze({
   maxDimension:16384, maxFrames:300, animatedCanvasPixels:128_000_000
 });
-const fail=(reason:string):never=>{throw new Error('Invalid image: '+reason);};
+function fail(reason:string):never{throw new Error('Invalid image: '+reason);}
 
 class Bytes {
   readonly view:DataView;
