@@ -62,3 +62,7 @@ The shared review module resolves stable IDs (portable case equivalence) against
 ## Report persistence foundation
 
 An explicitly selected report will be saved as an ordinary Markdown note in configurable Fitness/reports (default), with type fitness-ai-report, schema_version 1, locally generated report_id, title, created_at and task. Preserve report body exactly; technical filenames are locally assigned from date and generated ID, not AI titles. Do not overwrite any note. Report folder must not overlap other managed folders; invalid report storage does not disable the existing workflows. No extra primary tab, no automatic saving, no automatic export of previously saved reports. The repository method and folder setting are implemented; import coordinator and optional review checkbox are not connected in this increment.
+
+## Confirmed report application
+
+The coordinator now captures the optional validated report folder during read-only review and rechecks it before other writes and immediately before saving a selected report. An unavailable or changed report destination requires a new review if saving is selected; declining the report does not block program/card imports. Reports are written last, after cards and program, and the completed result includes the report path. A report-only analysis needs no library/program reads. Failures after earlier writes report completed paths; there is no cross-file rollback. The optional checkbox and success UI are not connected yet, so the existing visible workflow remains unchanged.

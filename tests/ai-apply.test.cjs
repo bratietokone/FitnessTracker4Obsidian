@@ -20,7 +20,7 @@ const old=card('push','Push'),added=card('squat','Squat');
 const plan=(refs,version=1)=>({format:'fitness-plan',schemaVersion:1,id:'home',version,title:'Home',days:[{id:'day',title:'Day',blocks:[{id:'main',title:'Main',required:true,exercises:refs.map((c,i)=>({id:'item-'+i,name:c.title,exerciseId:c.id}))}]}]});
 const response={schema:2,task:'update',program:plan([old,added],2),exercises:[{operation:'create',card:added},{operation:'update',id:'push',changes:{body:'New technique'}}]};
 function fixture(){
-  const files=new Map(),writes=[],folders={exercisesFolder:'Exercises',programsFolder:'Programs'};
+  const files=new Map(),writes=[],folders={exercisesFolder:'Exercises',programsFolder:'Programs',reportsFolder:'Reports'};
   const put=(path,text)=>{const file={path};files.set(file,text);return file;};
   const oldFile=put('Exercises/push.md',newExerciseMarkdown(old).replace('title: Push','title: Push\ncustom: preserve'));
   const programFile=put('Programs/home.md',programToMarkdown(plan([old])));
@@ -28,6 +28,11 @@ function fixture(){
   const app={vault:{read:async file=>files.get(file)}};
   const repo={
     getFolder:key=>folders[key],
+    getReportFolder:()=>{if(!folders.reportsFolder)throw Error('Invalid report folder');return folders.reportsFolder;},
+    saveAiReport:async(report,task,expected)=>{
+      assert.equal(folders.reportsFolder,expected);
+      const f=put(expected+'/report.md',YAML.stringify({report,task}));writes.push(f.path);return f;
+    },
     assertFileInFolder:(file,key)=>assert.ok(files.has(file)&&file.path.startsWith(folders[key]+'/')),
     readExercises:async()=>[...files].filter(([f])=>f.path.startsWith(folders.exercisesFolder+'/')).map(([file,text])=>({file,exercise:readExerciseMarkdown(text)})),
     readPrograms:async()=>[...files].filter(([f])=>f.path.startsWith(folders.programsFolder+'/')&&!f.path.includes('/_history/')).map(([file,text])=>({file,program:loadProgramMarkdown(text)})),
@@ -82,4 +87,70 @@ test('partial failure retains completed paths and never writes program or rolls 
   assert.equal(f.files.get(f.programFile),before);
   assert.deepEqual(f.writes,['Exercises/squat.md']);
   assert.ok([...f.files.keys()].some(file=>file.path==='Exercises/squat.md'));
+});
+
+const report={title:'Review',body:'## Results\n\nReport body\n'};
+const analysis={schema:2,task:'analyze',exercises:[],report};
+test('report-only import is read-only until explicit selection and writes only the report',async()=>{
+  for(const saveReport of [false,true]){
+    const f=fixture();
+    f.repo.readExercises=f.repo.readPrograms=async()=>{throw Error('Unnecessary read');};
+    f.repo.preflightImportDestinations=()=>{throw Error('Unnecessary preflight');};
+    const prepared=await prepareImport(f.app,f.repo,analysis);
+    assert.equal(prepared.reportFolder,'Reports');
+    assert.deepEqual(f.writes,[]);
+    const done=await applyImport(f.app,f.repo,prepared,{saveReport});
+    assert.deepEqual(done,saveReport?{created:[],updated:[],report:'Reports/report.md'}:{created:[],updated:[]});
+    assert.deepEqual(f.writes,saveReport?['Reports/report.md']:[]);
+    if(saveReport)assert.deepEqual(YAML.parse([...f.files].find(([file])=>file.path===done.report)[1]),{report,task:'analyze'});
+    await assert.rejects(applyImport(f.app,f.repo,prepared,{saveReport:true}),/no longer valid/);
+  }
+});
+test('optional report is saved last after cards and program, preserving history',async()=>{
+  const f=fixture(),prepared=await prepareImport(f.app,f.repo,{...response,report});
+  const done=await applyImport(f.app,f.repo,prepared,{...choices,saveReport:true});
+  assert.deepEqual(done,{created:['Exercises/squat.md'],updated:['Exercises/push.md'],program:'Programs/home.md',report:'Reports/report.md'});
+  assert.deepEqual(f.writes,['Exercises/squat.md','Exercises/push.md','Programs/home.md','Reports/report.md']);
+  assert.equal(f.files.get(f.history),'Historical snapshot');
+});
+test('invalid or changed report folder blocks selected report before any writes but not unselected report',async()=>{
+  for(const invalidAtReview of [false,true])for(const saveReport of [false,true]){
+    const f=fixture();
+    if(invalidAtReview)f.folders.reportsFolder='';
+    const prepared=await prepareImport(f.app,f.repo,{...response,report});
+    f.folders.reportsFolder='OtherReports';
+    if(saveReport){
+      await assert.rejects(applyImport(f.app,f.repo,prepared,{...choices,saveReport}),/storage.*(unavailable|changed)/i);
+      assert.deepEqual(f.writes,[]);
+    }else{
+      const done=await applyImport(f.app,f.repo,prepared,{...choices,saveReport});
+      assert.equal(done.report,undefined);
+      assert.deepEqual(f.writes,['Exercises/squat.md','Exercises/push.md','Programs/home.md']);
+    }
+  }
+});
+test('report failure after program import reports all completed files without rollback',async()=>{
+  const f=fixture(),prepared=await prepareImport(f.app,f.repo,{...response,report});
+  f.repo.saveAiReport=async()=>{throw Error('Report disk failure');};
+  await assert.rejects(applyImport(f.app,f.repo,prepared,{...choices,saveReport:true}),error=>{
+    assert.ok(error instanceof ImportApplyError);
+    assert.deepEqual(error.completed,{created:['Exercises/squat.md'],updated:['Exercises/push.md'],program:'Programs/home.md'});
+    assert.match(error.message,/Report disk failure/);
+    return true;
+  });
+  assert.equal(f.files.get(f.history),'Historical snapshot');
+  assert.deepEqual(f.writes,['Exercises/squat.md','Exercises/push.md','Programs/home.md']);
+  await assert.rejects(applyImport(f.app,f.repo,prepared,{...choices,saveReport:true}),/no longer valid/);
+});
+test('report folder change during another write prevents report save and reports partial import',async()=>{
+  const f=fixture(),prepared=await prepareImport(f.app,f.repo,{...response,report});
+  const save=f.repo.saveProgram;
+  f.repo.saveProgram=async(...args)=>{const file=await save(...args);f.folders.reportsFolder='OtherReports';return file;};
+  await assert.rejects(applyImport(f.app,f.repo,prepared,{...choices,saveReport:true}),error=>{
+    assert.ok(error instanceof ImportApplyError);
+    assert.equal(error.completed.program,'Programs/home.md');
+    assert.match(error.message,/Report storage folder changed/);
+    return true;
+  });
+  assert.deepEqual(f.writes,['Exercises/squat.md','Exercises/push.md','Programs/home.md']);
 });
