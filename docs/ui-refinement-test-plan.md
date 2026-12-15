@@ -94,3 +94,10 @@ At 3655644, CI 49403926397 passed and installed Obsidian 1.15.1 E2E passed 11/11
 - [ ] Check the AI mode/language selectors and the deviation reason dropdown in both themes. Keep the integrated, transparent appearance of closed program selectors.
 
 At d2e3d91, CI 49405068976 and installed Obsidian 1.15.1 E2E (11/11, 5.26 s) passed. Maintainer confirmed native popup and remaining visuals are OK. Real mobile QA remains open. See development plan for the approved first progress increment; visual and functional acceptance of that increment is pending.
+
+## Shared action ordering and AI report review (2026-12-16)
+
+- Primary action precedes Cancel in DOM and visual order; Cancel is rightmost (last/bottom if wrapped). Existing program/exercise editors, delete confirmations, exercise preview and same-day dialog already follow this order.
+- Disabled buttons use neutral theme colors, including primary and danger actions. Verify both themes.
+- Report-only review: direct Save report, destination visible, disabled for invalid folder; no checkbox. Mixed review: optional unchecked report choice, file count includes selected report.
+- Source disclosure closes after successful review; reopening allows edits, which invalidate review; Cancel reopens the original source without losing input. Formatted report preview never loads external resources or executes active syntax. Check desktop, narrow panes, and both themes.

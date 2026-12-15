@@ -29,6 +29,8 @@ export class AiExchangeTab {
   private sourceName='';
   private importPreview:PreparedImport|null=null;
   private importReviewEl:HTMLElement|null=null;
+  private sourceDisclosure:HTMLDetailsElement|null=null;
+  private sourceStatus:HTMLElement|null=null;
   private importRevision=0;
   private readingFile=false;
   private applyingImport=false;
@@ -46,6 +48,8 @@ export class AiExchangeTab {
     this.savedReportEl=null;
     this.importReviewEl?.remove();
     this.importReviewEl=null;
+    if(this.sourceDisclosure)this.sourceDisclosure.open=true;
+    if(this.sourceStatus)this.sourceStatus.hidden=true;
     this.readingFile=false;
   }
   private setImportText(text:string):void {
@@ -110,7 +114,20 @@ export class AiExchangeTab {
       if(saved.program)actionButton(actions,this.host.t('programs'),'clipboard-list',async()=>{this.resetPreview();await this.host.showPrograms();});
       if(saved.cards)actionButton(actions,this.host.t('exercises'),'library',async()=>{this.resetPreview();await this.host.showLibrary();});
     }
-    const upload=importing.createDiv({cls:'fitness-ai-dropzone'});
+    const sourceDisclosure=importing.createEl('details',{cls:'fitness-ai-source-disclosure'});
+    sourceDisclosure.open=!this.importPreview;
+    this.sourceDisclosure=sourceDisclosure;
+    const sourceHeading=sourceDisclosure.createEl('summary',{cls:'fitness-ai-review-summary'});
+    decorativeIcon(sourceHeading,'file-code','fitness-action-icon');
+    const sourceLabel=sourceHeading.createDiv({cls:'fitness-ai-review-label'});
+    sourceLabel.createEl('strong',{text:this.host.t('aiSourceResponse')});
+    const sourceStatus=sourceLabel.createDiv({cls:'fitness-ai-source-verified'});
+    decorativeIcon(sourceStatus,'check-circle','fitness-action-icon');
+    sourceStatus.createSpan({text:this.host.t('aiSourceVerified')});
+    sourceStatus.hidden=!this.importPreview;
+    this.sourceStatus=sourceStatus;
+    const sourceBody=sourceDisclosure.createDiv({cls:'fitness-ai-source-body'});
+    const upload=sourceBody.createDiv({cls:'fitness-ai-dropzone'});
     decorativeIcon(upload,'upload-cloud','fitness-ai-drop-icon');
     upload.createEl('strong',{text:this.host.t('aiDropFile')});
     upload.createEl('p',{text:this.host.t('aiFileTypes'),cls:'fitness-muted'});
@@ -119,8 +136,8 @@ export class AiExchangeTab {
     actionButton(upload,this.host.t('aiChooseFile'),'folder-open',()=>input.click());
     const filename=upload.createEl('p',{text:this.sourceName,cls:'fitness-ai-source-name',attr:{role:'status'}});
     filename.hidden=!this.sourceName;
-    importing.createDiv({cls:'fitness-ai-or',text:this.host.t('aiOr')});
-    const source=field(importing,this.host.t('importText'),this.importText,v=>{
+    sourceBody.createDiv({cls:'fitness-ai-or',text:this.host.t('aiOr')});
+    const source=field(sourceBody,this.host.t('importText'),this.importText,v=>{
       this.setImportText(v);filename.hidden=true;filename.setText('');
     },true);
     source.setAttribute('aria-label',this.host.t('importText'));
@@ -156,7 +173,7 @@ export class AiExchangeTab {
       if(files?.length===1)readFile(files[0]);
       else if(files?.length)new Notice(this.host.t('aiOneFile'));
     });
-    actionButton(importing,this.host.t('aiReviewResponse'),'list-checks',async()=>{
+    actionButton(sourceBody,this.host.t('aiReviewResponse'),'list-checks',async()=>{
       if(this.readingFile||this.applyingImport)return;
       this.resetPreview();
       const revision=this.importRevision;
@@ -165,6 +182,7 @@ export class AiExchangeTab {
         const prepared=await prepareImport(this.host.app,this.host.repo,response);
         if(this.importRevision!==revision)return;
         this.importPreview=prepared;
+        sourceDisclosure.open=false;sourceStatus.hidden=false;
         this.importReviewEl=renderAiReview(importing,this.host.t,prepared.review,prepared.reportFolder,choices=>this.confirmImport(prepared,choices),()=>this.resetPreview());
       }catch(error){
         if(this.importRevision===revision){this.resetPreview();new Notice(this.host.t('aiInvalid')+': '+String(error));}

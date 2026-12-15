@@ -4,6 +4,7 @@ import { describePrescription } from '../../domain/validation';
 import { identifier, type TrainingProgram } from '../../domain/types';
 import { planImport, type ImportReview, type ImportChoices, type ExerciseChoice, type ProgramChoice, type ExerciseReview } from '../../ai-exchange/review';
 import { actionButton, decorativeIcon, labeledSelect } from './controls';
+import { renderReportMarkdown } from './report-markdown';
 
 function programSummary(parent:HTMLElement,program:TrainingProgram,t:ViewText,label:string):void{
   const details=parent.createEl('details',{cls:'fitness-ai-review-detail'});
@@ -31,7 +32,8 @@ export function renderAiReview(root:HTMLElement,t:ViewText,review:ImportReview,r
   const selections=new Map<string,ExerciseChoice>();
   let program:ProgramChoice|undefined=review.program?.defaultAction?{action:'create'}:undefined;
   const copyId=identifier('program');
-  let saveReport=false;
+  const reportOnly=!!review.response.report&&!review.program&&!review.exercises.length;
+  let saveReport=reportOnly&&reportFolder!==undefined;
   if(review.program){
     const p=review.program;
     const group=panel.createEl('details',{cls:'fitness-ai-review-group fitness-ai-program-review'});
@@ -111,26 +113,35 @@ export function renderAiReview(root:HTMLElement,t:ViewText,review:ImportReview,r
     decorativeIcon(summary,'file-text','fitness-action-icon');
     summary.createSpan({text:review.response.report.title,cls:'fitness-ai-review-label'});
     const body=report.createDiv({cls:'fitness-ai-review-group-body'});
-    body.createEl('pre',{text:review.response.report.body,cls:'fitness-ai-review-text'});
+    renderReportMarkdown(body,review.response.report.body);
     const save=panel.createDiv({cls:'fitness-ai-consent fitness-ai-report-choice'});
-    const label=save.createEl('label',{cls:'fitness-checkbox'});
-    const checkbox=label.createEl('input',{type:'checkbox',cls:'fitness-ai-save-report'});
-    checkbox.disabled=reportFolder===undefined;
-    label.appendText(' '+t('aiSaveReport'));
-    save.createEl('p',{text:reportFolder===undefined?t('aiReportUnavailable'):t('aiReportDestination').replace('{path}',reportFolder),cls:'fitness-muted'});
-    checkbox.addEventListener('change',()=>{saveReport=checkbox.checked&&!checkbox.disabled;refresh();});
+    if(!reportOnly){
+      const label=save.createEl('label',{cls:'fitness-checkbox'});
+      const checkbox=label.createEl('input',{type:'checkbox',cls:'fitness-ai-save-report'});
+      checkbox.disabled=reportFolder===undefined;
+      label.appendText(' '+t('aiAlsoSaveReport'));
+      checkbox.addEventListener('change',()=>{saveReport=checkbox.checked&&!checkbox.disabled;refresh();});
+    }
+    const destination=save.createDiv({cls:'fitness-ai-report-destination'});
+    decorativeIcon(destination,'folder','fitness-action-icon');
+    const label=destination.createDiv({cls:'fitness-ai-review-label'});
+    if(reportFolder===undefined)label.createSpan({text:t('aiReportUnavailable'),cls:'fitness-muted'});
+    else{
+      label.createSpan({text:t('aiReportFolderLabel'),cls:'fitness-muted'});
+      label.createSpan({text:reportFolder});
+    }
   }
   const status=panel.createEl('p',{cls:'fitness-muted'});
   const choices=():ImportChoices=>({exercises:new Map(selections),program,saveReport});
   const actions=panel.createDiv({cls:'fitness-row fitness-ai-review-actions'});
+  const apply=actionButton(actions,t(reportOnly?'aiSaveReport':'aiApplyChanges'),'check',async()=>confirm(choices()),'fitness-primary');
   actionButton(actions,t('cancel'),'x',cancel);
-  const apply=actionButton(actions,t('aiApplyChanges'),'check',async()=>confirm(choices()),'fitness-primary');
   function refresh():void{
     try{
       const plan=planImport(review,choices());
       const writes=plan.creates.length+plan.updates.length+(plan.program?1:0)+(plan.report?1:0);
       status.setText(t('aiWriteCount').replace('{count}',String(writes)));
-      apply.querySelector('span:last-child')?.setText(t(plan.report&&writes===1?'aiSaveReport':'aiApplyChanges'));
+      status.hidden=reportOnly;
       apply.disabled=writes===0;
     }catch{
       status.setText(t('aiResolveChoices'));apply.disabled=true;
