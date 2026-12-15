@@ -38,6 +38,8 @@ export const ZH_CN_VIEW: Record<ViewTranslationKey,string> = {
  programRemoveExercise:"从计划移除动作",
  programRemoveBlock:"删除训练组",
  programRemoveDay:"删除训练日",
+ programRenameDay:"重命名训练日",
+ programRenameBlock:"重命名训练组",
  exercises:"动作",
  exerciseSearch:"搜索动作…",
  exerciseCategory:"类别",

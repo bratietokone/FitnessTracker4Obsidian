@@ -1,9 +1,9 @@
-import { App, Modal, Notice, TFile } from 'obsidian';
+import { App, Modal, Notice, TFile, setIcon } from 'obsidian';
 import type { FitnessRepository } from '../../domain/repository';
 import { identifier, type TrainingProgram, type Prescription } from '../../domain/types';
 import { validateProgram } from '../../domain/validation';
 import type { ViewText } from '../../locales/view';
-import { actionButton, button, field, iconAction } from '../components/controls';
+import { actionButton, button, decorativeIcon, field, iconAction } from '../components/controls';
 import { exerciseIndex, referencedExercise, attachExercise } from '../../domain/exercise-references';
 import { exerciseKey, type ExerciseCard } from '../../domain/exercise';
 import { muscles } from '../../domain/exercise-library';
@@ -11,7 +11,7 @@ import { ExercisePicker } from './exercise-picker';
 import { openExerciseEditor } from './exercise-editor';
 import { renderExerciseImage } from '../components/exercise-content';
 import { renderPrescriptionFields } from '../components/prescription-fields';
-import { EditorDisclosures, prescriptionSummary } from '../components/editor-disclosures';
+import { EditorDisclosures, editableHeading, prescriptionSummary } from '../components/editor-disclosures';
 
 export async function confirmDeleteProgram(app:App,repo:FitnessRepository,t:ViewText,program:TrainingProgram,file:TFile,activeId:()=>string|null,redraw:()=>Promise<void>):Promise<void> {
     const active=activeId();
@@ -101,27 +101,22 @@ export async function openProgramEditor(app:App,repo:FitnessRepository,t:ViewTex
       container.createEl('h3',{text:t('programDays'),cls:'fitness-program-days-heading'});
       for(const [dayIndex,day] of draft.days.entries()){
         const {summary:daySummary,content:card}=disclosures.section(container,day,'fitness-panel fitness-program-day',dayIndex===0);
+        daySummary.createSpan({cls:'fitness-program-day-number',text:String(dayIndex+1),attr:{'aria-label':t('day')+' '+(dayIndex+1)}});
         const dayLabel=daySummary.createDiv({cls:'fitness-editor-summary-label'});
-        const dayTitle=dayLabel.createEl('strong');
+        editableHeading(dayLabel,daySummary,t('programRenameDay'),day.title,v=>{day.title=v;});
         dayLabel.createSpan({cls:'fitness-muted',text:day.kind==='recovery'&&!day.blocks.length?t('recovery'):t('programBlockCount').replace('{count}',String(day.blocks.length))+' · '+t('exerciseCount').replace('{count}',String(day.blocks.reduce((sum,b)=>sum+b.exercises.length,0)))});
-        const updateDay=()=>dayTitle.setText((dayIndex+1)+'. '+(day.title.trim()||t('day')));
-        updateDay();
-        field(card,t('dayTitle'),day.title,v=>{day.title=v;updateDay();});
         for(const [blockIndex,block] of day.blocks.entries()){
           const {summary:blockSummary,content:b}=disclosures.section(card,block,'fitness-editor-block',blockIndex===0);
+          const blockIcon=decorativeIcon(blockSummary,block.required?'list-checks':'plus-circle','fitness-program-block-icon');
           const blockLabel=blockSummary.createDiv({cls:'fitness-editor-summary-label'});
-          const blockTitle=blockLabel.createEl('strong');
-          const blockMeta=blockLabel.createSpan({cls:'fitness-muted'});
-          const updateBlock=()=>{
-            blockTitle.setText(block.title.trim()||t('blockTitle'));
-            blockMeta.setText(t(block.required?'required':'optional')+' · '+t('exerciseCount').replace('{count}',String(block.exercises.length)));
-          };
-          updateBlock();
-          field(b,t('blockTitle'),block.title,v=>{block.title=v;updateBlock();});
-          const label=b.createEl('label',{cls:'fitness-checkbox'});
+          editableHeading(blockLabel,blockSummary,t('programRenameBlock'),block.title,v=>{block.title=v;});
+          blockLabel.createSpan({cls:'fitness-muted',text:t('exerciseCount').replace('{count}',String(block.exercises.length))});
+          const label=blockSummary.createEl('label',{cls:'fitness-checkbox fitness-program-block-required'});
           const box=label.createEl('input',{type:'checkbox'});box.checked=block.required;
           label.createSpan({text:t('required')});
-          box.addEventListener('change',()=>{block.required=box.checked;updateBlock();});
+          label.addEventListener('click',event=>event.stopPropagation());
+          box.addEventListener('keydown',event=>{if(event.key===' '||event.key==='Enter')event.stopPropagation();});
+          box.addEventListener('change',()=>{block.required=box.checked;setIcon(blockIcon,block.required?'list-checks':'plus-circle');});
           for(const ex of block.exercises){
             const {summary:header,content:exBody}=disclosures.section(b,ex,'fitness-editor-exercise',false);
             header.addClass('fitness-program-exercise-header');

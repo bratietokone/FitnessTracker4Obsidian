@@ -966,6 +966,29 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       const legacy=editor().querySelector('.fitness-editor-exercise');
       const days=[...editor().querySelectorAll('details.fitness-program-day')];
       const initiallyCompact=days.length===2&&days[0].open&&!days[1].open&&editor().querySelector('details.fitness-editor-block').open&&!legacy.open;
+      const daySummary=days[0].querySelector(':scope > summary');
+      const block=editor().querySelector('details.fitness-editor-block');
+      const blockSummary=block.querySelector(':scope > summary');
+      const noDuplicateNames=!days[0].querySelector(':scope > .fitness-editor-disclosure-content > .fitness-field')&&!block.querySelector(':scope > .fitness-editor-disclosure-content > .fitness-field');
+      daySummary.querySelector('.fitness-editor-rename').click();
+      const dayInput=daySummary.querySelector('.fitness-editor-heading-input');
+      const renameOpened=Boolean(dayInput)&&days[0].open;
+      fill(dayInput,'Renamed day');
+      dayInput.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+      blockSummary.querySelector('.fitness-editor-rename').click();
+      const cancelledInput=blockSummary.querySelector('.fitness-editor-heading-input');
+      fill(cancelledInput,'Discard this');
+      cancelledInput.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+      const renameCancelled=blockSummary.querySelector('.fitness-editor-heading-title').textContent==='Main'&&block.open;
+      blockSummary.querySelector('.fitness-editor-rename').click();
+      const blockInput=blockSummary.querySelector('.fitness-editor-heading-input');
+      fill(blockInput,'Renamed block');
+      blockInput.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+      const checkbox=blockSummary.querySelector('input[type="checkbox"]');
+      checkbox.click();
+      const toggleIndependent=!checkbox.checked&&block.open;
+      checkbox.click();
+      const headingBehavior=noDuplicateNames&&renameOpened&&renameCancelled&&toggleIndependent&&checkbox.checked&&block.open&&days[0].open;
       legacy.querySelector('summary').click();
       const legacyRetained=legacy.open&&legacy.querySelector('input').value==='Legacy exercise';
       legacy.querySelector('summary').click();
@@ -1009,7 +1032,10 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
           const footerRect=footer.getBoundingClientRect();
           body.scrollTop=body.scrollHeight;
           const footerStable=Math.abs(footer.getBoundingClientRect().top-footerRect.top)<=1&&footerRect.bottom<=modal.getBoundingClientRect().bottom+1&&footerRect.top>=bodyRect.bottom-1;
-          const noOverflow=body.scrollWidth<=body.clientWidth+1&&linked.scrollWidth<=linked.clientWidth+1&&grid.scrollWidth<=grid.clientWidth+1&&footerStable;
+          const dayCards=[...modal.querySelectorAll('details.fitness-program-day')];
+          const dayGap=dayCards[1].getBoundingClientRect().top-dayCards[0].getBoundingClientRect().bottom;
+          const daySeparation=dayGap>=15&&parseFloat(getComputedStyle(dayCards[0]).borderTopWidth)>=1;
+          const noOverflow=daySeparation&&body.scrollWidth<=body.clientWidth+1&&linked.scrollWidth<=linked.clientWidth+1&&grid.scrollWidth<=grid.clientWidth+1&&footerStable;
           layoutChecks.push(fullWidth('.fitness-program-exercise-header')&&fullWidth('.fitness-program-load-fields')&&focusClearance&&columns===expectedColumns&&noOverflow);
         }
       }finally{modal.style.width=oldWidth;modal.style.maxWidth=oldMaxWidth;}
@@ -1034,6 +1060,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       await waitUntil({message:'Program not saved',predicate:()=>!editor()&&pane.querySelector('.fitness-program-entry')?.textContent.includes('v2')});
       const saved=JSON.parse((await app.vault.read(programFile)).match(/\x60{3}fitness-plan\s*\n([\s\S]*?)\n\x60{3}/)[1]);
       const rows=saved.days[0].blocks[0].exercises;
+      const headingsSaved=saved.days[0].title==='Renamed day'&&saved.days[0].blocks[0].title==='Renamed block'&&saved.days[0].blocks[0].required;
       const linkedCorrect=rows[1].exerciseId==='shared-link'&&rows[1].id!=='shared-link'&&rows[1].sets===3&&rows[1].reps==='8'&&rows[1].weightKg===12.5;
       const newCorrect=rows[2].name==='New linked exercise'&&rows[2].exerciseId!==rows[2].id&&app.vault.getMarkdownFiles().some(f=>f.path===dirs.exercisesFolder+'/'+rows[2].exerciseId+'.md');
       const oldProgram=await app.vault.read(programFile);
@@ -1047,9 +1074,9 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       const session=JSON.parse((await app.vault.read(newResult)).match(/\x60{3}fitness-result\s*\n([\s\S]*?)\n\x60{3}/)[1]);
       const snapshot=session.planSnapshot.blocks[0].exercises[1];
       const snapshotCorrect=snapshot.name==='Updated shared exercise'&&snapshot.exerciseId==='shared-link'&&snapshot.weightKg===12.5;
-      return {legacyRetained,linkedCorrect,newCorrect,nameChanged,snapshotCorrect,editorLayout,compactEditor,historyIntact:await app.vault.read(historicalFile)===historicalText};
+      return {legacyRetained,linkedCorrect,newCorrect,nameChanged,snapshotCorrect,editorLayout,compactEditor,headingBehavior,headingsSaved,historyIntact:await app.vault.read(historicalFile)===historicalText};
     });
-    expect(result).toEqual({legacyRetained:true,linkedCorrect:true,newCorrect:true,nameChanged:true,snapshotCorrect:true,editorLayout:true,compactEditor:true,historyIntact:true});
+    expect(result).toEqual({legacyRetained:true,linkedCorrect:true,newCorrect:true,nameChanged:true,snapshotCorrect:true,editorLayout:true,compactEditor:true,headingBehavior:true,headingsSaved:true,historyIntact:true});
   });
 
   it('navigates through More in a narrow pane and restores the desktop destinations', async () => {
