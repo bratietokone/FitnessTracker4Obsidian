@@ -2,8 +2,8 @@ import type { ViewText } from '../../locales/view';
 import { exerciseKey } from '../../domain/exercise';
 import { describePrescription } from '../../domain/validation';
 import { identifier, type TrainingProgram } from '../../domain/types';
-import { planImport, type ImportReview, type ImportChoices, type ExerciseChoice, type ProgramChoice } from '../../ai-exchange/review';
-import { actionButton, labeledSelect } from './controls';
+import { planImport, type ImportReview, type ImportChoices, type ExerciseChoice, type ProgramChoice, type ExerciseReview } from '../../ai-exchange/review';
+import { actionButton, decorativeIcon, labeledSelect } from './controls';
 
 function programSummary(parent:HTMLElement,program:TrainingProgram,t:ViewText,label:string):void{
   const details=parent.createEl('details',{cls:'fitness-ai-review-detail'});
@@ -25,28 +25,54 @@ function showFields(parent:HTMLElement,label:string,value:unknown):void{
   detail.createEl('pre',{text:JSON.stringify(value,(_key,v)=>v===undefined?null:v,2),cls:'fitness-ai-review-text'});
 }
 
-export function renderAiReview(root:HTMLElement,t:ViewText,review:ImportReview,confirm:(choices:ImportChoices)=>Promise<void>):HTMLElement{
+export function renderAiReview(root:HTMLElement,t:ViewText,review:ImportReview,confirm:(choices:ImportChoices)=>Promise<void>,cancel:()=>void):HTMLElement{
   const panel=root.createDiv({cls:'fitness-review'});
-  panel.createEl('h4',{text:t('aiReviewResponse')});
+  panel.createEl('h4',{text:t('aiReviewResult')});
   const selections=new Map<string,ExerciseChoice>();
   let program:ProgramChoice|undefined=review.program?.defaultAction?{action:'create'}:undefined;
   const copyId=identifier('program');
   if(review.program){
     const p=review.program;
-    panel.createEl('h4',{text:p.proposed.title});
-    panel.createEl('p',{text:'ID: '+p.proposed.id+' · '+t('cycleLength').replace('{count}',String(p.proposed.days.length)),cls:'fitness-muted'});
-    if(p.existing)programSummary(panel,p.existing,t,t('aiBefore'));
-    programSummary(panel,p.proposed,t,t('aiProposed'));
+    const group=panel.createEl('details',{cls:'fitness-ai-review-group fitness-ai-program-review'});
+    group.open=!p.defaultAction;
+    const heading=group.createEl('summary',{cls:'fitness-ai-review-summary'});
+    decorativeIcon(heading,'clipboard-list','fitness-action-icon');
+    const labelsBox=heading.createDiv({cls:'fitness-ai-review-label'});
+    labelsBox.createEl('strong',{text:p.proposed.title});
+    const count=p.proposed.days.reduce((n,day)=>n+day.blocks.reduce((sum,b)=>sum+b.exercises.length,0),0);
+    labelsBox.createSpan({text:t('cycleLength').replace('{count}',String(p.proposed.days.length))+' · '+t('exerciseCount').replace('{count}',String(count)),cls:'fitness-muted'});
+    const content=group.createDiv({cls:'fitness-ai-review-group-body'});
+    content.createEl('p',{text:'ID: '+p.proposed.id,cls:'fitness-muted'});
+    if(p.existing)programSummary(content,p.existing,t,t('aiBefore'));
+    programSummary(content,p.proposed,t,t('aiProposed'));
     const labels={create:t('aiCreate'),replace:t('replace'),copy:t('newCopy')};
-    labeledSelect(panel,t('aiProgramDecision'),[{value:'',label:t('aiChooseDecision')},...p.options.map(value=>({value,label:labels[value]}))],program?.action??'',value=>{
+    labeledSelect(content,t('aiProgramDecision'),[{value:'',label:t('aiChooseDecision')},...p.options.map(value=>({value,label:labels[value]}))],program?.action??'',value=>{
       program=value==='copy'?{action:'copy',id:copyId}:value==='create'||value==='replace'?{action:value}:undefined;
       refresh();
     });
   }
   if(review.exercises.length){
-    panel.createEl('h4',{text:t('exerciseCount').replace('{count}',String(review.exercises.length))});
+    const groups:{key:string;icon:string;items:ExerciseReview[];open:boolean}[]=[
+      {key:'aiConflicts',icon:'alert-circle',items:[],open:true},
+      {key:'aiNewCards',icon:'plus-circle',items:[],open:false},
+      {key:'aiExistingCards',icon:'link',items:[],open:false},
+      {key:'aiProposedUpdates',icon:'file-pen',items:[],open:false}
+    ];
     for(const item of review.exercises){
-      const card=panel.createDiv({cls:'fitness-ai-review-card'});
+      const index=!item.defaultChoice?0:item.proposal?.operation==='update'&&item.existing?3:item.defaultChoice.action==='create'?1:2;
+      groups[index].items.push(item);
+    }
+    for(const group of groups){
+      if(!group.items.length)continue;
+      const details=panel.createEl('details',{cls:'fitness-ai-review-group',attr:{'data-review-group':group.key}});
+      details.open=group.open;
+      const summary=details.createEl('summary',{cls:'fitness-ai-review-summary'});
+      decorativeIcon(summary,group.icon,'fitness-action-icon');
+      summary.createSpan({text:t(group.key),cls:'fitness-ai-review-label'});
+      summary.createEl('strong',{text:String(group.items.length),cls:'fitness-ai-review-count'});
+      const body=details.createDiv({cls:'fitness-ai-review-group-body'});
+      for(const item of group.items){
+      const card=body.createDiv({cls:'fitness-ai-review-card'});
       card.createEl('strong',{text:item.title});
       card.createEl('p',{text:'ID: '+item.id,cls:'fitness-muted'});
       if(item.issue){
@@ -73,16 +99,25 @@ export function renderAiReview(root:HTMLElement,t:ViewText,review:ImportReview,c
           refresh();
         });
       if(!item.options.length)select.disabled=true;
+      if(item.options.length===1&&item.defaultChoice)select.disabled=true;
+      }
     }
   }
   if(review.response.report){
-    panel.createEl('h4',{text:review.response.report.title});
-    panel.createEl('pre',{text:review.response.report.body,cls:'fitness-ai-review-text'});
-    panel.createEl('p',{text:t('aiReportReadOnly'),cls:'fitness-muted'});
+    const report=panel.createEl('details',{cls:'fitness-ai-review-group'});
+    report.open=review.response.task==='analyze';
+    const summary=report.createEl('summary',{cls:'fitness-ai-review-summary'});
+    decorativeIcon(summary,'file-text','fitness-action-icon');
+    summary.createSpan({text:review.response.report.title,cls:'fitness-ai-review-label'});
+    const body=report.createDiv({cls:'fitness-ai-review-group-body'});
+    body.createEl('pre',{text:review.response.report.body,cls:'fitness-ai-review-text'});
+    body.createEl('p',{text:t('aiReportReadOnly'),cls:'fitness-muted'});
   }
   const status=panel.createEl('p',{cls:'fitness-muted'});
   const choices=():ImportChoices=>({exercises:new Map(selections),program});
-  const apply=actionButton(panel,t('aiApplyChanges'),'check',async()=>confirm(choices()),'fitness-primary');
+  const actions=panel.createDiv({cls:'fitness-row fitness-ai-review-actions'});
+  actionButton(actions,t('cancel'),'x',cancel);
+  const apply=actionButton(actions,t('aiApplyChanges'),'check',async()=>confirm(choices()),'fitness-primary');
   function refresh():void{
     try{
       const plan=planImport(review,choices());

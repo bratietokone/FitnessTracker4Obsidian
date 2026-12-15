@@ -307,7 +307,11 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       const root=()=>view.containerEl.querySelector('.fitness-root');
       const button=(text,container=root())=>[...container.querySelectorAll('button')].find(b=>b.textContent.trim()===text);
       button('Work with AI',root().querySelector('.fitness-tabs')).click();
+      await waitUntil({message:'AI navigation missing',predicate:()=>Boolean(root().querySelector('[data-ai-mode="import"]'))});
+      root().querySelector('[data-ai-mode="import"]').click();
       await waitUntil({message:'AI form missing',predicate:()=>Boolean(button('Review response'))});
+      const separate=!button('Prepare AI package')&&root().querySelector('[data-ai-mode="import"]').getAttribute('aria-pressed')==='true';
+      const localizedFile=Boolean(button('Choose file'))&&root().querySelector('input[type=file]').hidden;
       const program={format:'fitness-plan',schemaVersion:1,id:'review-fixture',version:1,title:'Imported fixture',days:[{id:'day-1',title:'Recovery',kind:'recovery',blocks:[]}]};
       const fence=String.fromCharCode(96).repeat(3);
       const responsePlan={program_id:program.id,version:1,name:program.title,workouts:[{workout_id:'day-1',name:'Strength',kind:'strength',blocks:[{id:'main',name:'Main',required:true,exercises:[{item_id:'item-1',exercise_id:'import-push',name:'Push-ups',sets:3,reps:8}]}]}]};
@@ -316,12 +320,24 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       const input=()=>[...root().querySelectorAll('textarea')].at(-1);
       const set=text=>{const el=input();el.value=text;el.dispatchEvent(new Event('input',{bubbles:true}));};
       const programs=()=>app.vault.getMarkdownFiles().filter(f=>f.path.startsWith(dirs.programsFolder+'/'));
-      set(markdown);
+      const transfer=new DataTransfer();
+      transfer.items.add(new File([markdown],'response.md',{type:'text/markdown'}));
+      root().querySelector('.fitness-ai-dropzone').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer}));
+      await waitUntil({message:'Dropped response not loaded',predicate:()=>input().value===markdown});
+      const dropped=root().querySelector('.fitness-ai-source-name').textContent==='response.md';
       button('Review response').click();
       await waitUntil({message:'Review missing',predicate:()=>Boolean(root().querySelector('.fitness-review'))});
       const exercises=()=>app.vault.getMarkdownFiles().filter(f=>f.path.startsWith(dirs.exercisesFolder+'/'));
       const noWrite=programs().length===0&&exercises().length===0;
       const reviewed=root().querySelector('.fitness-review').textContent.includes(program.title);
+      const group=root().querySelector('[data-review-group="aiNewCards"]');
+      const compact=Boolean(group&&!group.open);
+      group.open=true;
+      const groupContent=group.textContent.includes('Push-ups');
+      button('Cancel',root().querySelector('.fitness-review')).click();
+      const cancelled=!root().querySelector('.fitness-review')&&input().value===markdown&&programs().length===0;
+      button('Review response').click();
+      await waitUntil({message:'Review after cancellation missing',predicate:()=>Boolean(root().querySelector('.fitness-review'))});
       const staleButton=button('Import selected changes',root().querySelector('.fitness-review'));
       set('invalid edited Markdown');
       staleButton.click();
@@ -339,9 +355,9 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       const data=await app.vault.read(programs()[0]);
       const restored=JSON.parse(data.match(/\x60{3}fitness-plan\s*\n([\s\S]*?)\n\x60{3}/)[1]);
       const cardText=await app.vault.read(exercises()[0]);
-      return {noWrite,reviewed,invalidated,invalidNoWrite,imported:restored.id===program.id&&restored.title===program.title,count:programs().length,card:exercises().length===1&&cardText.includes('Technique from AI')&&restored.days[0].blocks[0].exercises[0].exerciseId==='import-push'};
+      return {separate,localizedFile,dropped,compact,groupContent,cancelled,noWrite,reviewed,invalidated,invalidNoWrite,imported:restored.id===program.id&&restored.title===program.title,count:programs().length,card:exercises().length===1&&cardText.includes('Technique from AI')&&restored.days[0].blocks[0].exercises[0].exerciseId==='import-push'};
     });
-    expect(result).toEqual({noWrite:true,reviewed:true,invalidated:true,invalidNoWrite:true,imported:true,count:1,card:true});
+    expect(result).toEqual({separate:true,localizedFile:true,dropped:true,compact:true,groupContent:true,cancelled:true,noWrite:true,reviewed:true,invalidated:true,invalidNoWrite:true,imported:true,count:1,card:true});
   });
 
   it('downloads actual AI ZIPs locally and consumes health consent once', async () => {
@@ -361,7 +377,10 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         const tab=[...root().querySelectorAll('.fitness-tabs button')].find(b=>b.textContent.trim()==='Work with AI');
         if(!tab)throw Error('AI tab missing');
         tab.click();
+        await waitUntil({message:'AI navigation missing',predicate:()=>Boolean(root().querySelector('[data-ai-mode="export"]'))});
+        root().querySelector('[data-ai-mode="export"]').click();
         await waitUntil({message:'Export form missing',predicate:()=>[...root().querySelectorAll('button')].some(b=>b.textContent.trim()==='Prepare AI package')});
+        if(root().querySelector('.fitness-ai-dropzone'))throw Error('Import panel should be hidden');
         const fields=()=>[root().querySelector('.fitness-ai-profile'),root().querySelector('.fitness-ai-health')].filter(Boolean);
         if(fields().length!==2)throw Error('Expected two consent fields');
         // Explicitly initialize the view even if an earlier test selected a mode.

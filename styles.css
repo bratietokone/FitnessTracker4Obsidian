@@ -809,3 +809,45 @@
 .fitness-ai-review-card { padding:10px; margin:8px 0; border:1px solid var(--background-modifier-border); border-radius:8px; background:var(--background-secondary); }
 .fitness-ai-review-detail { margin:6px 0; }
 .fitness-ai-review-text { white-space:pre-wrap; overflow-wrap:anywhere; max-width:100%; font-family:var(--font-text); font-size:.86rem; }
+
+/* AI workspace: two local destinations, flat adaptive form, grouped review. */
+.fitness-ai-nav { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:0 0 12px; }
+.fitness-root .fitness-ai-nav button.fitness-ai-nav-item { width:100%; min-width:0; justify-content:center; flex-wrap:wrap; white-space:normal; overflow-wrap:anywhere; text-align:center; background:transparent; color:var(--text-muted); border:0; border-radius:8px 8px 0 0; border-bottom:2px solid transparent; box-shadow:none; min-height:44px; }
+.fitness-root .fitness-ai-nav button.fitness-ai-nav-item.is-selected { color:var(--text-accent); border-bottom-color:var(--interactive-accent); background:var(--background-secondary); }
+.fitness-root .fitness-ai-nav button.fitness-ai-nav-item:hover { background:var(--background-modifier-hover); }
+.fitness-ai-nav-item .fitness-action-icon { color:inherit; }
+.fitness-ai-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.fitness-secondary-page .fitness-ai-pair > .fitness-field { min-width:0; margin:6px 0; }
+.fitness-ai-task-hint { margin:2px 0 10px; }
+.fitness-ai-options { border-block:1px solid var(--background-modifier-border); padding:10px 0; }
+.fitness-ai-section-heading { margin:0 0 8px; font-size:.9rem; }
+.fitness-ai-options .fitness-ai-flat-group { background:transparent; padding:0; margin:0; }
+.fitness-ai-options .fitness-checkbox { margin:4px 0; min-height:32px; }
+.fitness-ai-dependent { padding-inline-start:24px; min-width:0; }
+.fitness-secondary-page .fitness-ai-inline-field > .fitness-field { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:center; gap:10px; margin:8px 0; }
+.fitness-ai-inventory summary { cursor:pointer; padding:8px 0; overflow-wrap:anywhere; }
+.fitness-ai-inventory summary .fitness-action-icon { display:inline-flex; vertical-align:middle; margin-inline:4px 6px; }
+.fitness-ai-dropzone { display:flex; flex-direction:column; align-items:center; gap:8px; text-align:center; border:1px dashed var(--background-modifier-border); border-radius:10px; padding:18px 10px; min-width:0; overflow-wrap:anywhere; }
+.fitness-ai-dropzone.is-dragging { border-color:var(--interactive-accent); background:var(--background-modifier-hover); }
+.fitness-ai-dropzone p { margin:0; }
+.fitness-ai-dropzone input[hidden],.fitness-ai-dropzone [hidden] { display:none!important; }
+.fitness-ai-drop-icon { color:var(--text-muted); display:flex; }
+.fitness-ai-drop-icon svg { width:30px; height:30px; }
+.fitness-ai-or { display:flex; align-items:center; gap:10px; margin:12px 0 4px; color:var(--text-muted); font-size:.8rem; }
+.fitness-ai-or::before,.fitness-ai-or::after { content:''; flex:1; height:1px; background:var(--background-modifier-border); }
+.fitness-ai-review-group { border-bottom:1px solid var(--background-modifier-border); padding:4px 0; min-width:0; }
+.fitness-ai-review-summary { display:flex; align-items:center; gap:8px; min-height:44px; padding:6px 2px; cursor:pointer; list-style:none; }
+.fitness-ai-review-summary::-webkit-details-marker { display:none; }
+.fitness-ai-review-summary::after { content:''; flex:none; width:7px; height:7px; border-right:1.5px solid var(--text-muted); border-bottom:1.5px solid var(--text-muted); transform:rotate(-45deg); margin-inline-end:4px; }
+.fitness-ai-review-group[open] > .fitness-ai-review-summary::after { transform:rotate(45deg); }
+.fitness-ai-review-label { flex:1; min-width:0; overflow-wrap:anywhere; display:flex; flex-direction:column; gap:3px; }
+.fitness-ai-review-count { flex:none; font-variant-numeric:tabular-nums; }
+.fitness-ai-review-group-body { padding:2px 0 8px; }
+.fitness-ai-review-actions { justify-content:flex-end; flex-wrap:wrap; }
+@container fitness-pane (max-width:560px) {
+  .fitness-ai-pair,.fitness-secondary-page .fitness-ai-inline-field > .fitness-field { grid-template-columns:minmax(0,1fr); gap:4px; }
+  .fitness-ai-dependent { padding-inline-start:16px; }
+}
+@container fitness-pane (max-width:480px) {
+  .fitness-ai-options .fitness-checkbox { min-height:44px; }
+}
