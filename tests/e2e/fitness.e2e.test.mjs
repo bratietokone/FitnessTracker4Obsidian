@@ -1016,6 +1016,15 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         for(const width of [900,600,390,320]){
           modal.style.width=width+'px';modal.style.maxWidth=width+'px';
           await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+          const headingAlignment=[...modal.querySelectorAll('details.fitness-program-day[open] > summary,details.fitness-editor-block[open] > summary')].every(summary=>{
+            const action=summary.querySelector('.fitness-editor-rename');
+            action.click();
+            const input=summary.querySelector('.fitness-editor-heading-input');
+            const a=action.getBoundingClientRect(),i=input.getBoundingClientRect();
+            const aligned=Math.abs((a.top+a.bottom)/2-(i.top+i.bottom)/2)<=2;
+            action.click();
+            return aligned&&!summary.querySelector('.fitness-editor-heading-input');
+          });
           const cardRect=linked.getBoundingClientRect();
           const style=getComputedStyle(linked);
           const left=cardRect.left+parseFloat(style.borderLeftWidth)+parseFloat(style.paddingLeft);
@@ -1043,7 +1052,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
           const dayGap=dayCards[1].getBoundingClientRect().top-dayCards[0].getBoundingClientRect().bottom;
           const daySeparation=dayGap>=15&&parseFloat(getComputedStyle(dayCards[0]).borderTopWidth)>=1;
           const noOverflow=daySeparation&&body.scrollWidth<=body.clientWidth+1&&linked.scrollWidth<=linked.clientWidth+1&&grid.scrollWidth<=grid.clientWidth+1&&footerStable;
-          layoutChecks.push(fullWidth('.fitness-program-exercise-header')&&fullWidth('.fitness-program-load-fields')&&focusClearance&&columns===expectedColumns&&noOverflow);
+          layoutChecks.push(headingAlignment&&fullWidth('.fitness-program-exercise-header')&&fullWidth('.fitness-program-load-fields')&&focusClearance&&columns===expectedColumns&&noOverflow);
         }
       }finally{modal.style.width=oldWidth;modal.style.maxWidth=oldMaxWidth;}
       const editorLayout=layoutChecks.length===4&&layoutChecks.every(Boolean);

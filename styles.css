@@ -721,7 +721,19 @@
 .fitness-program-editor button.fitness-editor-rename { background:transparent; color:var(--text-muted); }
 .fitness-program-editor button.fitness-editor-rename:hover:not(:disabled) { background:var(--background-modifier-hover); color:var(--text-normal); }
 
-/* Confirm the inline name in the existing pencil slot. */
+/* Confirm the inline name in the existing pencil slot.
+   The label also contains metadata, so align the check with the input row,
+   not the vertical center of the whole summary. */
+.fitness-program-editor .fitness-editor-summary { --fitness-rename-height:36px; }
+.fitness-program-editor .fitness-editor-heading-input,
+.fitness-program-editor button.fitness-editor-rename.is-confirming {
+  box-sizing:border-box; height:var(--fitness-rename-height); min-height:var(--fitness-rename-height);
+}
+.fitness-program-editor button.fitness-editor-rename.is-confirming { align-self:flex-start; }
+@container fitness-program-form (max-width:480px) {
+  .fitness-program-editor .fitness-editor-summary { --fitness-rename-height:44px; }
+}
+.is-mobile .fitness-program-editor .fitness-editor-summary { --fitness-rename-height:44px; }
 .fitness-program-editor button.fitness-editor-rename.is-confirming,
 .fitness-program-editor button.fitness-editor-rename.is-confirming:hover:not(:disabled) {
   color:var(--text-accent); background:var(--background-modifier-hover);
