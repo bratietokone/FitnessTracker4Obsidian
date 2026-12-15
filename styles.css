@@ -851,3 +851,12 @@
 @container fitness-pane (max-width:480px) {
   .fitness-ai-options .fitness-checkbox { min-height:44px; }
 }
+
+/* Optional report selection and saved-note confirmation reuse neutral AI surfaces. */
+.fitness-ai-report-choice { margin:10px 0; min-width:0; overflow-wrap:anywhere; }
+.fitness-ai-report-choice > p,.fitness-ai-report-saved > p { margin:4px 0 8px; overflow-wrap:anywhere; }
+.fitness-ai-report-choice .fitness-checkbox { min-height:44px; }
+.fitness-ai-report-choice input { flex:none; }
+.fitness-ai-report-saved { margin:0 0 12px; padding:10px; min-width:0; border-radius:9px; background:var(--background-primary); }
+.fitness-ai-report-saved-heading { display:flex; align-items:center; gap:8px; }
+.fitness-ai-report-saved-heading .fitness-action-icon { color:var(--color-green); }
