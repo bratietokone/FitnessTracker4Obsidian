@@ -720,3 +720,10 @@
 .fitness-program-editor .fitness-editor-block > .fitness-editor-summary:hover { background:var(--background-modifier-hover); }
 .fitness-program-editor button.fitness-editor-rename { background:transparent; color:var(--text-muted); }
 .fitness-program-editor button.fitness-editor-rename:hover:not(:disabled) { background:var(--background-modifier-hover); color:var(--text-normal); }
+
+/* Confirm the inline name in the existing pencil slot. */
+.fitness-program-editor button.fitness-editor-rename.is-confirming,
+.fitness-program-editor button.fitness-editor-rename.is-confirming:hover:not(:disabled) {
+  color:var(--text-accent); background:var(--background-modifier-hover);
+}
+.fitness-program-editor button.fitness-editor-rename.is-confirming .fitness-action-icon { color:inherit; }

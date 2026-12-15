@@ -105,13 +105,13 @@ export async function openProgramEditor(app:App,repo:FitnessRepository,t:ViewTex
         const {summary:daySummary,content:card}=disclosures.section(container,day,'fitness-panel fitness-program-day',dayIndex===0);
         daySummary.createSpan({cls:'fitness-program-day-number',text:String(dayIndex+1),attr:{'aria-label':t('day')+' '+(dayIndex+1)}});
         const dayLabel=daySummary.createDiv({cls:'fitness-editor-summary-label'});
-        editableHeading(dayLabel,daySummary,renames,t('programRenameDay'),day.title,v=>{day.title=v;});
+        editableHeading(dayLabel,daySummary,renames,t('programRenameDay'),t('programConfirmRename'),day.title,v=>{day.title=v;});
         dayLabel.createSpan({cls:'fitness-muted',text:day.kind==='recovery'&&!day.blocks.length?t('recovery'):t('programBlockCount').replace('{count}',String(day.blocks.length))+' · '+t('exerciseCount').replace('{count}',String(day.blocks.reduce((sum,b)=>sum+b.exercises.length,0)))});
         for(const [blockIndex,block] of day.blocks.entries()){
           const {summary:blockSummary,content:b}=disclosures.section(card,block,'fitness-editor-block',blockIndex===0);
           const blockIcon=decorativeIcon(blockSummary,block.required?'list-checks':'plus-circle','fitness-program-block-icon');
           const blockLabel=blockSummary.createDiv({cls:'fitness-editor-summary-label'});
-          editableHeading(blockLabel,blockSummary,renames,t('programRenameBlock'),block.title,v=>{block.title=v;});
+          editableHeading(blockLabel,blockSummary,renames,t('programRenameBlock'),t('programConfirmRename'),block.title,v=>{block.title=v;});
           blockLabel.createSpan({cls:'fitness-muted',text:t('exerciseCount').replace('{count}',String(block.exercises.length))});
           const label=blockSummary.createEl('label',{cls:'fitness-checkbox fitness-program-block-required'});
           const box=label.createEl('input',{type:'checkbox'});box.checked=block.required;

@@ -38,6 +38,7 @@ export const EN_VIEW = {
  programRemoveExercise:"Remove exercise",
  programRemoveBlock:"Remove block",
  programRemoveDay:"Remove day",
+ programConfirmRename:"Confirm name",
  programRenameDay:"Rename day",
  programRenameBlock:"Rename block",
  exercises:"Exercises",

@@ -974,7 +974,11 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       const dayInput=daySummary.querySelector('.fitness-editor-heading-input');
       const renameOpened=Boolean(dayInput)&&days[0].open;
       fill(dayInput,'Renamed day');
-      dayInput.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+      const confirmRename=daySummary.querySelector('.fitness-editor-rename');
+      const checkShown=confirmRename.classList.contains('is-confirming')&&confirmRename.getAttribute('aria-label')==='Confirm name';
+      confirmRename.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true}));
+      confirmRename.click();
+      const checkCommitted=checkShown&&!daySummary.querySelector('.fitness-editor-heading-input')&&daySummary.querySelector('.fitness-editor-heading-title').textContent==='Renamed day'&&!confirmRename.classList.contains('is-confirming')&&confirmRename.getAttribute('aria-label')==='Rename day'&&days[0].open;
       blockSummary.querySelector('.fitness-editor-rename').click();
       const cancelledInput=blockSummary.querySelector('.fitness-editor-heading-input');
       fill(cancelledInput,'Discard this');
@@ -990,7 +994,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       checkbox.click();
       const toggleIndependent=!checkbox.checked&&block.open;
       checkbox.click();
-      const headingBehavior=noDuplicateNames&&renameOpened&&renameCancelled&&toggleIndependent&&checkbox.checked&&block.open&&days[0].open;
+      const headingBehavior=noDuplicateNames&&renameOpened&&checkCommitted&&renameCancelled&&toggleIndependent&&checkbox.checked&&block.open&&days[0].open;
       legacy.querySelector('summary').click();
       const legacyRetained=legacy.open&&legacy.querySelector('input').value==='Legacy exercise';
       legacy.querySelector('summary').click();

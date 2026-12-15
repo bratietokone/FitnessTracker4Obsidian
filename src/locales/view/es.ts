@@ -38,6 +38,7 @@ export const ES_VIEW: Record<ViewTranslationKey,string> = {
  programRemoveExercise:"Quitar ejercicio",
  programRemoveBlock:"Eliminar bloque",
  programRemoveDay:"Eliminar día",
+ programConfirmRename:"Confirmar nombre",
  programRenameDay:"Renombrar día",
  programRenameBlock:"Renombrar bloque",
  exercises:"Ejercicios",

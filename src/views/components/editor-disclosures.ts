@@ -1,4 +1,4 @@
-import { App, Scope } from 'obsidian';
+import { App, Scope, setIcon } from 'obsidian';
 import type { ViewText } from '../../locales/view';
 import type { Prescription } from '../../domain/types';
 import { decorativeIcon, iconAction } from './controls';
@@ -70,44 +70,61 @@ export class HeadingRenameSession {
   }
 }
 
-/** A single visible title, with an explicit keyboard-accessible rename action. */
-export function editableHeading(parent:HTMLElement,summary:HTMLElement,session:HeadingRenameSession,label:string,initial:string,changed:(value:string)=>void):void {
+/** A single visible title, with a pencil/check action occupying the same slot. */
+export function editableHeading(parent:HTMLElement,summary:HTMLElement,session:HeadingRenameSession,label:string,confirmLabel:string,initial:string,changed:(value:string)=>void):void {
   const title=parent.createEl('strong',{text:initial,cls:'fitness-editor-heading-title'});
   let current=initial;
-  let editing=false;
-  const rename=iconAction(summary,label,'pencil',()=>{
-    if(editing)return;
+  let input:HTMLInputElement|undefined;
+  let finish:((cancelled:boolean,restoreFocus:boolean)=>void)|undefined;
+  const action=iconAction(summary,label,'pencil',()=>{
+    if(finish){finish(false,true);return;}
     session.cancel();
-    editing=true;
     title.hidden=true;
-    rename.hidden=true;
-    const input=parent.createEl('input',{type:'text',cls:'fitness-editor-heading-input',attr:{'aria-label':label}});
-    parent.insertBefore(input,title.nextSibling);
-    input.value=current;
+    const field=parent.createEl('input',{type:'text',cls:'fitness-editor-heading-input',attr:{'aria-label':label}});
+    parent.insertBefore(field,title.nextSibling);
+    field.value=current;
+    input=field;
+    const icon=action.querySelector<HTMLElement>('.fitness-action-icon');
+    if(icon)setIcon(icon,'check');
+    action.setAttribute('aria-label',confirmLabel);
+    action.title=confirmLabel;
+    action.addClass('is-confirming');
     let release=()=>{};
-    const finish=(cancelled:boolean,restoreFocus:boolean)=>{
-      if(!editing)return;
-      editing=false;
+    finish=(cancelled:boolean,restoreFocus:boolean)=>{
+      if(input!==field)return;
+      input=undefined;
+      finish=undefined;
       release();
-      const next=input.value.trim();
+      const next=field.value.trim();
       if(!cancelled&&next&&next!==current){current=next;changed(next);}
       title.setText(current);
-      input.remove();
+      field.remove();
       title.hidden=false;
-      rename.hidden=false;
-      if(restoreFocus)rename.focus({preventScroll:true});
+      if(icon)setIcon(icon,'pencil');
+      action.setAttribute('aria-label',label);
+      action.title=label;
+      action.removeClass('is-confirming');
+      if(restoreFocus)action.focus({preventScroll:true});
     };
-    input.addEventListener('click',event=>event.stopPropagation());
-    input.addEventListener('keydown',event=>{
+    field.addEventListener('click',event=>event.stopPropagation());
+    field.addEventListener('keydown',event=>{
       event.stopPropagation();
       if(!event.isComposing&&(event.key==='Enter'||event.key==='Escape')){
         event.preventDefault();
-        finish(event.key==='Escape',true);
+        finish?.(event.key==='Escape',true);
       }
     });
-    input.addEventListener('blur',()=>finish(false,false),{once:true});
-    release=session.begin(finish);
-    input.focus({preventScroll:true});input.select();
+    field.addEventListener('blur',event=>{
+      // Tabbing to the check button must leave it available for activation.
+      if(event.relatedTarget!==action)finish?.(false,false);
+    });
+    release=session.begin((cancelled,restoreFocus)=>finish?.(cancelled,restoreFocus));
+    field.focus({preventScroll:true});field.select();
   },'fitness-editor-rename');
-  rename.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();});
+  // Do not blur the field before the check's click handler can commit it.
+  action.addEventListener('pointerdown',event=>{if(input)event.preventDefault();});
+  action.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();});
+  action.addEventListener('blur',event=>{
+    if(input&&event.relatedTarget!==input)finish?.(false,false);
+  });
 }
