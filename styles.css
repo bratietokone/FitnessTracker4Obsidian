@@ -754,3 +754,49 @@
 @container fitness-program-form (max-width:480px) {
   .fitness-program-editor .fitness-editor-disclosure > .fitness-editor-summary { gap:4px; }
 }
+
+/* Below the supported form width, give text its own line rather than
+   shrinking it to a column of individual letters. Keep normal headers intact.
+   During rename the check shares the input row; the remaining actions wrap. */
+@container fitness-program-form (max-width:300px) {
+  .fitness-program-editor .fitness-editor-disclosure > .fitness-editor-summary {
+    flex-wrap:wrap; gap:4px;
+  }
+  .fitness-program-editor .fitness-program-day > .fitness-editor-summary > .fitness-editor-summary-label {
+    flex:1 0 calc(100% - 52px);
+  }
+  .fitness-program-editor .fitness-editor-block > .fitness-editor-summary > .fitness-editor-summary-label,
+  .fitness-program-editor .fitness-program-exercise-header > .fitness-program-exercise-identity {
+    flex:1 0 calc(100% - 20px);
+  }
+  .fitness-program-editor .fitness-program-day > .fitness-editor-summary:has(> .is-confirming) > .fitness-editor-summary-label {
+    flex-basis:calc(100% - 56px - var(--fitness-rename-height));
+  }
+  .fitness-program-editor .fitness-editor-block > .fitness-editor-summary:has(> .is-confirming) > .fitness-editor-summary-label {
+    flex-basis:calc(100% - 24px - var(--fitness-rename-height));
+  }
+  .fitness-program-editor .fitness-editor-summary > button.fitness-editor-rename:not(.is-confirming),
+  .fitness-program-editor .fitness-program-exercise-header > button.fitness-program-order-menu,
+  .fitness-program-editor .fitness-editor-summary:has(> .is-confirming) > button.fitness-program-order-menu {
+    margin-inline-start:auto;
+  }
+  .fitness-program-editor .fitness-editor-summary:has(> .is-confirming) > button.fitness-program-block-type {
+    margin-inline-start:auto;
+  }
+  .fitness-program-editor .fitness-editor-block > .fitness-editor-summary:has(> .is-confirming) > button.fitness-program-order-menu {
+    margin-inline-start:0;
+  }
+  .fitness-program-editor .fitness-editor-summary-label,
+  .fitness-program-editor .fitness-program-exercise-label {
+    overflow:hidden; overflow-wrap:normal; word-break:normal;
+  }
+  .fitness-program-editor .fitness-editor-summary-label > strong,
+  .fitness-program-editor .fitness-editor-summary-label > .fitness-muted,
+  .fitness-program-editor .fitness-program-exercise-label > strong,
+  .fitness-program-editor .fitness-program-exercise-label > .fitness-muted {
+    overflow:hidden; text-overflow:ellipsis;
+  }
+}
+@container fitness-program-form (max-width:200px) {
+  .fitness-program-editor .fitness-program-exercise-identity .fitness-library-thumb { display:none; }
+}

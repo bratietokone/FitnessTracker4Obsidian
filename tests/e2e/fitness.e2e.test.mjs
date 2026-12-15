@@ -1012,7 +1012,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       // flex/grid alignment conflict shrank the entire load group to the right.
       const modal=editor(),body=modal.querySelector('.fitness-program-editor-body');
       const oldWidth=modal.style.width,oldMaxWidth=modal.style.maxWidth;
-      const layoutChecks=[];
+      const layoutChecks=[],extremeChecks=[];
       try{
         for(const width of [900,600,390,320]){
           modal.style.width=width+'px';modal.style.maxWidth=width+'px';
@@ -1059,10 +1059,34 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
             return rects.every(r=>r.left>=bounds.left-1&&r.right<=bounds.right+1&&Math.abs(r.width-r.height)<=1&&Math.abs(r.width-rects[0].width)<=1);
           });
           const noOverflow=headerControlsFit&&daySeparation&&body.scrollWidth<=body.clientWidth+1&&linked.scrollWidth<=linked.clientWidth+1&&grid.scrollWidth<=grid.clientWidth+1&&footerStable;
-          layoutChecks.push(headingAlignment&&fullWidth('.fitness-program-exercise-header')&&fullWidth('.fitness-program-load-fields')&&focusClearance&&columns===expectedColumns&&noOverflow);
+          const wideHeadersUnchanged=width!==900||[...modal.querySelectorAll('details.fitness-program-day[open] > summary,details.fitness-editor-block[open] > summary')].every(summary=>{
+            const label=summary.querySelector('.fitness-editor-summary-label').getBoundingClientRect();
+            const buttons=[...summary.querySelectorAll(':scope > button')];
+            return buttons.every(button=>{
+              const rect=button.getBoundingClientRect();
+              return Math.abs((rect.top+rect.bottom)/2-(label.top+label.bottom)/2)<=2;
+            });
+          });
+          layoutChecks.push(wideHeadersUnchanged&&headingAlignment&&fullWidth('.fitness-program-exercise-header')&&fullWidth('.fitness-program-load-fields')&&focusClearance&&columns===expectedColumns&&noOverflow);
+        }
+        // Below 320px this is a graceful fallback, not a fully supported layout.
+        // Verify that header text remains readable and actions remain in bounds.
+        for(const width of [260,240]){
+          modal.style.width=width+'px';modal.style.maxWidth=width+'px';
+          await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+          const summaries=[...modal.querySelectorAll('summary.fitness-editor-summary')].filter(s=>s.getClientRects().length);
+          extremeChecks.push(summaries.length>0&&summaries.every(summary=>{
+            const label=summary.querySelector('.fitness-editor-summary-label,.fitness-program-exercise-label');
+            const bounds=summary.getBoundingClientRect(),text=label.getBoundingClientRect();
+            const actions=[...summary.querySelectorAll(':scope > button')];
+            return text.width>=48&&actions.length>0&&actions.every(action=>{
+              const rect=action.getBoundingClientRect();
+              return rect.width>=43&&rect.left>=bounds.left-1&&rect.right<=bounds.right+1&&rect.top>=text.bottom-1;
+            });
+          }));
         }
       }finally{modal.style.width=oldWidth;modal.style.maxWidth=oldMaxWidth;}
-      const editorLayout=layoutChecks.length===4&&layoutChecks.every(Boolean);
+      const editorLayout=layoutChecks.length===4&&layoutChecks.every(Boolean)&&extremeChecks.length===2&&extremeChecks.every(Boolean);
       fill(linked.querySelector('.fitness-program-sets'),'3');
       fill(linked.querySelector('.fitness-program-reps'),'8');
       fill(linked.querySelector('.fitness-program-weight'),'12.5');
