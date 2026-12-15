@@ -3,7 +3,7 @@ import type { FitnessRepository } from '../../domain/repository';
 import { identifier, type TrainingProgram, type Prescription } from '../../domain/types';
 import { validateProgram } from '../../domain/validation';
 import type { ViewText } from '../../locales/view';
-import { actionButton, button, field } from '../components/controls';
+import { actionButton, button, field, iconAction } from '../components/controls';
 import { exerciseIndex, referencedExercise, attachExercise } from '../../domain/exercise-references';
 import { exerciseKey, type ExerciseCard } from '../../domain/exercise';
 import { muscles } from '../../domain/exercise-library';
@@ -11,6 +11,7 @@ import { ExercisePicker } from './exercise-picker';
 import { openExerciseEditor } from './exercise-editor';
 import { renderExerciseImage } from '../components/exercise-content';
 import { renderPrescriptionFields } from '../components/prescription-fields';
+import { EditorDisclosures, prescriptionSummary } from '../components/editor-disclosures';
 
 export async function confirmDeleteProgram(app:App,repo:FitnessRepository,t:ViewText,program:TrainingProgram,file:TFile,activeId:()=>string|null,redraw:()=>Promise<void>):Promise<void> {
     const active=activeId();
@@ -63,8 +64,11 @@ export async function openProgramEditor(app:App,repo:FitnessRepository,t:ViewTex
     const modal=new class extends Modal {onClose():void{closed=true;this.contentEl.empty();}}(app);
     modal.modalEl.addClass('fitness-editor-dialog','fitness-program-editor');
     modal.setTitle(t('edit')+': '+program.title);
-    const container=modal.contentEl;
-    container.addClass('fitness-editor-modal','fitness-program-editor-body');
+    const frame=modal.contentEl;
+    frame.addClass('fitness-editor-modal','fitness-program-editor-frame');
+    const container=frame.createDiv({cls:'fitness-program-editor-body'});
+    const footer=frame.createDiv({cls:'fitness-row fitness-dialog-actions fitness-program-editor-footer'});
+    const disclosures=new EditorDisclosures();
     const reloadCards=async()=>{
       if(repo.getFolder('exercisesFolder')!==folder)throw new Error('Exercise storage folder changed');
       cards=await repo.readExercises();index=exerciseIndex(cards.map(entry=>entry.exercise));
@@ -88,56 +92,85 @@ export async function openProgramEditor(app:App,repo:FitnessRepository,t:ViewTex
     };
     const draw=()=>{
       if(closed)return;
+      disclosures.capture();
+      const scroll=container.scrollTop;
       container.empty();
       field(container,t('programTitle'),draft.title,v=>draft.title=v);
       field(container,t('description'),draft.description||'',v=>draft.description=v,true);
-      for(const day of draft.days){
-        const card=container.createDiv({cls:'fitness-panel fitness-program-day'});
-        field(card,t('dayTitle'),day.title,v=>day.title=v);
-        for(const block of day.blocks){
-          const b=card.createDiv({cls:'fitness-editor-block'});
-          field(b,t('blockTitle'),block.title,v=>block.title=v);
+      container.createEl('p',{text:t('exerciseCreateIndependentHint'),cls:'fitness-muted fitness-program-editor-hint'});
+      container.createEl('h3',{text:t('programDays'),cls:'fitness-program-days-heading'});
+      for(const [dayIndex,day] of draft.days.entries()){
+        const {summary:daySummary,content:card}=disclosures.section(container,day,'fitness-panel fitness-program-day',dayIndex===0);
+        const dayLabel=daySummary.createDiv({cls:'fitness-editor-summary-label'});
+        const dayTitle=dayLabel.createEl('strong');
+        dayLabel.createSpan({cls:'fitness-muted',text:day.kind==='recovery'&&!day.blocks.length?t('recovery'):t('programBlockCount').replace('{count}',String(day.blocks.length))+' · '+t('exerciseCount').replace('{count}',String(day.blocks.reduce((sum,b)=>sum+b.exercises.length,0)))});
+        const updateDay=()=>dayTitle.setText((dayIndex+1)+'. '+(day.title.trim()||t('day')));
+        updateDay();
+        field(card,t('dayTitle'),day.title,v=>{day.title=v;updateDay();});
+        for(const [blockIndex,block] of day.blocks.entries()){
+          const {summary:blockSummary,content:b}=disclosures.section(card,block,'fitness-editor-block',blockIndex===0);
+          const blockLabel=blockSummary.createDiv({cls:'fitness-editor-summary-label'});
+          const blockTitle=blockLabel.createEl('strong');
+          const blockMeta=blockLabel.createSpan({cls:'fitness-muted'});
+          const updateBlock=()=>{
+            blockTitle.setText(block.title.trim()||t('blockTitle'));
+            blockMeta.setText(t(block.required?'required':'optional')+' · '+t('exerciseCount').replace('{count}',String(block.exercises.length)));
+          };
+          updateBlock();
+          field(b,t('blockTitle'),block.title,v=>{block.title=v;updateBlock();});
           const label=b.createEl('label',{cls:'fitness-checkbox'});
           const box=label.createEl('input',{type:'checkbox'});box.checked=block.required;
           label.createSpan({text:t('required')});
-          box.addEventListener('change',()=>block.required=box.checked);
+          box.addEventListener('change',()=>{block.required=box.checked;updateBlock();});
           for(const ex of block.exercises){
-            const exRow=b.createDiv({cls:'fitness-editor-exercise'});
-            const card=referencedExercise(ex,index);
-            const header=exRow.createDiv({cls:'fitness-program-exercise-header'});
+            const {summary:header,content:exBody}=disclosures.section(b,ex,'fitness-editor-exercise',false);
+            header.addClass('fitness-program-exercise-header');
+            const exerciseCard=referencedExercise(ex,index);
             const identity=header.createDiv({cls:'fitness-program-exercise-identity'});
-            if(card){
-              const entry=cards.find(item=>item.exercise===card);
-              if(entry)renderExerciseImage(identity,app,card,entry.file,true);
-              const label=identity.createDiv({cls:'fitness-program-exercise-label'});
-              label.createEl('strong',{text:card.title});
-              label.createSpan({text:t('exerciseLinked'),cls:'fitness-muted'});
-            }else{
-              field(identity,t('name'),ex.name,v=>ex.name=v);
-              identity.createEl('p',{text:t(ex.exerciseId?'exerciseReferenceMissing':'exerciseLegacyUnlinked'),cls:'fitness-muted'});
+            const entry=cards.find(item=>item.exercise===exerciseCard);
+            if(entry&&exerciseCard)renderExerciseImage(identity,app,exerciseCard,entry.file,true);
+            const exLabel=identity.createDiv({cls:'fitness-program-exercise-label'});
+            const exTitle=exLabel.createEl('strong');
+            const load=exLabel.createSpan({cls:'fitness-muted fitness-program-load-summary'});
+            const updateExercise=()=>{
+              exTitle.setText(exerciseCard?.title||ex.name.trim()||t('name'));
+              load.setText(prescriptionSummary(ex,t));
+            };
+            updateExercise();
+            if(!exerciseCard){
+              exLabel.createSpan({text:t(ex.exerciseId?'exerciseReferenceMissing':'exerciseLegacyUnlinked'),cls:'fitness-muted fitness-program-missing-link'});
+              field(exBody,t('name'),ex.name,v=>{ex.name=v;updateExercise();});
             }
-            const links=header.createDiv({cls:'fitness-row fitness-program-exercise-links'});
-            const bind=(selected:ExerciseCard)=>{attachExercise(ex,selected);draw();};
-            actionButton(links,t(card?'exerciseChangeLink':'exerciseSelectFromLibrary'),'library',()=>chooseCard(bind),'fitness-program-select-exercise');
-            if(!card)actionButton(links,t('exerciseCreateAndLink'),'plus',()=>createCard(bind,ex.name),'fitness-program-create-link');
-            actionButton(links,t('remove'),'x',()=>{block.exercises=block.exercises.filter(e=>e!==ex);draw();},'fitness-danger-action fitness-program-remove-prescription');
-            renderPrescriptionFields(exRow,t,ex);
+            renderPrescriptionFields(exBody,t,ex,updateExercise);
+            const links=exBody.createDiv({cls:'fitness-row fitness-program-exercise-links'});
+            const bind=(selected:ExerciseCard)=>{attachExercise(ex,selected);disclosures.expand(ex);draw();};
+            actionButton(links,t(exerciseCard?'exerciseChangeLink':'exerciseSelectFromLibrary'),'library',()=>chooseCard(bind),'fitness-program-select-exercise');
+            if(!exerciseCard)actionButton(links,t('exerciseCreateAndLink'),'plus',()=>createCard(bind,ex.name),'fitness-program-create-link');
+            iconAction(links,t('programRemoveExercise')+': '+(exerciseCard?.title||ex.name),'trash-2',()=>{block.exercises=block.exercises.filter(e=>e!==ex);draw();},'fitness-danger-action fitness-program-remove-prescription');
           }
           const add=b.createDiv({cls:'fitness-row fitness-program-add-exercise'});
-          const append=(card:ExerciseCard)=>{const ex:Prescription={id:identifier('prescription'),name:card.title,exerciseId:card.id};block.exercises.push(ex);draw();};
+          const append=(card:ExerciseCard)=>{
+            const ex:Prescription={id:identifier('prescription'),name:card.title,exerciseId:card.id};
+            block.exercises.push(ex);disclosures.expand(ex);draw();
+          };
           actionButton(add,t('exerciseSelectFromLibrary'),'library',()=>chooseCard(append),'fitness-program-add-existing');
           actionButton(add,t('exerciseCreateAndLink'),'plus',()=>createCard(append),'fitness-program-add-new');
-          add.createEl('p',{text:t('exerciseCreateIndependentHint'),cls:'fitness-muted'});
-          const blockActions=b.createDiv({cls:'fitness-program-section-actions'});
-          actionButton(blockActions,t('remove')+': '+t('blockTitle'),'trash-2',()=>{day.blocks=day.blocks.filter(it=>it!==block);draw();},'fitness-danger-action');
+          iconAction(add,t('programRemoveBlock')+': '+block.title,'trash-2',()=>{day.blocks=day.blocks.filter(it=>it!==block);draw();},'fitness-danger-action fitness-program-remove-block');
         }
         const dayActions=card.createDiv({cls:'fitness-program-section-actions'});
-        actionButton(dayActions,t('addBlock'),'plus',()=>{day.blocks.push({id:identifier('block'),title:t('main'),required:true,exercises:[]});draw();});
-        actionButton(dayActions,t('remove')+': '+t('day'),'trash-2',()=>{draft.days=draft.days.filter(d=>d!==day);draw();},'fitness-danger-action');
+        actionButton(dayActions,t('addBlock'),'plus',()=>{
+          const block={id:identifier('block'),title:t('main'),required:true,exercises:[]};
+          day.blocks.push(block);disclosures.expand(block);draw();
+        });
+        iconAction(dayActions,t('programRemoveDay')+': '+day.title,'trash-2',()=>{draft.days=draft.days.filter(d=>d!==day);draw();},'fitness-danger-action fitness-program-remove-day');
       }
-      actionButton(container,t('addDay'),'plus',()=>{draft.days.push({id:identifier('day'),title:t('day'),blocks:[]});draw();});
-      const footer=container.createDiv({cls:'fitness-row fitness-dialog-actions'});
-      const save=button(footer,t('save'),async()=>{
+      actionButton(container,t('addDay'),'plus',()=>{
+        const day={id:identifier('day'),title:t('day'),blocks:[]};
+        draft.days.push(day);disclosures.expand(day);draw();
+      });
+      container.scrollTop=scroll;
+    };
+    const save=button(footer,t('programSave'),async()=>{
         if(saving||closed)return;
         const check=validateProgram(draft);
         if(!check.ok) {new Notice(check.errors.join('; '));return;}
@@ -157,7 +190,6 @@ export async function openProgramEditor(app:App,repo:FitnessRepository,t:ViewTex
           modal.close();new Notice(t('programSaved'));await redraw();
         }finally{saving=false;save.disabled=false;}
       },'fitness-primary');
-      button(footer,t('cancel'),()=>{if(!saving)modal.close();});
-    };
+    button(footer,t('cancel'),()=>{if(!saving)modal.close();});
     draw();modal.open();
   }
