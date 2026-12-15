@@ -29,8 +29,8 @@ function fixture(){
   const repo={
     getFolder:key=>folders[key],
     assertFileInFolder:(file,key)=>assert.ok(files.has(file)&&file.path.startsWith(folders[key]+'/')),
-    readExercises:async()=>[...files].filter(([f])=>f.path.startsWith('Exercises/')).map(([file,text])=>({file,exercise:readExerciseMarkdown(text)})),
-    readPrograms:async()=>[...files].filter(([f])=>f.path.startsWith('Programs/')&&!f.path.includes('/_history/')).map(([file,text])=>({file,program:loadProgramMarkdown(text)})),
+    readExercises:async()=>[...files].filter(([f])=>f.path.startsWith(folders.exercisesFolder+'/')).map(([file,text])=>({file,exercise:readExerciseMarkdown(text)})),
+    readPrograms:async()=>[...files].filter(([f])=>f.path.startsWith(folders.programsFolder+'/')&&!f.path.includes('/_history/')).map(([file,text])=>({file,program:loadProgramMarkdown(text)})),
     preflightImportDestinations:(ids,id)=>{for(const path of [...ids.map(x=>'Exercises/'+x+'.md'),...(id?['Programs/'+id+'.md']:[])])if([...files.keys()].some(f=>f.path===path))throw Error('Destination collision');},
     createExercise:async c=>{const f=put('Exercises/'+c.id+'.md',newExerciseMarkdown(c));writes.push(f.path);return f;},
     updateExercise:async(c,f,expected)=>{assert.equal(files.get(f),expected);files.set(f,updateExerciseMarkdown(expected,c));writes.push(f.path);return f;},
@@ -53,10 +53,13 @@ test('confirmed multi-file import saves cards before program and preserves unkno
   await assert.rejects(applyImport(f.app,f.repo,prepared,choices),/no longer valid/);
 });
 test('stale raw Markdown or folder selection blocks all writes and consumes review',async()=>{
-  for(const kind of ['exercise','program','folder']){
+  for(const kind of ['exercise','program','folder','program-folder']){
     const f=fixture(),prepared=await prepareImport(f.app,f.repo,response);
-    if(kind==='folder')f.folders.exercisesFolder='Other';
-    else {const file=kind==='exercise'?f.oldFile:f.programFile;f.files.set(file,f.files.get(file).replace('---\n','---\nother: changed\n'));}
+    if(kind==='folder'||kind==='program-folder'){
+      f.folders[kind==='folder'?'exercisesFolder':'programsFolder']='Other';
+      const forbidden=async()=>{throw Error('Unexpected read after folder change');};
+      f.repo.readExercises=forbidden;f.repo.readPrograms=forbidden;
+    }else {const file=kind==='exercise'?f.oldFile:f.programFile;f.files.set(file,f.files.get(file).replace('---\n','---\nother: changed\n'));}
     await assert.rejects(applyImport(f.app,f.repo,prepared,choices),/changed|storage/i);
     assert.deepEqual(f.writes,[]);
     await assert.rejects(applyImport(f.app,f.repo,prepared,choices),/no longer valid/);

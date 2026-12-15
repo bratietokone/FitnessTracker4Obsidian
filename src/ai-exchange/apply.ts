@@ -84,15 +84,16 @@ export async function applyImport(app:Pick<App,'vault'>,repo:Repository,prepared
     const plan=planImport(prepared.review,choices);
     if(plan.report)throw new Error('Report storage is not implemented yet');
     const before=session.snapshot;
+    const assertFolders=()=>{
+      if(repo.getFolder('exercisesFolder')!==before.exerciseFolder||
+         before.programFolder!==undefined&&repo.getFolder('programsFolder')!==before.programFolder)
+        throw new Error('Storage folders changed since review; review again');
+    };
+    assertFolders();
     const current=await snapshot(app,repo,prepared.review.response);
     if(before.exerciseFolder!==current.exerciseFolder||before.programFolder!==current.programFolder||
        !sameEntries(before.exercises,current.exercises)||!sameEntries(before.programs,current.programs))
       throw new Error('Library, program or storage changed since review; review again');
-    const assertFolders=()=>{
-      if(repo.getFolder('exercisesFolder')!==before.exerciseFolder||
-         before.programFolder!==undefined&&repo.getFolder('programsFolder')!==before.programFolder)
-        throw new Error('Storage folders changed during import');
-    };
     repo.preflightImportDestinations(plan.creates.map(card=>card.id),plan.program&&!plan.program.before?plan.program.value.id:undefined);
     // Validate all text transformations before the first write.
     for(const card of plan.creates)newExerciseMarkdown(card);
