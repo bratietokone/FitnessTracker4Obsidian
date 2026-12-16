@@ -31,6 +31,7 @@ async function thumbnailUrl(context:MediaReviewContext,path:string,doc:Document)
 export function renderMediaChoice(parent:HTMLElement,t:ViewText,context:MediaReviewContext,item:ExerciseReview,changed:(decision:'keep'|'use')=>void,options:{imageOnly:boolean;queue:PreviewQueue}):{refresh:(active:boolean)=>void;choice:()=> 'keep'|'use'|undefined}|undefined{
   const refs=context.prepared.mediaReferences.find(ref=>ref.id===item.id);
   if(!refs||!refs.mainImage&&!refs.inlineImages.length)return undefined;
+  const mainImage=refs.mainImage;
   const details=parent.createEl('details',{cls:'fitness-ai-media-detail'});
   details.open=true;
   const header=details.createEl('summary',{cls:'fitness-ai-review-summary'});
@@ -131,9 +132,9 @@ export function renderMediaChoice(parent:HTMLElement,t:ViewText,context:MediaRev
     loading=true;
     try{
       await options.queue(async()=>{
-        if(checking&&currentFile&&refs.mainImage){
+        if(checking&&currentFile&&mainImage){
           let same=false;
-          try{same=await matchesCurrentImage(context.app.vault,currentFile,reviewedAttachment(context.prepared,refs.mainImage).bytes);}catch{/* Cannot prove equality. */}
+          try{same=await matchesCurrentImage(context.app.vault,currentFile,reviewedAttachment(context.prepared,mainImage).bytes);}catch{/* Cannot prove equality. */}
           if(!visible())return;
           checking=false;identical=same;
           if(same){
