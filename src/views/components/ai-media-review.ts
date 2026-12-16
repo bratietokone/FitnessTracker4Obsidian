@@ -79,7 +79,15 @@ export function renderMediaChoice(parent:HTMLElement,t:ViewText,context:MediaRev
           const url=await thumbnailUrl(context,path,frame.ownerDocument);
           if(!details.isConnected)return;
           frame.empty();
-          frame.createEl('img',{attr:{src:url,alt,loading:'lazy'}});
+          // The disclosure is already the lazy-loading boundary. A second
+          // viewport-dependent loading gate can leave an expanded preview blank.
+          const img=frame.createEl('img',{attr:{alt,loading:'eager'}});
+          img.addEventListener('error',()=>{
+            if(!img.isConnected)return;
+            frame.empty();
+            frame.createSpan({text:t('aiMediaPreviewUnavailable'),cls:'fitness-muted'});
+          },{once:true});
+          img.src=url;
         }catch{if(details.isConnected){frame.empty();frame.createSpan({text:t('aiMediaPreviewUnavailable'),cls:'fitness-muted'});}}
       }
       loaded=true;

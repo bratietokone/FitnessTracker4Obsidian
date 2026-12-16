@@ -471,9 +471,22 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       await check();
       const noWrite=files().length===0&&root().querySelector('.fitness-ai-source-name').textContent==='response.zip'&&!root().querySelector('.fitness-ai-source-disclosure').open;
       root().querySelector('[data-review-group="aiNewCards"]').open=true;
-      const details=review().querySelector('.fitness-ai-media-detail');details.open=true;
-      await waitUntil({message:'Static image previews missing',predicate:()=>[...details.querySelectorAll('img')].filter(i=>i.complete&&i.naturalWidth>0).length===3});
-      const previews=[...details.querySelectorAll('img')].every(i=>i.src.startsWith('data:image/png;base64,'));
+      const details=review().querySelector('.fitness-ai-media-detail');
+      if(details.querySelectorAll('img').length)throw new Error('Proposed thumbnails generated before disclosure expansion');
+      details.open=true;
+      // Disclosure expansion, not viewport proximity, starts bounded previews.
+      // Keep the original deadline and require actual decoded image dimensions.
+      try{
+        await waitUntil({message:'Static image previews missing',predicate:()=>[...details.querySelectorAll('img')].filter(i=>i.complete&&i.naturalWidth>0&&i.naturalHeight>0).length===3});
+      }catch(error){
+        const state=[...details.querySelectorAll('.fitness-ai-media-frame')].map(frame=>{
+          const img=frame.querySelector('img');
+          return img?{loading:img.loading,complete:img.complete,width:img.naturalWidth,height:img.naturalHeight,top:img.getBoundingClientRect().top}: {status:frame.textContent};
+        });
+        throw new Error(String(error)+'; preview state: '+JSON.stringify(state));
+      }
+      const previews=[...details.querySelectorAll('img')].every(i=>i.src.startsWith('data:image/png;base64,')&&i.loading==='eager'&&i.naturalWidth===3&&i.naturalHeight===2);
+      details.querySelector('.fitness-ai-media-figure:last-child')?.scrollIntoView({block:'nearest'});
       const select=details.querySelector('.fitness-ai-main-image-choice');
       select.value='keep';select.dispatchEvent(new Event('change',{bubbles:true}));
       const omitted=review().querySelector('.fitness-ai-media-status').textContent.includes('2');
