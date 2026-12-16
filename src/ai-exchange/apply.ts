@@ -6,6 +6,7 @@ import { loadProgramMarkdown } from '../domain/markdown';
 import type { TrainingProgram } from '../domain/types';
 import type { AiResponse } from './response';
 import { reviewResponse, planImport, type ImportReview, type ImportPlan } from './review';
+import { summarizeImportPlan } from './review-presentation';
 import { readMediaResponse } from './media-response';
 import { reviewMediaResponse, planMediaImport, resolveMediaPlan, type MediaReview, type MediaChoices } from './media-plan';
 import { storeSelectedMedia, MediaStorageError, type StoredMedia } from './media-storage';
@@ -137,7 +138,7 @@ export function reviewedAttachment(prepared:PreparedMediaImport,name:string):Ins
 /** Discarded UI reviews cannot be reused, even by detached controls. */
 export function discardImport(prepared:PreparedImport):void{sessions.delete(prepared);}
 
-export function previewMediaSelection(prepared:PreparedMediaImport,choices:MediaChoices):{writes:number;images:number;bytes:number}{
+export function previewMediaSelection(prepared:PreparedMediaImport,choices:MediaChoices):ReturnType<typeof summarizeImportPlan>&{images:number;bytes:number}{
   const session=sessions.get(prepared),media=session?.media;
   if(!session||!media)throw new Error('Image review is no longer valid');
   const plan=planMediaImport(media.prepared,choices),paths=new Map<string,string>(),cards=new Map<string,string>();
@@ -153,7 +154,7 @@ export function previewMediaSelection(prepared:PreparedMediaImport,choices:Media
     cards.set(key,entry.path);
   }
   const resolved=resolveMediaPlan(plan,paths,cards,session.snapshot.exerciseFolder);
-  return {writes:resolved.creates.length+resolved.updates.length+Number(!!resolved.program)+Number(!!resolved.report),images:plan.selected.size,bytes};
+  return {...summarizeImportPlan(resolved),images:plan.selected.size,bytes};
 }
 
 function collectStoredMedia(completed:CompletedImport,stored:StoredMedia):void{

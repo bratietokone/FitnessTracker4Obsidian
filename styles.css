@@ -907,3 +907,40 @@
 .fitness-ai-media-frame img { display:block; max-width:100%; max-height:180px; width:auto; height:auto; object-fit:contain; }
 .fitness-ai-media-status { overflow-wrap:anywhere; }
 @container fitness-pane (max-width:480px) { .fitness-ai-media-grid { grid-template-columns:minmax(0,1fr); } }
+
+/* Human-readable AI review. Technical data is an optional disclosure. */
+.fitness-ai-change-fields,.fitness-ai-change-field,.fitness-ai-day-content,.fitness-ai-result-summary { min-width:0; }
+.fitness-ai-change-field { padding:9px 0; border-top:1px solid var(--background-modifier-border); }
+.fitness-ai-change-label { display:block; margin-bottom:6px; }
+.fitness-ai-comparison { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; align-items:start; }
+.fitness-ai-comparison-side,.fitness-ai-new-value { min-width:0; padding:8px; background:var(--background-primary); border:1px solid var(--background-modifier-border); border-radius:8px; overflow-wrap:anywhere; }
+.fitness-ai-comparison-side > .fitness-field-caption { display:block; margin-bottom:5px; }
+.fitness-ai-value-tags { display:flex; flex-wrap:wrap; gap:4px; }
+.fitness-ai-value-tags > span { border:1px solid var(--background-modifier-border); border-radius:5px; padding:2px 6px; }
+.fitness-ai-review-description { max-height:18rem; overflow:auto; min-width:0; }
+.fitness-ai-review-description .fitness-ai-report-markdown > :first-child { margin-top:0; }
+.fitness-ai-technical { margin:8px 0 0; color:var(--text-muted); font-size:.82rem; }
+.fitness-ai-technical > summary,.fitness-ai-unchanged-days > summary { cursor:pointer; padding:6px 0; }
+.fitness-ai-technical-body > pre { max-height:18rem; overflow:auto; }
+.fitness-ai-day-review { border:1px solid var(--background-modifier-border); border-radius:8px; margin:6px 0; padding:0 8px; min-width:0; }
+.fitness-ai-day-review[open] > .fitness-ai-review-summary::after { transform:rotate(45deg); }
+.fitness-ai-day-state { font-size:.8rem; color:var(--text-muted); }
+.fitness-ai-day-content { padding-bottom:8px; }
+.fitness-ai-workout-block { border-top:1px solid var(--background-modifier-border); margin-top:8px; padding-top:8px; }
+.fitness-ai-prescription { padding:6px 0; border-top:1px solid var(--background-modifier-border); overflow-wrap:anywhere; }
+.fitness-ai-prescription.is-changed { border-inline-start:2px solid var(--text-accent); padding-inline-start:7px; }
+.fitness-ai-change-note { color:var(--text-muted); font-size:.9rem; }
+.fitness-ai-image-options { border:0; padding:0; margin:10px 0 4px; min-width:0; }
+.fitness-ai-image-options legend { color:var(--text-muted); font-size:.85rem; padding:0; margin-bottom:5px; }
+.fitness-ai-image-option { display:flex; align-items:center; gap:9px; border:1px solid var(--background-modifier-border); border-radius:8px; padding:9px; margin:4px 0; min-height:44px; cursor:pointer; }
+.fitness-ai-image-option:has(input:checked) { border-color:var(--interactive-accent); background:var(--background-primary); }
+.fitness-ai-image-option:has(input:disabled) { color:var(--text-muted); border-color:var(--background-modifier-border); cursor:default; }
+.fitness-panel .fitness-ai-image-option input[type="radio"] { width:auto; flex:none; margin:0; }
+.fitness-ai-result-summary { margin-top:12px; padding:8px 0; border-top:1px solid var(--background-modifier-border); }
+.fitness-ai-result-summary[hidden] { display:none; }
+.fitness-ai-selection-status { font-weight:500; overflow-wrap:anywhere; }
+.fitness-ai-media-frame { min-height:112px; }
+.fitness-ai-media-frame img { max-height:220px; }
+@container fitness-pane (max-width:560px) {
+  .fitness-ai-comparison { grid-template-columns:minmax(0,1fr); }
+}
