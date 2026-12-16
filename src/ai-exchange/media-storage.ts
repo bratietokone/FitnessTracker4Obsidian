@@ -2,6 +2,7 @@ import type { App, TFile } from 'obsidian';
 import type { FitnessRepository } from '../domain/repository';
 import type { InspectedAttachment } from './validated-archive';
 import { inspectImage, type MediaFormat } from './media-inspection';
+import { sameImageBytes } from './media-equality';
 
 type Repository=Pick<FitnessRepository,'getFolder'|'addExerciseImage'>;
 export interface StoredMedia {
@@ -20,9 +21,6 @@ function formatOf(path:string):MediaFormat|undefined{
   if(ext==='jpg'||ext==='jpeg')return 'jpeg';
   if(ext==='png'||ext==='gif'||ext==='webp')return ext;
   return undefined;
-}
-function equal(a:Uint8Array,b:Uint8Array):boolean{
-  return a.length===b.length&&a.every((byte,i)=>byte===b[i]);
 }
 async function hash(bytes:Uint8Array):Promise<string>{
   // Portable Web Crypto, no Node runtime APIs. Fail closed if unavailable.
@@ -56,7 +54,7 @@ export async function storeSelectedMedia(app:Pick<App,'vault'>,repo:Repository,e
       if(JSON.stringify(info)!==JSON.stringify(attachment.info))throw new Error('Attachment changed since inspection');
       const key=await hash(bytes),old=groups.get(key);
       if(old){
-        if(!equal(old.bytes,bytes)||old.format!==info.format)throw new Error('Attachment hash collision');
+        if(!sameImageBytes(old.bytes,bytes)||old.format!==info.format)throw new Error('Attachment hash collision');
         old.names.push(name);
       }else groups.set(key,{bytes,format:info.format,name,names:[name]});
     }
@@ -73,7 +71,7 @@ export async function storeSelectedMedia(app:Pick<App,'vault'>,repo:Repository,e
       assertFolder();
       if(file.path!==path||app.vault.getAbstractFileByPath(path)!==file)throw new Error('Attachment moved during inspection');
       const group=groups.get(await hash(bytes));
-      if(group&&group.format===formatOf(path)&&equal(group.bytes,bytes)&&!group.file)group.file=file;
+      if(group&&group.format===formatOf(path)&&sameImageBytes(group.bytes,bytes)&&!group.file)group.file=file;
     }
     for(const group of groups.values()){
       assertFolder();
@@ -83,7 +81,7 @@ export async function storeSelectedMedia(app:Pick<App,'vault'>,repo:Repository,e
         if(!directPath(original,prefix)||app.vault.getAbstractFileByPath(original)!==file)throw new Error('Reusable attachment moved');
         const bytes=new Uint8Array(await app.vault.readBinary(file));
         assertFolder();
-        if(file.path!==original||app.vault.getAbstractFileByPath(original)!==file||!equal(group.bytes,bytes))throw new Error('Reusable attachment changed');
+        if(file.path!==original||app.vault.getAbstractFileByPath(original)!==file||!sameImageBytes(group.bytes,bytes))throw new Error('Reusable attachment changed');
         path=original;done.reused.push(path);
       }else{
         const file=await repo.addExerciseImage(group.name,new Uint8Array(group.bytes).buffer,expectedFolder);

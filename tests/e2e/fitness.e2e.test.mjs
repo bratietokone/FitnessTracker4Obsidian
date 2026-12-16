@@ -489,7 +489,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       const previews=[...details.querySelectorAll('img')].every(i=>i.src.startsWith('data:image/png;base64,')&&i.loading==='eager'&&i.naturalWidth===3&&i.naturalHeight===2);
       details.querySelector('.fitness-ai-media-figure:last-child')?.scrollIntoView({block:'nearest'});
       details.querySelector('.fitness-ai-main-image-choice[value="keep"]').click();
-      const omitted=review().querySelector('.fitness-ai-media-status').textContent.includes('2');
+      const omitted=review().querySelector('.fitness-ai-media-status').textContent.includes('Images: 2');
       const cancelLast=review().querySelector('.fitness-ai-review-actions button:last-child').textContent.trim()==='Cancel';
       button('Cancel',review()).click();
       const cancelled=!review()&&files().length===0&&root().querySelector('.fitness-ai-source-disclosure').open;
@@ -521,19 +521,54 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       const imageOnly=keep.checked&&!use.disabled&&apply().disabled&&!updateCard.querySelector('select')&&
         !technical.open&&!updateCard.querySelector('pre')&&updateCard.textContent.includes('Only the main image')&&updateDetails.open;
       await waitUntil({message:'Proposed replacement thumbnail missing',predicate:()=>[...updateDetails.querySelectorAll('img')].some(i=>i.src.startsWith('data:image/png;base64,')&&i.complete&&i.naturalWidth>0)});
+      const proposedImage=[...updateDetails.querySelectorAll('img')].find(i=>i.src.startsWith('data:image/png;base64,'));
+      proposedImage.closest('button').click();
+      const modal=()=>document.querySelector('.fitness-ai-image-preview');
+      await waitUntil({message:'Full image preview missing',predicate:()=>!!modal()?.querySelector('img')?.naturalWidth});
+      const previewUrl=modal().querySelector('img').src;
+      const previewBlob=await (await fetch(previewUrl)).blob();
+      const fullPreview=previewUrl.startsWith('blob:')&&previewBlob.type==='image/gif'&&
+        new Uint8Array(await previewBlob.arrayBuffer()).every((b,i)=>b===gif[i])&&previewBlob.size===gif.length&&files().length===3;
+      button('Close',modal()).click();
+      await waitUntil({message:'Image preview did not close',predicate:()=>!modal()?.isConnected});
+      let revoked=false;try{await fetch(previewUrl);}catch{revoked=true;}
+      const pane=root(),oldWidth=pane.style.width,oldMax=pane.style.maxWidth;
+      const layout=[];
+      try{
+        for(const width of [720,390]){
+          pane.style.width=width+'px';pane.style.maxWidth=width+'px';
+          await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+          const row=updateDetails.querySelector('.fitness-ai-image-option-row');
+          const columns=getComputedStyle(row).gridTemplateColumns.split(/\s+/).length;
+          layout.push(columns===(pane.clientWidth>560?2:1)&&row.scrollWidth<=row.clientWidth+1&&Math.abs(keep.getBoundingClientRect().width-keep.getBoundingClientRect().height)<=1);
+        }
+      }finally{pane.style.width=oldWidth;pane.style.maxWidth=oldMax;}
+      const adaptive=layout.every(Boolean);
       use.click();
       const useEnabled=!apply().disabled&&review().querySelector('.fitness-ai-selection-status').textContent.includes('Updated: 1');
       keep.click();
-      const keepRestored=apply().disabled&&files().length===3;
+      const keepRestored=apply().disabled&&files().length===3&&review().querySelector('.fitness-ai-selection-status').textContent.trim()==='No changes selected'&&review().querySelector('.fitness-ai-media-status').hidden;
       use.click();apply().click();
       const cardFile=files().find(f=>f.path.endsWith('/media-fixture.md'));
       await waitUntil({message:'Image-only update did not finish',predicate:()=>!review()&&button('Exercises',root().querySelector('.fitness-tabs'))?.getAttribute('aria-pressed')==='true'});
       const updated=await app.vault.read(cardFile);
       const unchangedDescription=updated.split(/\r?\n---\r?\n/)[1]===text.split(/\r?\n---\r?\n/)[1];
       const replacement=updated.includes('image:')&&updated.includes('[['+motion.path+']]')&&unchangedDescription&&files().length===3;
-      return {noWrite,previews,omitted,cancelLast,cancelled,persisted,exact,imageOnly,useEnabled,keepRestored,replacement,count:files().length};
+      button('Work with AI',root().querySelector('.fitness-tabs')).click();
+      await waitUntil({message:'AI navigation missing',predicate:()=>Boolean(root().querySelector('[data-ai-mode="import"]'))});
+      if(root().querySelector('[data-ai-mode="import"]').getAttribute('aria-pressed')!=='true')root().querySelector('[data-ai-mode="import"]').click();
+      await waitUntil({message:'AI form missing',predicate:()=>Boolean(button('Review response'))});
+      const identicalTransfer=new DataTransfer();
+      identicalTransfer.items.add(zip([['response.md',encoder.encode(markdown)],['attachments/replacement.gif',gif]]));
+      root().querySelector('.fitness-ai-dropzone').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:identicalTransfer}));
+      await check();
+      await waitUntil({message:'Exact current image not recognized',predicate:()=>review().querySelector('.fitness-ai-identical')?.textContent.includes('already in use')});
+      const identical=apply().disabled&&review().querySelector('.fitness-ai-image-options').hidden&&
+        review().querySelector('.fitness-ai-main-image-choice[value="use"]').disabled&&files().length===3&&await app.vault.read(cardFile)===updated;
+      button('Cancel',review()).click();
+      return {noWrite,previews,omitted,cancelLast,cancelled,persisted,exact,imageOnly,useEnabled,keepRestored,replacement,fullPreview,revoked,adaptive,identical,count:files().length};
     });
-    expect(result).toEqual({noWrite:true,previews:true,omitted:true,cancelLast:true,cancelled:true,persisted:true,exact:true,imageOnly:true,useEnabled:true,keepRestored:true,replacement:true,count:3});
+    expect(result).toEqual({noWrite:true,previews:true,omitted:true,cancelLast:true,cancelled:true,persisted:true,exact:true,imageOnly:true,useEnabled:true,keepRestored:true,replacement:true,fullPreview:true,revoked:true,adaptive:true,identical:true,count:3});
   });
 
   it('downloads actual AI ZIPs locally and consumes health consent once', async () => {

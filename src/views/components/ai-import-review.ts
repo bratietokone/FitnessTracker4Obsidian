@@ -20,13 +20,6 @@ export function renderAiReview(root:HTMLElement,t:ViewText,review:ImportReview,r
   const copyId=identifier('program');
   const reportOnly=!!review.response.report&&!review.program&&!review.exercises.length;
   let saveReport=reportOnly&&reportFolder!==undefined;
-  if(media?.prepared.images.length){
-    const info=panel.createDiv({cls:'fitness-ai-media-summary'});
-    decorativeIcon(info,'folder','fitness-action-icon');
-    const label=info.createDiv({cls:'fitness-ai-review-label'});
-    label.createSpan({text:t('aiMediaDestination'),cls:'fitness-muted'});
-    label.createSpan({text:media.prepared.exerciseFolder+'/attachments'});
-  }
   if(review.program){
     const p=review.program;
     const group=panel.createEl('details',{cls:'fitness-ai-review-group fitness-ai-program-review'});
@@ -141,8 +134,21 @@ export function renderAiReview(root:HTMLElement,t:ViewText,review:ImportReview,r
     }
   }
   const resultBox=panel.createDiv({cls:'fitness-ai-result-summary'});
-  const status=resultBox.createEl('p',{cls:'fitness-ai-selection-status',attr:{role:'status','aria-live':'polite'}});
-  const mediaStatus=media?.prepared.images.length?resultBox.createEl('p',{cls:'fitness-muted fitness-ai-media-status'}):undefined;
+  const totals=resultBox.createDiv({cls:'fitness-ai-totals',attr:{role:'status','aria-live':'polite'}});
+  const status=totals.createDiv({cls:'fitness-ai-selection-status'});
+  const mediaStatus=media?.prepared.images.length?totals.createDiv({cls:'fitness-ai-media-status'}):undefined;
+  let destination:HTMLElement|undefined;
+  if(media?.prepared.images.length){
+    destination=resultBox.createDiv({cls:'fitness-ai-media-destination fitness-muted'});
+    decorativeIcon(destination,'folder','fitness-action-icon');
+    destination.createSpan({text:t('aiMediaDestination')+': '+media.prepared.exerciseFolder+'/attachments'});
+    destination.hidden=true;
+  }
+  function metric(parent:HTMLElement,icon:string,label:string):void{
+    const item=parent.createSpan({cls:'fitness-ai-summary-metric'});
+    decorativeIcon(item,icon,'fitness-action-icon');
+    item.createSpan({text:label});
+  }
   const choices=():MediaChoices=>{
     const mainImages=new Map<string,'keep'|'use'>();
     for(const [key,{control}] of mediaControls){const choice=control.choice();if(choice)mainImages.set(key,choice);}
@@ -157,18 +163,27 @@ export function renderAiReview(root:HTMLElement,t:ViewText,review:ImportReview,r
       const chosen=choices();
       const counts=media?previewMediaSelection(media.prepared,chosen):undefined;
       const summary=counts??summarizeImportPlan(planImport(review,chosen));
-      if(counts&&mediaStatus)
-        mediaStatus.setText(t('aiMediaSelected').replace('{count}',String(counts.images)).replace('{size}',mediaSize(counts.bytes)));
-      const parts:string[]=[];
-      if(review.exercises.length)parts.push(t('aiReviewCardTotals').replace('{new}',String(summary.creates)).replace('{updated}',String(summary.updates)).replace('{reused}',String(summary.reused)));
-      if(summary.program)parts.push(t('aiReviewSaveProgram'));
-      if(summary.report)parts.push(t('aiReviewSaveReport'));
-      if(!summary.writes)parts.push(t('aiReviewNoWrites'));
-      status.setText(parts.join(' · '));
+      status.empty();
+      if(mediaStatus){
+        mediaStatus.empty();mediaStatus.hidden=!counts?.images;
+        if(counts?.images){
+          metric(mediaStatus,'image',t('aiMediaSelectedShort').replace('{count}',String(counts.images)));
+          metric(mediaStatus,'hard-drive',mediaSize(counts.bytes,t));
+          mediaStatus.setAttribute('title',t('aiMediaBeforeDedup'));
+        }
+      }
+      if(destination)destination.hidden=!counts?.images;
+      if(summary.writes){
+        if(summary.creates)metric(status,'plus-circle',t('aiReviewNewCount').replace('{count}',String(summary.creates)));
+        if(summary.updates)metric(status,'file-pen',t('aiReviewUpdateCount').replace('{count}',String(summary.updates)));
+        if(summary.reused)metric(status,'link',t('aiReviewReuseCount').replace('{count}',String(summary.reused)));
+        if(summary.program)metric(status,'clipboard-list',t('aiReviewSaveProgram'));
+        if(summary.report)metric(status,'file-text',t('aiReviewSaveReport'));
+      }else metric(status,'info',t('aiReviewNoWrites'));
       resultBox.hidden=reportOnly;
       apply.disabled=summary.writes===0;
     }catch{
-      resultBox.hidden=false;status.setText(t('aiResolveChoices'));if(mediaStatus)mediaStatus.setText('');apply.disabled=true;
+      resultBox.hidden=false;status.setText(t('aiResolveChoices'));if(mediaStatus){mediaStatus.empty();mediaStatus.hidden=true;}if(destination)destination.hidden=true;apply.disabled=true;
     }
   }
   refresh();

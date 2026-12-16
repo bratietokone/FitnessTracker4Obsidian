@@ -1,4 +1,4 @@
-import { TFile, type App } from 'obsidian';
+import { Notice, TFile, type App } from 'obsidian';
 import type { ViewText } from '../../locales/view';
 import type { ExerciseReview } from '../../ai-exchange/review';
 import { reviewedAttachment, type PreparedMediaImport } from '../../ai-exchange/apply';
@@ -6,6 +6,8 @@ import { makeMediaThumbnail } from '../../ai-exchange/media-decoder';
 import { exerciseImage } from './exercise-content';
 import { identifier } from '../../domain/types';
 import { decorativeIcon } from './controls';
+import { matchesCurrentImage } from '../../ai-exchange/media-equality';
+import { AiImagePreview } from './ai-image-preview';
 
 export interface MediaReviewContext {app:App;prepared:PreparedMediaImport}
 type PreviewQueue=(task:()=>Promise<void>)=>Promise<void>;
@@ -13,8 +15,9 @@ export function createMediaPreviewQueue():PreviewQueue{
   let tail=Promise.resolve();
   return task=>{tail=tail.then(task,task);return tail;};
 }
-export function mediaSize(bytes:number):string{
-  return bytes>=1024*1024?(bytes/(1024*1024)).toFixed(1)+' MiB':(bytes/1024).toFixed(1)+' KiB';
+export function mediaSize(bytes:number,t:ViewText):string{
+  const large=bytes>=1024*1024;
+  return (bytes/(large?1024*1024:1024)).toFixed(1).replace('.',t('aiMediaDecimal'))+' '+t(large?'aiMediaMiB':'aiMediaKiB');
 }
 /** Encode only the generated static thumbnail, not the original attachment.
  * No object URL lifetime, external resource, or active Markdown rendering. */
@@ -35,18 +38,37 @@ export function renderMediaChoice(parent:HTMLElement,t:ViewText,context:MediaRev
   header.createSpan({text:t('aiMediaImages'),cls:'fitness-ai-review-label'});
   header.createSpan({text:String(Number(!!refs.mainImage)+refs.inlineImages.length),cls:'fitness-ai-review-count'});
   const body=details.createDiv({cls:'fitness-ai-media-body'});
-  const previews:{frame:HTMLElement;path:string;alt:string}[]=[];
-  function proposed(container:HTMLElement,path:string,caption:string,alt:string):void{
+  const previews:{frame:HTMLElement;path:string;alt:string;figure:HTMLElement}[]=[];
+  function imageButton(frame:HTMLElement,alt:string,caption:string,source:()=>Blob|string,loaded?:(img:HTMLImageElement)=>void):HTMLImageElement{
+    const button=frame.createEl('button',{cls:'fitness-ai-media-open',attr:{type:'button','aria-label':t('aiMediaEnlarge')+': '+caption,title:t('aiMediaEnlarge')}});
+    const img=button.createEl('img',{attr:{alt,loading:'eager'}});
+    if(loaded)img.addEventListener('load',()=>loaded(img),{once:true});
+    img.addEventListener('error',()=>{
+      if(!img.isConnected)return;
+      frame.empty();frame.createSpan({text:t('aiMediaPreviewUnavailable'),cls:'fitness-muted'});
+    },{once:true});
+    button.addEventListener('click',()=>{
+      if(!details.isConnected)return;
+      try{new AiImagePreview(context.app,t,details,source(),caption).open();}
+      catch(error){new Notice(t('aiMediaPreviewUnavailable')+': '+String(error));}
+    });
+    return img;
+  }
+  function proposed(container:HTMLElement,path:string,caption:string,alt:string):HTMLElement{
     const figure=container.createDiv({cls:'fitness-ai-media-figure'});
     figure.createEl('strong',{text:caption});
     const frame=figure.createDiv({cls:'fitness-ai-media-frame'});
     frame.createSpan({text:t('aiMediaPreviewPending'),cls:'fitness-muted'});
     const info=context.prepared.images.find(image=>image.name===path);
-    if(info)figure.createEl('p',{text:info.info.width+' × '+info.info.height+' · '+mediaSize(info.size)+(info.info.frames>1?' · '+t('aiMediaFrames').replace('{count}',String(info.info.frames)):''),cls:'fitness-muted'});
-    previews.push({frame,path,alt});
+    if(info)figure.createEl('p',{text:info.info.width+' × '+info.info.height+' · '+mediaSize(info.size,t)+(info.info.frames>1?' · '+t('aiMediaFrames').replace('{count}',String(info.info.frames)):''),cls:'fitness-muted'});
+    previews.push({frame,path,alt,figure});
+    return figure;
   }
   const radios:HTMLInputElement[]=[];
   let active=false,decision:'keep'|'use'=item.existing?'keep':'use';
+  let currentFile:TFile|undefined,checking=false,identical=false;
+  let mainFigure:HTMLElement|undefined,choiceField:HTMLFieldSetElement|undefined,sameNotice:HTMLElement|undefined;
+  function syncRadios():void{for(const radio of radios)radio.disabled=checking||identical||!active&&!options.imageOnly;}
   if(refs.mainImage){
     const grid=body.createDiv({cls:'fitness-ai-media-grid'});
     if(item.existing){
@@ -56,20 +78,34 @@ export function renderMediaChoice(parent:HTMLElement,t:ViewText,context:MediaRev
       const cardFile=refs.cardPath?context.app.vault.getAbstractFileByPath(refs.cardPath):null;
       const existing=cardFile instanceof TFile?exerciseImage(context.app,item.existing,cardFile):undefined;
       if(existing){
-        // Existing user-owned local image, not a path supplied by the AI.
-        const img=frame.createEl('img',{attr:{alt:item.title,loading:'lazy'}});
-        img.addEventListener('error',()=>{frame.empty();frame.createSpan({text:t('aiMediaPreviewUnavailable'),cls:'fitness-muted'});},{once:true});
+        currentFile=existing;
+        const meta=current.createEl('p',{text:mediaSize(existing.stat.size,t),cls:'fitness-muted'});
+        // The current image is a local user-owned resource, not an AI URL.
+        const img=imageButton(frame,item.title,t('aiMediaCurrent'),()=>{
+          if(context.app.vault.getAbstractFileByPath(existing.path)!==existing)throw new Error('Current image moved');
+          return context.app.vault.getResourcePath(existing);
+        },loaded=>meta.setText(loaded.naturalWidth+' × '+loaded.naturalHeight+' · '+mediaSize(existing.stat.size,t)));
+        img.loading='lazy';
         img.src=context.app.vault.getResourcePath(existing);
       }else frame.createSpan({text:t('exerciseNoImage'),cls:'fitness-muted'});
     }
-    proposed(grid,refs.mainImage,t('aiMediaProposed'),item.title);
+    mainFigure=proposed(grid,refs.mainImage,t('aiMediaProposed'),item.title);
+    const info=context.prepared.images.find(image=>image.name===refs.mainImage);
+    checking=!!currentFile&&currentFile.stat.size===info?.size;
+    sameNotice=body.createDiv({cls:'fitness-ai-identical',attr:{role:'status'}});
+    sameNotice.hidden=!checking;
+    decorativeIcon(sameNotice,'info','fitness-action-icon');
+    const sameText=sameNotice.createSpan({text:t('aiMediaComparing')});
+    sameText.addClass('fitness-ai-identical-text');
     const field=body.createEl('fieldset',{cls:'fitness-ai-image-options'});
+    choiceField=field;
     field.createEl('legend',{text:t('exerciseMainImage')});
+    const row=field.createDiv({cls:'fitness-ai-image-option-row'});
     const groupName=identifier('ai-image');
     for(const [value,key] of [['keep',item.existing?'aiMediaKeep':'aiMediaOmit'],['use','aiMediaUse']] as const){
-      const label=field.createEl('label',{cls:'fitness-ai-image-option'});
+      const label=row.createEl('label',{cls:'fitness-ai-image-option'});
       const radio=label.createEl('input',{type:'radio',cls:'fitness-ai-main-image-choice',attr:{name:groupName,value}});
-      radio.checked=decision===value;radio.disabled=!options.imageOnly;
+      radio.checked=decision===value;radio.disabled=checking||!options.imageOnly;
       label.createSpan({text:t(key)});
       radio.addEventListener('change',()=>{
         if(!radio.checked||radio.disabled)return;
@@ -95,17 +131,32 @@ export function renderMediaChoice(parent:HTMLElement,t:ViewText,context:MediaRev
     loading=true;
     try{
       await options.queue(async()=>{
+        if(checking&&currentFile&&refs.mainImage){
+          let same=false;
+          try{same=await matchesCurrentImage(context.app.vault,currentFile,reviewedAttachment(context.prepared,refs.mainImage).bytes);}catch{/* Cannot prove equality. */}
+          if(!visible())return;
+          checking=false;identical=same;
+          if(same){
+            decision='keep';
+            for(const radio of radios)radio.checked=radio.value==='keep';
+            if(mainFigure)mainFigure.hidden=true;
+            if(choiceField)choiceField.hidden=true;
+            if(sameNotice){sameNotice.hidden=false;sameNotice.querySelector('.fitness-ai-identical-text')?.setText(t('aiMediaIdentical'));}
+          }else if(sameNotice)sameNotice.hidden=true;
+          syncRadios();
+          changed(decision);
+        }
         while(next<previews.length&&visible()){
-          const {frame,path,alt}=previews[next];
+          const {frame,path,alt,figure}=previews[next];
+          if(figure.hidden){next++;continue;}
           try{
             const url=await thumbnailUrl(context,path,frame.ownerDocument);
             if(!visible())return;
             frame.empty();
-            const img=frame.createEl('img',{attr:{alt,loading:'eager'}});
-            img.addEventListener('error',()=>{
-              if(!img.isConnected)return;
-              frame.empty();frame.createSpan({text:t('aiMediaPreviewUnavailable'),cls:'fitness-muted'});
-            },{once:true});
+            const img=imageButton(frame,alt,alt||t('aiMediaProposed'),()=>{
+              const attachment=reviewedAttachment(context.prepared,path);
+              return new Blob([new Uint8Array(attachment.bytes).buffer],{type:attachment.info.mime});
+            });
             img.src=url;
           }catch{
             if(!visible())return;
@@ -120,7 +171,7 @@ export function renderMediaChoice(parent:HTMLElement,t:ViewText,context:MediaRev
   details.parentElement?.closest('details.fitness-ai-review-group')?.addEventListener('toggle',()=>{void load();});
   void Promise.resolve().then(load);
   return {
-    refresh(value){active=value;for(const radio of radios)radio.disabled=!value&&!options.imageOnly;},
+    refresh(value){active=value;syncRadios();},
     choice(){return active&&refs.mainImage?decision:undefined;}
   };
 }
