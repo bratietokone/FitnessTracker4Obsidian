@@ -1081,3 +1081,10 @@
   .fitness-secondary-page .fitness-ai-export-prompt textarea { min-height:64px; }
 }
 
+
+/* Description attachments reuse editor actions and native file selection. */
+.fitness-exercise-inline-actions { gap:6px; margin:4px 0; min-width:0; }
+.fitness-exercise-inline-actions .fitness-btn { margin:0; max-width:100%; min-width:0; white-space:normal; }
+.fitness-exercise-inline-upload[hidden],.fitness-exercise-inline-count[hidden] { display:none!important; }
+.fitness-exercise-inline-status { min-width:0; overflow-wrap:anywhere; }
+.fitness-exercise-inline-status p { margin:4px 0 0; font-size:.8rem; }

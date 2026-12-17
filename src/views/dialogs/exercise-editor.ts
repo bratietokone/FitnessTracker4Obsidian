@@ -1,4 +1,4 @@
-import { App, FuzzySuggestModal, Modal, Notice, TFile } from 'obsidian';
+import { App, Modal, Notice, TFile } from 'obsidian';
 import type { ExerciseCard } from '../../domain/exercise';
 import { readExerciseMarkdown } from '../../domain/exercise';
 import { imageExtension } from '../../domain/exercise-media';
@@ -7,14 +7,10 @@ import { identifier } from '../../domain/types';
 import type { ViewText } from '../../locales/view';
 import { actionButton, button, iconAction } from '../components/controls';
 import { exerciseImage, localImage } from '../components/exercise-content';
+import { ImagePicker } from '../components/exercise-image-picker';
+import { attachInlineImageControls } from '../components/exercise-inline-images';
 
 type Suggestions={category:string[];muscle:string[];equipment:string[]};
-class ImagePicker extends FuzzySuggestModal<TFile> {
-  constructor(app:App,private readonly picked:(file:TFile)=>void){super(app);}
-  getItems():TFile[]{return this.app.vault.getFiles().filter(file=>Boolean(imageExtension(file.name)));}
-  getItemText(file:TFile):string{return file.path;}
-  onChooseItem(file:TFile):void{this.picked(file);}
-}
 
 function textInput(parent:HTMLElement,label:string,value:string,suggestions:string[]=[],multiline=false):HTMLInputElement|HTMLTextAreaElement {
   const field=parent.createEl('label',{cls:'fitness-field'});
@@ -74,9 +70,10 @@ export async function openExerciseEditor(app:App,repo:FitnessRepository,t:ViewTe
     if(!current||current.id!==existing.exercise.id)throw new Error('Exercise ID mismatch');
     card=current;
   }
-  let closed=false;
+  let closed=false,saving=false;
+  let disposeInline=()=>{};
   const modal=new class extends Modal {
-    onClose():void {closed=true;this.contentEl.empty();}
+    onClose():void {closed=true;disposeInline();this.contentEl.empty();}
   }(app);
   modal.modalEl.addClass('fitness-editor-dialog','fitness-exercise-editor');
   modal.setTitle(t(existing?'exerciseEditCard':'addExercise'));
@@ -104,16 +101,19 @@ export async function openExerciseEditor(app:App,repo:FitnessRepository,t:ViewTe
   }
   const imageActions=imagePanel.createDiv({cls:'fitness-row fitness-exercise-image-actions'});
   actionButton(imageActions,t('exerciseChooseImage'),'image',()=>{
-    const picker=new ImagePicker(app,file=>{if(closed)return;pending=undefined;upload.value='';image='[['+file.path+']]';showImage();});
+    if(saving||closed)return;
+    const picker=new ImagePicker(app,file=>{if(closed||saving)return;pending=undefined;upload.value='';image='[['+file.path+']]';showImage();});
     picker.setPlaceholder(t('exerciseChooseImage'));picker.open();
   },'fitness-exercise-choose-image');
   actionButton(imageActions,t('exerciseUnlinkImage'),'x',()=>{
+    if(saving||closed)return;
     pending=undefined;upload.value='';image='';showImage();
   },'fitness-exercise-unlink-image');
   const uploadLabel=imagePanel.createEl('label',{cls:'fitness-field'});
   uploadLabel.createSpan({text:t('exerciseUploadImage'),cls:'fitness-field-caption'});
   const upload=uploadLabel.createEl('input',{type:'file',cls:'fitness-exercise-upload',attr:{accept:'.png,.jpg,.jpeg,.webp,.gif,.avif,.bmp,.svg'}});
   upload.addEventListener('change',()=>{
+    if(saving||closed)return;
     const selected=upload.files?.[0];
     if(!selected)return;
     if(!imageExtension(selected.name)){new Notice(t('exerciseInvalidImage'));upload.value='';return;}
@@ -122,31 +122,55 @@ export async function openExerciseEditor(app:App,repo:FitnessRepository,t:ViewTe
   imagePanel.createEl('p',{text:t('exerciseImageHint'),cls:'fitness-muted'});
   showImage();
   const description=root.createDiv({cls:'fitness-panel'});
-  const body=textInput(description,t('exerciseDescription')+' (Markdown)',card.body,[],true);
+  const body=textInput(description,t('exerciseDescription')+' (Markdown)',card.body,[],true) as HTMLTextAreaElement;
   body.addClass('fitness-exercise-editor-description');
+  const toolbar=description.createDiv({cls:'fitness-row fitness-exercise-inline-actions'});
+  const inlineStatus=description.createDiv({cls:'fitness-exercise-inline-status'});
   const actions=root.createDiv({cls:'fitness-row fitness-dialog-actions'});
-  let saving=false;
+  const inline=attachInlineImageControls(app,repo,t,folder,body,toolbar,inlineStatus,()=>!closed,()=>{
+    save.disabled=saving||inline.busy;
+  });
+  disposeInline=inline.dispose;
   const save=button(actions,t('exerciseSaveCard'),async()=>{
-    if(saving||closed)return;
+    if(saving||closed||inline.busy)return;
     if(!title.value.trim()){title.focus();new Notice(t('exerciseNameRequired'));return;}
-    saving=true;save.disabled=true;
+    // Validate every pending reference before any vault write.
+    const originalBody=body.value,selection=inline.prepare(originalBody);
+    saving=true;save.disabled=true;inline.setLocked(true);body.readOnly=true;
+    const written:string[]=[];
     try{
       if(repo.getFolder('exercisesFolder')!==folder)throw new Error('Exercise storage folder changed');
       if(existing){
         repo.assertFileInFolder(existing.file,'exercisesFolder');
         if(await app.vault.read(existing.file)!==expected)throw new Error('Exercise changed since it was opened; reopen and review before saving');
       }
+      if(closed)return;
+      const resolved=await inline.persist(originalBody,selection);
+      written.push(...resolved.created);
+      if(closed)throw new Error(t('exerciseInlineClosed'));
+      if(resolved.body!==originalBody){
+        // Keep resolved links in the editor even if the later note save fails.
+        body.value=resolved.body;inline.refresh();
+      }
       if(pending){
-        const attachment=await repo.addExerciseImage(pending.name,await pending.arrayBuffer(),folder);
+        const bytes=await pending.arrayBuffer();
+        if(closed)throw new Error(t('exerciseInlineClosed'));
+        const attachment=await repo.addExerciseImage(pending.name,bytes,folder);
+        written.push(attachment.path);
         image='[['+attachment.path+']]';pending=undefined;upload.value='';showImage();
       }
+      if(closed)throw new Error(t('exerciseInlineClosed'));
       const draft:ExerciseCard={id:card.id,title:title.value.trim(),aliases:aliases(),category:category.value.trim()||undefined,
         primaryMuscles:primary(),secondaryMuscles:secondary(),equipment:equipment(),image,
         body:body.value===card.body.replace(/\r\n/g,'\n')?card.body:body.value};
       if(existing&&expected!==undefined)await repo.updateExercise(draft,existing.file,expected);
       else await repo.createExercise(draft);
+      written.length=0;
       modal.close();await redraw(draft.id);
-    }finally{saving=false;save.disabled=false;}
+    }catch(error){
+      if(written.length)throw new Error(t('exerciseInlineRetained')+' '+written.join(', ')+'; '+String(error));
+      throw error;
+    }finally{saving=false;body.readOnly=false;inline.setLocked(false);save.disabled=inline.busy;}
   },'fitness-primary fitness-exercise-save');
   button(actions,t('cancel'),()=>{if(!saving)modal.close();});
   modal.open();title.focus();

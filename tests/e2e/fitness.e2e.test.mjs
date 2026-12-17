@@ -1373,6 +1373,77 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
     expect(result).toEqual({created:true,edited:true,deleted:true,attachmentRetained:true,trashed:true});
   });
 
+  it('inserts existing and staged images into exercise descriptions and writes only on save',async()=>{
+    const result=await run(async ({app,lib:{waitUntil}})=>{
+      const plugin=app.plugins.plugins['fitness-tracker'];
+      const dirs={programsFolder:'E2E-inline/programs',resultsFolder:'E2E-inline/results',exercisesFolder:'E2E-inline/exercises'};
+      for(const path of ['E2E-inline',dirs.programsFolder,dirs.resultsFolder,dirs.exercisesFolder,'E2E-inline/shared'])await app.vault.createFolder(path);
+      const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+      const png=bytes('iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAEElEQVR4nGP8zwAFTDAGAwATKQED8NgHhAAAAABJRU5ErkJggg==');
+      const gif=bytes('R0lGODlhAwACAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAAwACAAAIBgABCBwYEAAh+QQBCgABACwAAAAAAwACAIEAAP8AAAAAAAAAAAAIBgABCBwYEAA7');
+      const shared=await app.vault.createBinary('E2E-inline/shared/local.png',png.buffer);
+      Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:'',libraryPageSize:25});
+      await plugin.saveSettings();await plugin.openFitnessView();
+      const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0].view;
+      await view.refresh();
+      const pane=view.containerEl.querySelector('.fitness-root');
+      const tab=[...pane.querySelectorAll('.fitness-tabs button')].find(b=>b.textContent.trim()==='Exercises');
+      if(!tab.getClientRects().length)pane.querySelector('.fitness-tab-more').click();
+      tab.click();
+      const q=selector=>pane.querySelector(selector);
+      const modal=()=>document.querySelector('.fitness-exercise-editor');
+      const body=()=>modal().querySelector('.fitness-exercise-editor-description');
+      const fill=(el,value)=>{el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));};
+      const attachments=()=>app.vault.getFiles().filter(f=>f.path.startsWith(dirs.exercisesFolder+'/attachments/'));
+      const open=async()=>{
+        await waitUntil({message:'Add exercise missing',predicate:()=>!!q('.fitness-library-add')});
+        q('.fitness-library-add').click();
+        await waitUntil({message:'Exercise editor missing',predicate:()=>!!bodySafe()});
+      };
+      const bodySafe=()=>modal()?.querySelector('.fitness-exercise-editor-description');
+      const stage=async(filename)=>{
+        const upload=modal().querySelector('.fitness-exercise-inline-upload'),data=new DataTransfer();
+        const previous=body().value;
+        data.items.add(new File([gif],filename,{type:'image/gif'}));
+        upload.files=data.files;upload.dispatchEvent(new Event('change',{bubbles:true}));
+        await waitUntil({message:'Inline upload did not finish',predicate:()=>body().value!==previous&&body().value.includes('fitness-pending-image:')&&!modal().querySelector('.fitness-exercise-save').disabled});
+      };
+      await open();
+      fill(modal().querySelector('.fitness-exercise-editor-name'),'Cancelled draft');
+      await stage('cancel.gif');
+      const noWriteBeforeCancel=attachments().length===0;
+      [...modal().querySelectorAll('button')].find(b=>b.textContent.trim()==='Cancel').click();
+      await waitUntil({message:'Cancelled editor still open',predicate:()=>!modal()});
+      const cancelled=attachments().length===0&&!app.vault.getMarkdownFiles().some(f=>f.path.startsWith(dirs.exercisesFolder+'/'));
+      await open();
+      fill(modal().querySelector('.fitness-exercise-editor-name'),'Inline image fixture');
+      fill(body(),'BeforeAfter');body().setSelectionRange(6,6);
+      modal().querySelector('.fitness-exercise-inline-choose').click();
+      await waitUntil({message:'Vault image picker missing',predicate:()=>!!document.querySelector('.prompt input')});
+      const search=document.querySelector('.prompt input');fill(search,shared.path);
+      await waitUntil({message:'Local image not found',predicate:()=>[...document.querySelectorAll('.prompt .suggestion-item')].some(item=>item.textContent.includes(shared.path))});
+      [...document.querySelectorAll('.prompt .suggestion-item')].find(item=>item.textContent.includes(shared.path)).click();
+      const localInserted=body().value==='Before\n\n![['+shared.path+']]\n\nAfter';
+      const original=body().value;
+      body().setSelectionRange(body().value.length,body().value.length);
+      await stage('removed.gif');
+      fill(body(),original);
+      const removed=attachments().length===0&&modal().querySelector('.fitness-exercise-inline-count').hidden;
+      body().setSelectionRange(body().value.length,body().value.length);
+      await stage('motion.gif');await stage('copy.gif');
+      const staged=attachments().length===0&&modal().querySelector('.fitness-exercise-inline-count').textContent.includes('2');
+      modal().querySelector('.fitness-exercise-save').click();
+      await waitUntil({message:'Inline exercise not saved',predicate:()=>!modal()&&!!q('.fitness-library-edit')});
+      const card=app.vault.getMarkdownFiles().find(f=>f.path.startsWith(dirs.exercisesFolder+'/'));
+      const saved=await app.vault.read(card),files=attachments();
+      const binary=files.length===1&&new Uint8Array(await app.vault.readBinary(files[0])).every((v,i)=>v===gif[i])&&files[0].stat.size===gif.length;
+      const correctLinks=files.length===1&&saved.includes('![['+files[0].path+'|motion.gif]]')&&saved.includes('![['+files[0].path+'|copy.gif]]')&&saved.includes(original)&&!saved.includes('fitness-pending-image:')&&!saved.includes('removed.gif');
+      const localUnchanged=new Uint8Array(await app.vault.readBinary(shared)).every((v,i)=>v===png[i])&&shared.stat.size===png.length;
+      return {noWriteBeforeCancel,cancelled,localInserted,removed,staged,binary,correctLinks,localUnchanged};
+    });
+    expect(result).toEqual({noWriteBeforeCancel:true,cancelled:true,localInserted:true,removed:true,staged:true,binary:true,correctLinks:true,localUnchanged:true});
+  },60000);
+
   it('links shared library exercises to programs and snapshots current titles without rewriting history',async()=>{
     const result=await run(async ({app,lib:{waitUntil}})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];
