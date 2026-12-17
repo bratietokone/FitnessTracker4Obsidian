@@ -60,12 +60,14 @@ export class AiExportPanel {
     const inventory=footer.createDiv({cls:'fitness-ai-inventory fitness-ai-export-inventory'});
     let mediaInfo:HTMLElement|undefined;
     const actions=footer.createDiv({cls:'fitness-row fitness-ai-export-actions'});
-    const checkbox=(parent:HTMLElement,label:string,checked:boolean,change:(value:boolean)=>void,disabled=false,icon?:string)=>{
-      const row=parent.createEl('label',{cls:'fitness-checkbox'+(icon?' fitness-ai-export-primary':'')});
+    const checkbox=(parent:HTMLElement,label:string,checked:boolean,change:(value:boolean)=>void,disabled=false,icon?:string,requiredNote?:string)=>{
+      const row=parent.createEl('label',{cls:'fitness-checkbox'+(icon?' fitness-ai-export-primary':'')+(requiredNote?' is-required':'')});
       const input=row.createEl('input',{type:'checkbox'});input.checked=checked;input.disabled=disabled;
       if(icon){
         decorativeIcon(row,icon,'fitness-action-icon');
-        row.createEl('strong',{text:label,cls:'fitness-ai-export-title'});
+        const title=row.createSpan({cls:'fitness-ai-export-title'});
+        title.createEl('strong',{text:label});
+        if(requiredNote)title.createSpan({text:requiredNote,cls:'fitness-ai-export-required-note'});
       }else row.createSpan({text:label});
       input.addEventListener('change',()=>change(input.checked));
       return input;
@@ -144,8 +146,9 @@ export class AiExportPanel {
       const programSection=group.createDiv({cls:'fitness-ai-export-section'});
       const programRequired=this.task==='update';
       const programRow=programSection.createDiv({cls:'fitness-ai-export-program-row'});
-      const programCheck=checkbox(programRow,t(programRequired?'aiRequiredProgram':'aiExportProgramTitle'),selection.program,checked=>{selection.program=checked;drawOptions();},this.exporting||programRequired||!programs.length,'clipboard-list');
+      const programCheck=checkbox(programRow,t('aiExportProgramTitle'),selection.program,checked=>{selection.program=checked;drawOptions();},this.exporting||programRequired||!programs.length,'clipboard-list',programRequired?t('aiExportRequired'):undefined);
       programCheck.addClass('fitness-ai-program-check');
+      if(programRequired)programCheck.setAttribute('aria-label',t('aiRequiredProgram'));
       if(selection.program){
         const select=labeledSelect(programRow,t('choose'),[{value:'',label:t('choose')},...programs.map(p=>({value:p.id,label:p.title}))],this.programId,value=>{this.programId=value;drawInventory();});
         select.parentElement?.addClass('fitness-ai-export-captionless');
@@ -205,7 +208,7 @@ export class AiExportPanel {
       const details=inventory.createEl('details');details.open=wasOpen;
       const summary=details.createEl('summary',{cls:'fitness-ai-review-summary'});
       decorativeIcon(summary,'file-archive','fitness-action-icon');
-      summary.createSpan({text:t('aiExportArchiveContents'),cls:'fitness-ai-review-label'});
+      summary.createSpan({text:t('aiExportArchiveContents').replace('{count}',String(files.length)),cls:'fitness-ai-review-label'});
       const list=details.createEl('ul',{cls:'fitness-ai-export-files'});
       for(const name of files){
         const entry=list.createEl('li');

@@ -1010,12 +1010,24 @@
 .fitness-ai-options .fitness-ai-export-section .fitness-checkbox { margin:0; gap:8px; cursor:pointer; }
 .fitness-ai-export-section .fitness-checkbox:has(input:disabled) { color:var(--text-muted); cursor:default; }
 .fitness-ai-export-section input[type="checkbox"] { flex:none; margin:0; }
+.fitness-ai-export-group { --fitness-export-check-size:var(--checkbox-size,16px); --fitness-export-check-gap:8px; }
 .fitness-ai-export-primary { min-width:0; }
-.fitness-ai-export-primary > .fitness-ai-export-title { flex:1; min-width:0; font-size:.9rem; font-weight:600; }
+.fitness-ai-export-primary > .fitness-ai-export-title { display:flex; flex:1; flex-wrap:wrap; align-items:baseline; gap:2px 6px; min-width:0; font-size:.9rem; }
 .fitness-ai-export-title { color:inherit; }
+.fitness-ai-export-title strong { font-weight:600; }
 .fitness-ai-export-primary > .fitness-action-icon { align-self:center; }
-.fitness-ai-export-primary input { margin-inline-start:0; }
-.fitness-ai-export-section .fitness-ai-dependent { padding-inline-start:24px; }
+.fitness-ai-export-primary input { margin-inline-start:0; inline-size:var(--fitness-export-check-size); }
+.fitness-ai-export-library-row .fitness-ai-export-title::before { content:''; flex:0 0 var(--fitness-export-check-size); }
+.fitness-ai-export-section .fitness-ai-dependent { padding-inline-start:calc(var(--fitness-export-check-size) + var(--fitness-export-check-gap)); }
+/* Only the mandatory inclusion checkbox is disabled; the program name and
+   actual program selector remain ordinary, readable form controls. */
+.fitness-ai-export-section .fitness-ai-export-primary.is-required:has(input:disabled) { color:var(--text-normal); }
+.fitness-ai-export-required-note { color:var(--text-muted); font-weight:400; font-size:.76rem; }
+.fitness-ai-export-primary.is-required input[type="checkbox"]:disabled {
+  --checkbox-color:var(--text-muted); --checkbox-color-hover:var(--text-muted);
+  accent-color:var(--text-muted); background-color:var(--text-muted);
+  border-color:var(--text-muted); opacity:.7;
+}
 .fitness-secondary-page .fitness-ai-export-library-row > .fitness-field,
 .fitness-ai-export-program-row:has(> .fitness-field) {
   display:grid; grid-template-columns:minmax(0,1fr) minmax(0,44%); align-items:center;
@@ -1043,8 +1055,10 @@
 .fitness-ai-export-inventory { display:contents; }
 .fitness-ai-export-summary { grid-column:1/-1; color:var(--text-normal); padding:0 0 3px; }
 .fitness-ai-export-inventory > details { min-width:0; color:var(--text-muted); }
-.fitness-ai-export-inventory summary.fitness-ai-review-summary { min-height:36px; gap:7px; padding:4px 0; }
+.fitness-ai-export-inventory summary.fitness-ai-review-summary { min-height:36px; gap:7px; padding:4px 0; width:fit-content; max-width:100%; }
+.fitness-ai-export-inventory summary .fitness-ai-review-label { flex:0 1 auto; }
 .fitness-ai-export-inventory summary .fitness-action-icon { display:flex; margin:0; }
+.fitness-ai-export-inventory summary.fitness-ai-review-summary::after { order:-1; margin-inline:2px 3px; }
 .fitness-ai-export-inventory details[open] > summary::after { transform:rotate(45deg); }
 .fitness-ai-inventory ul.fitness-ai-export-files { list-style:none; margin:0; padding:3px 0 5px 23px; }
 .fitness-ai-export-files li { display:flex; align-items:center; gap:7px; padding:3px 0; overflow-wrap:anywhere; min-width:0; }
@@ -1055,8 +1069,8 @@
   .fitness-secondary-page .fitness-ai-export-library-row > .fitness-field,
   .fitness-ai-export-program-row:has(> .fitness-field),
   .fitness-ai-export-profile-row { grid-template-columns:minmax(0,1fr); gap:4px; }
-  .fitness-ai-export-section .fitness-ai-dependent { padding-inline-start:16px; }
-  .fitness-ai-export-program-row > .fitness-field { padding-inline-start:16px; }
+  .fitness-ai-export-section .fitness-ai-dependent,
+  .fitness-ai-export-program-row > .fitness-field { padding-inline-start:calc(var(--fitness-export-check-size) + var(--fitness-export-check-gap)); }
   .fitness-ai-export-media-info { flex:1 1 100%; }
   .fitness-ai-export-media-status,.fitness-ai-export-media-omitted { justify-content:flex-start; text-align:start; min-height:0; }
   .fitness-ai-export-footer { grid-template-columns:minmax(0,1fr); }

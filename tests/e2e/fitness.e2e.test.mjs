@@ -635,6 +635,11 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
             const columns=getComputedStyle(row).gridTemplateColumns.split(/\s+/).length;
             const flat=getComputedStyle(group).backgroundColor==='rgba(0, 0, 0, 0)'&&getComputedStyle(group).borderTopWidth==='0px';
             const checkFirst=[...group.querySelectorAll('.fitness-ai-export-primary')].every(label=>label.firstElementChild?.matches('input[type="checkbox"]'));
+            const primaryIcons=[...group.querySelectorAll('.fitness-ai-export-primary > .fitness-action-icon,.fitness-ai-export-library-row .fitness-ai-export-title > .fitness-action-icon')];
+            if(primaryIcons.length!==4||primaryIcons.some(icon=>Math.abs(icon.getBoundingClientRect().left-primaryIcons[0].getBoundingClientRect().left)>2))
+              throw Error('Export section icons are not aligned');
+            const archiveSummary=pane.querySelector('.fitness-ai-inventory summary');
+            if(getComputedStyle(archiveSummary,'::after').order!=='-1')throw Error('Archive disclosure arrow should precede its label');
             const compactSelects=[...pane.querySelectorAll('.fitness-ai-export-compact select')].every(select=>getComputedStyle(select).borderTopWidth==='0px');
             if(!flat||!checkFirst||!compactSelects||columns!==(wide?2:1)||group.scrollWidth>group.clientWidth+1||footer.scrollWidth>footer.clientWidth+1)
               throw Error('Export design differs from shared compact controls at '+pane.clientWidth);
@@ -646,7 +651,11 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         const selects=[...root().querySelectorAll('select')];
         selects[0].value='update';selects[0].dispatchEvent(new Event('change',{bubbles:true}));
         const requiredProgram=root().querySelector('.fitness-ai-program-check');
-        if(!requiredProgram.checked||!requiredProgram.disabled||!requiredProgram.closest('label').textContent.includes('(required)'))throw Error('Required program not indicated');
+        const requiredLabel=requiredProgram.closest('label');
+        const requiredNote=requiredLabel.querySelector('.fitness-ai-export-required-note');
+        if(!requiredProgram.checked||!requiredProgram.disabled||requiredProgram.getAttribute('aria-label')!=='Selected program (required)'||requiredNote?.textContent!=='Required'||
+          requiredLabel.querySelector('strong')?.textContent!=='Selected program'||getComputedStyle(requiredNote).fontWeight!=='400')
+          throw Error('Required program not indicated separately');
         const programRow=root().querySelector('.fitness-ai-export-program-row');
         if(!programRow?.querySelector('select[aria-label]')||!programRow.querySelector('.fitness-ai-export-captionless'))
           throw Error('Program selector should share the row and retain an accessible label');
@@ -789,7 +798,8 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
           const inventory=root().querySelector('.fitness-ai-inventory details');
           inventory.open=true;
           const listed=[...inventory.querySelectorAll('li')].map(li=>li.textContent);
-          if(listed.length!==6||!listed.includes('attachments/image-0001.png')||!listed.includes('attachments/image-0002.gif'))throw Error('Prepared files not listed');
+          if(listed.length!==6||!listed.includes('attachments/image-0001.png')||!listed.includes('attachments/image-0002.gif')||
+            inventory.querySelector('summary').textContent.trim()!=='Archive contents (6)')throw Error('Prepared files or total not listed');
         }else if(images().checked||status()||root().querySelector('.fitness-ai-export-summary').textContent.includes('Images:'))throw Error('Text-only export should not prepare image files');
         const before=button();before.click();
         await waitUntil({message:'Media export did not finish',predicate:()=>!!button()&&button()!==before&&!button().disabled});
