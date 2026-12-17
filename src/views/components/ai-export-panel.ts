@@ -5,6 +5,7 @@ import { buildContextPackage } from '../../ai-exchange/package';
 import { prepareVaultMediaPreview, type VaultMediaPreview } from '../../ai-exchange/vault-media-export';
 import { browserMediaVerifier } from '../../ai-exchange/media-decoder';
 import { mediaSize } from './media-display';
+import { summaryMetric } from './ai-summary';
 import { taskDefaults, type ContextSelection, type HistoryPeriod, type LibraryLevel } from '../../ai-exchange/task-profiles';
 import type { AiTask } from '../../ai-exchange/response';
 import { localDateKey, type AiContext } from '../../domain/types';
@@ -52,16 +53,23 @@ export class AiExportPanel {
     const taskHint=panel.createEl('p',{cls:'fitness-muted fitness-ai-task-hint'});
     const options=panel.createDiv({cls:'fitness-ai-options'});
     const prompt=field(panel,t('aiExtraPrompt'),this.prompt,v=>{this.prompt=v;},true);
-    prompt.setAttribute('aria-label',t('aiExtraPrompt'));prompt.placeholder=t('aiExtraPromptHint');
-    const inventory=panel.createDiv({cls:'fitness-ai-inventory'});
-    const checkbox=(parent:HTMLElement,label:string,checked:boolean,change:(value:boolean)=>void,disabled=false)=>{
-      const row=parent.createEl('label',{cls:'fitness-checkbox'});
+    prompt.parentElement?.addClass('fitness-ai-export-prompt');
+    prompt.setAttribute('aria-label',t('aiExtraPrompt'));prompt.setAttribute('rows','2');prompt.placeholder=t('aiExtraPromptHint');
+    const inventory=panel.createDiv({cls:'fitness-ai-inventory fitness-ai-export-inventory'});
+    let mediaInfo:HTMLElement|undefined;
+    const actions=panel.createDiv({cls:'fitness-row fitness-ai-export-actions'});
+    const checkbox=(parent:HTMLElement,label:string,checked:boolean,change:(value:boolean)=>void,disabled=false,icon?:string)=>{
+      const row=parent.createEl('label',{cls:'fitness-checkbox'+(icon?' fitness-ai-export-primary':'')});
+      if(icon){
+        decorativeIcon(row,icon,'fitness-action-icon');
+        row.createEl('strong',{text:label,cls:'fitness-ai-export-title'});
+      }
       const input=row.createEl('input',{type:'checkbox'});input.checked=checked;input.disabled=disabled;
-      row.appendText(' '+label);
+      if(!icon)row.createSpan({text:label});
       input.addEventListener('change',()=>change(input.checked));
       return input;
     };
-    const exportButton=actionButton(panel,t('exportAi'),'download',async()=>{
+    const exportButton=actionButton(actions,t('exportAi'),'download',async()=>{
       if(this.exporting||mediaPending||includeImages&&!preview)return;
       const chosenMedia=includeImages?preview:undefined;
       this.exporting=true;
@@ -106,33 +114,44 @@ export class AiExportPanel {
       const selection=this.selection;
       taskHint.setText(t('aiTaskHint'+this.task));
       options.createEl('h4',{text:t('aiContextContents'),cls:'fitness-ai-section-heading'});
-      const consent=options.createDiv({cls:'fitness-ai-consent fitness-ai-flat-group'});
+      const group=options.createDiv({cls:'fitness-ai-consent fitness-ai-export-group'});
+      const consent=group.createDiv({cls:'fitness-ai-export-section'});
       const p=checkbox(consent,t('aiTrainingProfile'),selection.profile,checked=>{
         selection.profile=checked;if(!checked)selection.health=false;
         h.checked=selection.health;h.disabled=this.exporting||!checked;drawInventory();
-      },this.exporting);
+      },this.exporting,'user-round');
       const h=checkbox(consent.createDiv({cls:'fitness-ai-dependent'}),t('includeHealth'),selection.health,checked=>{selection.health=checked;},this.exporting||!selection.profile);
       p.classList.add('fitness-ai-profile');h.classList.add('fitness-ai-health');
-      const libraryRow=options.createDiv({cls:'fitness-ai-inline-field'});
+      const librarySection=group.createDiv({cls:'fitness-ai-export-section'});
+      const libraryRow=librarySection.createDiv({cls:'fitness-ai-export-library-row'});
       const library=labeledSelect(libraryRow,t('aiLibraryLevel'),[
         {value:'none',label:t('aiLibraryNone')},{value:'short',label:t('aiLibraryShort')},{value:'full',label:t('aiLibraryFull')}
       ],selection.library,value=>{selection.library=value as LibraryLevel;if(selection.library==='none')includeImages=false;restartMedia();});
       library.disabled=this.exporting;
-      const images=checkbox(options.createDiv({cls:'fitness-ai-dependent fitness-ai-export-media'}),t('aiExportIncludeImages'),includeImages,checked=>{
+      const libraryCaption=library.parentElement?.querySelector('.fitness-field-caption');
+      if(libraryCaption){
+        libraryCaption.empty();libraryCaption.addClass('fitness-ai-export-title');
+        decorativeIcon(libraryCaption,'library-big','fitness-action-icon');
+        libraryCaption.createEl('strong',{text:t('aiExportLibraryTitle')});
+      }
+      const imageRow=librarySection.createDiv({cls:'fitness-ai-dependent fitness-ai-export-media'});
+      const images=checkbox(imageRow,t('aiExportIncludeImages'),includeImages,checked=>{
         includeImages=checked&&selection.library!=='none';restartMedia();
       },this.exporting||selection.library==='none');
       images.addClass('fitness-ai-export-images');
-      const data=options.createDiv({cls:'fitness-ai-flat-group'});
+      mediaInfo=imageRow.createDiv({cls:'fitness-ai-export-media-info'});
+      const programSection=group.createDiv({cls:'fitness-ai-export-section'});
       const programRequired=this.task==='update';
-      const programCheck=checkbox(data,t(programRequired?'aiRequiredProgram':'aiIncludeProgram'),selection.program,checked=>{selection.program=checked;drawOptions();},this.exporting||programRequired||!programs.length);
+      const programCheck=checkbox(programSection,t(programRequired?'aiRequiredProgram':'aiExportProgramTitle'),selection.program,checked=>{selection.program=checked;drawOptions();},this.exporting||programRequired||!programs.length,'clipboard-list');
       programCheck.addClass('fitness-ai-program-check');
       if(selection.program){
-        const select=labeledSelect(data.createDiv({cls:'fitness-ai-dependent'}),t('choose'),[{value:'',label:t('choose')},...programs.map(p=>({value:p.id,label:p.title}))],this.programId,value=>{this.programId=value;drawInventory();});
+        const select=labeledSelect(programSection.createDiv({cls:'fitness-ai-dependent'}),t('choose'),[{value:'',label:t('choose')},...programs.map(p=>({value:p.id,label:p.title}))],this.programId,value=>{this.programId=value;drawInventory();});
         select.disabled=this.exporting;
       }
-      checkbox(data,t('aiIncludeHistory'),selection.history,checked=>{selection.history=checked;drawOptions();},this.exporting);
+      const historySection=group.createDiv({cls:'fitness-ai-export-section'});
+      checkbox(historySection,t('aiExportHistoryTitle'),selection.history,checked=>{selection.history=checked;drawOptions();},this.exporting,'history');
       if(selection.history){
-        const pair=data.createDiv({cls:'fitness-ai-pair fitness-ai-dependent'});
+        const pair=historySection.createDiv({cls:'fitness-ai-pair fitness-ai-dependent'});
         const period=labeledSelect(pair,t('aiHistoryPeriod'),(['7','30','90','all'] as const).map(value=>({value,label:t(value==='all'?'periodAll':'period'+value)})),selection.historyPeriod,value=>{selection.historyPeriod=value as HistoryPeriod;});
         const scope=labeledSelect(pair,t('aiHistoryScope'),[{value:'',label:t('allPrograms')},...programs.map(p=>({value:p.id,label:p.title}))],selection.historyProgramId??'',value=>{selection.historyProgramId=value||undefined;});
         period.disabled=scope.disabled=this.exporting;
@@ -146,23 +165,43 @@ export class AiExportPanel {
       const files=['ai-request.md','format-spec.md','example-response.md',
         ...(selection.profile?['ai-context.md']:[]),...(selection.library!=='none'?['exercise-library.md']:[]),
         ...(selection.program?['current-program.md']:[]),...(selection.history?['training-results.md']:[])];
-      if(includeImages){
-        const info=inventory.createDiv({cls:'fitness-ai-export-media-status',attr:{role:'status','aria-live':'polite'}});
-        decorativeIcon(info,'image','fitness-action-icon');
-        const text=info.createDiv();
-        if(mediaPending)text.setText(t('aiExportMediaPreparing'));
-        else if(mediaFailed)text.setText(t('aiExportMediaFailed'));
-        else if(preview){
-          text.createSpan({text:t('aiExportMediaCount').replace('{count}',String(preview.media.attachments.length)).replace('{size}',mediaSize(preview.media.bytes,t))});
-          text.createSpan({text:t('aiExportMediaOmitted').replace('{count}',String(preview.media.omitted)),cls:'fitness-muted'});
-          files.push(...preview.media.attachments.map(file=>file.name));
+      const documentCount=files.length;
+      const media=includeImages?preview?.media:undefined;
+      if(mediaInfo){
+        mediaInfo.empty();mediaInfo.hidden=!includeImages;
+        if(includeImages){
+          const status=mediaInfo.createDiv({cls:'fitness-ai-export-media-status',attr:{role:'status','aria-live':'polite'}});
+          if(mediaPending)status.setText(t('aiExportMediaPreparing'));
+          else if(mediaFailed){
+            decorativeIcon(status,'alert-circle','fitness-action-icon');
+            status.createSpan({text:t('aiExportMediaFailed')});
+          }else if(media){
+            status.createSpan({text:t('aiExportMediaCount').replace('{count}',String(media.attachments.length)).replace('{size}',mediaSize(media.bytes,t))});
+            if(media.omitted){
+              const omitted=status.createDiv({cls:'fitness-ai-export-media-omitted'});
+              decorativeIcon(omitted,'info','fitness-action-icon');
+              omitted.createSpan({text:t('aiExportMediaOmitted').replace('{count}',String(media.omitted))});
+            }
+          }
         }
       }
+      const totals=inventory.createDiv({cls:'fitness-ai-totals fitness-ai-export-summary'});
+      summaryMetric(totals,'files',t('aiExportDocumentCount'),String(documentCount));
+      if(media){
+        summaryMetric(totals,'image',t('aiMediaSelectedShort'),String(media.attachments.length));
+        summaryMetric(totals,'hard-drive','{count}',mediaSize(media.bytes,t));
+        files.push(...media.attachments.map(file=>file.name));
+      }
       const details=inventory.createEl('details');details.open=wasOpen;
-      const summary=details.createEl('summary');
+      const summary=details.createEl('summary',{cls:'fitness-ai-review-summary'});
       decorativeIcon(summary,'file-archive','fitness-action-icon');
-      summary.createSpan({text:t('aiPackageContents').replace('{count}',String(files.length))});
-      const list=details.createEl('ul');for(const name of files)list.createEl('li',{text:name});
+      summary.createSpan({text:t('aiExportArchiveContents'),cls:'fitness-ai-review-label'});
+      const list=details.createEl('ul',{cls:'fitness-ai-export-files'});
+      for(const name of files){
+        const entry=list.createEl('li');
+        decorativeIcon(entry,name.endsWith('.md')?'file-text':'image','fitness-action-icon');
+        entry.createSpan({text:name});
+      }
       exportButton.disabled=this.exporting||selection.program&&!this.programId||includeImages&&(mediaPending||!preview);
     };
     const restartMedia=()=>{

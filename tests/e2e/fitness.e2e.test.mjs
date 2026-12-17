@@ -609,7 +609,14 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         await waitUntil({message:'Export form missing',predicate:()=>[...root().querySelectorAll('button')].some(b=>b.textContent.trim()==='Prepare AI package')});
         if(root().querySelector('.fitness-ai-dropzone'))throw Error('Import panel should be hidden');
         if(root().querySelector('.fitness-ai-surface .fitness-surface-heading'))throw Error('Duplicate export heading');
-        if(!root().querySelector('.fitness-ai-inventory summary').textContent.includes('Archive files'))throw Error('Archive label missing');
+        if(!root().querySelector('.fitness-ai-inventory summary').textContent.includes('Archive contents'))throw Error('Archive label missing');
+        if(root().querySelector('.fitness-ai-inventory details').open)throw Error('Archive contents must be collapsed initially');
+        const groups=[...root().querySelectorAll('.fitness-ai-export-group > .fitness-ai-export-section')];
+        if(groups.length!==4||!groups.every(section=>section.querySelector('.fitness-ai-export-title')&&section.querySelector('.fitness-action-icon svg')))
+          throw Error('Compact export groups missing');
+        const actions=root().querySelector('.fitness-ai-export-actions');
+        if(!actions?.querySelector('button')||getComputedStyle(actions).justifyContent!=='flex-end')throw Error('Export action not right aligned');
+        if(root().querySelector('.fitness-ai-export-prompt textarea')?.rows!==2)throw Error('Compact prompt missing');
         const fields=()=>[root().querySelector('.fitness-ai-profile'),root().querySelector('.fitness-ai-health')].filter(Boolean);
         if(fields().length!==2)throw Error('Expected two consent fields');
         // Explicitly initialize the view even if an earlier test selected a mode.
@@ -622,6 +629,15 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         const [profile,health]=fields();
         if(profile.checked)profile.click();
         if(health.checked||!health.disabled)throw Error('Health consent should be off without profile');
+        const images=()=>root().querySelector('.fitness-ai-export-images');
+        const status=()=>root().querySelector('.fitness-ai-export-media-status');
+        const summary=()=>root().querySelector('.fitness-ai-export-summary');
+        images().click();
+        await waitUntil({message:'Empty image inventory missing',predicate:()=>!!status()?.textContent.includes('Files: 0')});
+        if(status().querySelector('.fitness-ai-export-media-omitted'))throw Error('Zero omitted references should be hidden');
+        if(!summary().textContent.includes('Documents: 4')||!summary().textContent.includes('Images: 0'))throw Error('Empty image summary missing');
+        images().click();
+        if(status()||summary().textContent.includes('Images:'))throw Error('Disabled image summary should be removed');
       });
 
       const trigger=(consent)=>run(async ({app,lib:{waitUntil},consent})=>{
@@ -721,14 +737,30 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         if(include){
           images().click();
           if(!button().disabled)throw Error('Export must wait for actual preparation');
-          await waitUntil({message:'Prepared attachment inventory missing',predicate:()=>!button().disabled&&!!status()?.textContent.includes('Images: 2')});
+          await waitUntil({message:'Prepared attachment inventory missing',predicate:()=>!button().disabled&&!!status()?.textContent.includes('Files: 2')});
           const info=status().textContent;
-          if(!info.includes('Omitted image references: 3')||!info.includes(expectedSize))throw Error('Unexpected image inventory: '+info);
+          if(!info.includes('Omitted image references: 3')||!info.includes(expectedSize)||!status().closest('.fitness-ai-export-media'))throw Error('Unexpected image inventory: '+info);
+          const summary=root().querySelector('.fitness-ai-export-summary');
+          const values=[...summary.querySelectorAll('.fitness-ai-summary-value')].map(el=>el.textContent);
+          if(values.join('|')!==['4','2',expectedSize].join('|')||!summary.textContent.includes('Documents: 4')||!summary.textContent.includes('Images: 2'))
+            throw Error('Unexpected compact export totals: '+summary.textContent);
+          const pane=root(),oldWidth=pane.style.width,oldMax=pane.style.maxWidth;
+          try{
+            for(const width of [720,390]){
+              pane.style.width=width+'px';pane.style.maxWidth=width+'px';
+              await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+              const library=pane.querySelector('.fitness-ai-export-library-row > .fitness-field');
+              const group=pane.querySelector('.fitness-ai-export-group');
+              const columns=getComputedStyle(library).gridTemplateColumns.split(/\s+/).length;
+              if(columns!==(pane.clientWidth>560?2:1)||group.scrollWidth>group.clientWidth+1||summary.scrollWidth>summary.clientWidth+1)
+                throw Error('Export layout overflow or wrong columns at '+pane.clientWidth);
+            }
+          }finally{pane.style.width=oldWidth;pane.style.maxWidth=oldMax;}
           const inventory=root().querySelector('.fitness-ai-inventory details');
           inventory.open=true;
           const listed=[...inventory.querySelectorAll('li')].map(li=>li.textContent);
           if(listed.length!==6||!listed.includes('attachments/image-0001.png')||!listed.includes('attachments/image-0002.gif'))throw Error('Prepared files not listed');
-        }else if(images().checked||status())throw Error('Text-only export should not prepare image files');
+        }else if(images().checked||status()||root().querySelector('.fitness-ai-export-summary').textContent.includes('Images:'))throw Error('Text-only export should not prepare image files');
         const before=button();before.click();
         await waitUntil({message:'Media export did not finish',predicate:()=>!!button()&&button()!==before&&!button().disabled});
         if(images().checked)throw Error('Image consent was not consumed');

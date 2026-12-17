@@ -8,6 +8,7 @@ import type { MediaChoices } from '../../ai-exchange/media-plan';
 import { previewMediaSelection } from '../../ai-exchange/apply';
 import { renderMediaChoice, createMediaPreviewQueue, type MediaReviewContext } from './ai-media-review';
 import { mediaSize } from './media-display';
+import { summaryMetric as metric } from './ai-summary';
 import { isMainImageOnly, summarizeImportPlan } from '../../ai-exchange/review-presentation';
 import { renderExerciseChanges, renderProgramChanges, technicalDetails } from './ai-review-content';
 
@@ -144,19 +145,6 @@ export function renderAiReview(root:HTMLElement,t:ViewText,review:ImportReview,r
     decorativeIcon(destination,'folder','fitness-action-icon');
     destination.createSpan({text:t('aiMediaDestination')+': '+media.prepared.exerciseFolder+'/attachments'});
     destination.hidden=true;
-  }
-  function metric(parent:HTMLElement,icon:string,label:string,value?:string):void{
-    const item=parent.createSpan({cls:'fitness-ai-summary-metric'});
-    decorativeIcon(item,icon,'fitness-action-icon');
-    const text=item.createSpan();
-    if(value===undefined){text.setText(label);return;}
-    // Keep locale-defined value placement and spaces, rather than assuming
-    // every translation puts a number after a colon.
-    const marker='{count}',index=label.indexOf(marker);
-    if(index<0){text.createEl('strong',{text:value,cls:'fitness-ai-summary-value'});return;}
-    text.appendText(label.slice(0,index));
-    text.createEl('strong',{text:value,cls:'fitness-ai-summary-value'});
-    text.appendText(label.slice(index+marker.length));
   }
   const choices=():MediaChoices=>{
     const mainImages=new Map<string,'keep'|'use'>();
