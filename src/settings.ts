@@ -1,9 +1,10 @@
-import { App, getLanguage, Notice, PluginSettingTab, type SettingDefinitionItem, type Setting } from 'obsidian';
+import { App, getLanguage, PluginSettingTab, type SettingDefinitionItem } from 'obsidian';
 import type FitnessTrackerPlugin from './main';
-import { resolveLocale, t, type LanguagePreference, type TranslationKey } from './locales';
-import { isValidVaultFolder } from './storage/paths';
+import { resolveLocale, t, type LanguagePreference } from './locales';
 import type { PageSize } from './domain/pagination';
 import { EMPTY_AI_CONTEXT, type AiContext } from './domain/types';
+import { generalSettings } from './settings/general';
+import { storageSettings } from './settings/storage';
 
 export interface TrackerSettings {
   language: LanguagePreference;
@@ -37,52 +38,18 @@ export class TrackerSettingTab extends PluginSettingTab {
   constructor(app: App, private readonly tracker: FitnessTrackerPlugin) { super(app,tracker); }
   getSettingDefinitions():SettingDefinitionItem[] {
     const locale=resolveLocale(this.tracker.settings.language,getLanguage());
-    const label=(key:TranslationKey)=>t(locale,key);
-    const folder=(key:'programsFolder'|'resultsFolder'|'exercisesFolder'|'reportsFolder',title:TranslationKey)=>({
-      name:label(title),desc:label('folderHelp'),
-      render:(setting:Setting)=>{
-        setting.addText(input=>input.setValue(typeof this.tracker.settings[key]==='string'?this.tracker.settings[key]:'')
-          .onChange(async value=>{
-            if(!isValidVaultFolder(value,this.app.vault.configDir)){new Notice(label('invalidFolder'));return;}
-            this.tracker.settings[key]=value;
-            await this.tracker.saveSettings();
-          }));
-      }
-    });
+    const label=(key:import('./locales').TranslationKey)=>t(locale,key);
     return [
-      {
-        name:label('language'),desc:label('languageHelp'),
-        render:setting=>{
-          setting.addDropdown(input=>input
-            .addOption('auto',label('auto'))
-            .addOption('en',label('english'))
-            .addOption('es',label('spanish'))
-            .addOption('ru',label('russian'))
-            .addOption('zh-CN',label('chinese'))
-            .setValue(this.tracker.settings.language)
-            .onChange(async value=>{
-              if(!['auto','en','es','ru','zh-CN'].includes(value))return;
-              this.tracker.settings.language=value as LanguagePreference;
-              await this.tracker.saveSettings();
-              this.update();
-              for(const leaf of this.app.workspace.getLeavesOfType('fitness-tracker-view')){
-                const view=leaf.view;
-                if('refresh' in view && typeof view.refresh==='function')await view.refresh();
-              }
-            }));
-        }
-      },
-      {
-        name:label('sameDayPolicy'),desc:label('sameDayPolicyDesc'),
-        control:{
-          type:'dropdown',key:'sameDayPolicy',
-          options:{ask:label('sameDayAsk'),update:label('sameDayUpdate'),create:label('sameDayCreate')}
-        }
-      },
-      {
-        type:'group',heading:label('folders'),
-        items:[folder('programsFolder','programs'),folder('resultsFolder','results'),folder('exercisesFolder','exercises'),folder('reportsFolder','reports')]
-      }
+      {type:'page',name:label('sectionGeneral'),desc:label('sectionGeneralDesc'),
+        items:generalSettings(this.tracker,label,()=>this.update())},
+      {type:'page',name:label('sectionProfile'),desc:label('sectionProfileDesc'),
+        items:[{name:label('sectionPending'),desc:label('sectionProfilePending')}]},
+      {type:'page',name:label('sectionEquipment'),desc:label('sectionEquipmentDesc'),
+        items:[{name:label('sectionPending'),desc:label('sectionEquipmentPending')}]},
+      {type:'page',name:label('sectionAi'),desc:label('sectionAiDesc'),
+        items:[{name:label('sectionPending'),desc:label('sectionAiPending')}]},
+      {type:'page',name:label('sectionStorage'),desc:label('sectionStorageDesc'),
+        items:storageSettings(this.tracker,label)}
     ];
   }
 }

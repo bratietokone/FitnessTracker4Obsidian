@@ -838,38 +838,78 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
     expect(after.text).toBe(markdown);
   },90000);
 
-  it('renders searchable native settings and rejects an invalid folder change', async () => {
+  it('navigates native settings pages and preserves validation and persistence', async () => {
     const result=await run(async ({app,lib:{waitUntil}})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];
       plugin.settings.language='en';
       await plugin.saveSettings();
       const before=plugin.settings.resultsFolder;
       const previousPolicy=plugin.settings.sameDayPolicy;
+      const visible=el=>!!el&&el.getClientRects().length>0&&getComputedStyle(el).visibility!=='hidden';
+      const rows=()=>[...document.querySelectorAll('.setting-item')].filter(visible);
+      const named=name=>rows().find(row=>row.querySelector('.setting-item-name')?.textContent.trim()===name);
+      const inputRows=()=>rows().filter(row=>row.querySelector('input,select'));
+      const homeNames=['General','Profile','Equipment','AI settings','Storage'];
+      const atHome=()=>homeNames.every(name=>!!named(name));
+      const open=async name=>{
+        await waitUntil({message:'Settings destination missing: '+name,predicate:()=>!!named(name)});
+        const row=named(name);
+        row.click();
+      };
+      const back=async()=>{
+        // Only the test harness inspects Obsidian's rendered navigation DOM.
+        // Accept its accessible Back control or the native left-arrow icon.
+        const candidates=[...document.querySelectorAll('button,.clickable-icon,[role="button"]')].filter(visible);
+        const button=candidates.find(el=>{
+          const label=(el.getAttribute('aria-label')||el.getAttribute('title')||el.getAttribute('data-tooltip')||'').trim();
+          return /^back\b/i.test(label);
+        })??candidates.find(el=>el.closest('.vertical-tab-content,.settings-content,.setting-page,.setting-page-header')&&
+          el.querySelector('svg.lucide-arrow-left,svg.lucide-chevron-left'));
+        if(!button)throw Error('Native settings Back control missing: '+candidates.map(el=>el.getAttribute('aria-label')||el.getAttribute('title')||el.className).slice(-20).join(', '));
+        button.click();
+        await waitUntil({message:'Native settings home not restored',predicate:atHome});
+      };
+      const change=(input,value)=>{input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));};
       try{
         app.setting.open();
         await app.setting.openTabById('fitness-tracker');
-        const find=()=>[...document.querySelectorAll('.setting-item')].filter(row=>row.querySelector('input,select'));
-        await waitUntil({message:'Fitness Tracker settings missing',predicate:()=>find().some(row=>row.querySelector('input')?.value===before)});
-        const folder=find().find(row=>row.querySelector('input')?.value===before)?.querySelector('input');
-        const policy=find().map(row=>row.querySelector('select')).find(select=>select&&[...select.options].some(option=>option.value==='update')&&[...select.options].some(option=>option.value==='create'));
-        if(!folder||!policy)throw Error('Settings controls not rendered');
-        const change=(input,value)=>{input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));};
+        await waitUntil({message:'Fitness Tracker settings home missing',predicate:atHome});
+        const separated=!named('Interface language')&&!named('Results');
+        await open('General');
+        await waitUntil({message:'General settings missing',predicate:()=>!!named('Interface language')});
+        const policy=inputRows().map(row=>row.querySelector('select')).find(select=>select&&[...select.options].some(option=>option.value==='update')&&[...select.options].some(option=>option.value==='create'));
+        if(!policy)throw Error('General controls not rendered');
+        const nextPolicy=previousPolicy==='create'?'update':'create';
+        change(policy,nextPolicy);
+        await waitUntil({message:'Declarative dropdown not saved',predicate:()=>plugin.settings.sameDayPolicy===nextPolicy});
+        await back();
+        const pages=[];
+        for(const name of ['Profile','Equipment','AI settings']){
+          await open(name);
+          await waitUntil({message:'Page missing: '+name,predicate:()=>!!named('Planned section')});
+          pages.push(named('Planned section').querySelector('.setting-item-description')?.textContent.trim().length>0);
+          await back();
+        }
+        await open('Storage');
+        await waitUntil({message:'Storage controls missing',predicate:()=>inputRows().some(row=>row.querySelector('input')?.value===before)});
+        const folder=inputRows().find(row=>row.querySelector('input')?.value===before)?.querySelector('input');
+        if(!folder)throw Error('Storage folder input not rendered');
         change(folder,'../outside');
         const rejected=plugin.settings.resultsFolder===before;
         change(folder,'E2E-settings/results');
         await waitUntil({message:'Valid path not saved',predicate:()=>plugin.settings.resultsFolder==='E2E-settings/results'});
-        const nextPolicy=previousPolicy==='create'?'update':'create';
-        change(policy,nextPolicy);
-        await waitUntil({message:'Declarative dropdown not saved',predicate:()=>plugin.settings.sameDayPolicy===nextPolicy});
         let data;
         await waitUntil({message:'Settings persistence not yet reflected',predicate:async()=>{data=await plugin.loadData();return data&&data.resultsFolder==='E2E-settings/results'&&data.sameDayPolicy===nextPolicy;}});
-        return {rejected,path:data.resultsFolder,policy:data.sameDayPolicy,expectedPolicy:nextPolicy};
+        await back();
+        return {separated,pages,rejected,path:data.resultsFolder,policy:data.sameDayPolicy,expectedPolicy:nextPolicy};
       }finally{
         app.setting.close();
         plugin.settings.resultsFolder=before;plugin.settings.sameDayPolicy=previousPolicy;
         await plugin.saveSettings();
       }
     });
+    expect(result.separated).toBe(true);
+    expect(result.pages).toEqual([true,true,true]);
     expect(result.rejected).toBe(true);
     expect(result.path).toBe('E2E-settings/results');
     expect(result.policy).toBe(result.expectedPolicy);
