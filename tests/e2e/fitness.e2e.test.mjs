@@ -1410,7 +1410,36 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       };
       await open();
       fill(modal().querySelector('.fitness-exercise-editor-name'),'Cancelled draft');
+      const description=modal().querySelector('.fitness-exercise-description-panel');
+      const heading=description.querySelector('.fitness-exercise-description-heading');
+      const toolbar=description.querySelector('.fitness-exercise-inline-actions');
+      const status=description.querySelector('.fitness-exercise-inline-status');
+      const hint=status.querySelector('.fitness-exercise-inline-hint');
+      const count=status.querySelector('.fitness-exercise-inline-count');
+      if(!heading||heading.htmlFor!==body().id||!body().getAttribute('aria-label')||
+        !(heading.compareDocumentPosition(toolbar)&Node.DOCUMENT_POSITION_FOLLOWING)||
+        !(toolbar.compareDocumentPosition(body())&Node.DOCUMENT_POSITION_FOLLOWING)||
+        !(body().compareDocumentPosition(status)&Node.DOCUMENT_POSITION_FOLLOWING)||
+        !(count.compareDocumentPosition(hint)&Node.DOCUMENT_POSITION_FOLLOWING)||
+        !count.hidden||!hint.textContent.trim()||body().getBoundingClientRect().height<180||
+        getComputedStyle(body()).resize!=='vertical'||[...toolbar.querySelectorAll('button')].length!==2||
+        [...toolbar.querySelectorAll('button')].some(b=>getComputedStyle(b).display!=='inline-flex'))
+        throw Error('Description editor toolbar, writing area or status layout is incorrect');
+      const dialog=modal(),oldWidth=dialog.style.width,oldMax=dialog.style.maxWidth;
+      try{
+        for(const width of [640,360]){
+          dialog.style.width=width+'px';dialog.style.maxWidth=width+'px';
+          await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+          if(description.scrollWidth>description.clientWidth+1||toolbar.scrollWidth>toolbar.clientWidth+1||
+            body().getBoundingClientRect().width>description.clientWidth+1||
+            toolbar.getBoundingClientRect().bottom>body().getBoundingClientRect().top+1||
+            body().getBoundingClientRect().bottom>status.getBoundingClientRect().top+1)
+            throw Error('Description editor overflows or has incorrect order at '+width);
+        }
+      }finally{dialog.style.width=oldWidth;dialog.style.maxWidth=oldMax;}
       await stage('cancel.gif');
+      if(count.hidden||count.querySelector('.fitness-ai-summary-value')?.textContent!=='1'||!count.querySelector('svg'))
+        throw Error('Pending attachment status should use the shared icon and emphasized count');
       const noWriteBeforeCancel=attachments().length===0;
       [...modal().querySelectorAll('button')].find(b=>b.textContent.trim()==='Cancel').click();
       await waitUntil({message:'Cancelled editor still open',predicate:()=>!modal()});

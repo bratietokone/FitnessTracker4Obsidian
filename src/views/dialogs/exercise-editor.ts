@@ -121,10 +121,14 @@ export async function openExerciseEditor(app:App,repo:FitnessRepository,t:ViewTe
   });
   imagePanel.createEl('p',{text:t('exerciseImageHint'),cls:'fitness-muted'});
   showImage();
-  const description=root.createDiv({cls:'fitness-panel'});
-  const body=textInput(description,t('exerciseDescription')+' (Markdown)',card.body,[],true) as HTMLTextAreaElement;
-  body.addClass('fitness-exercise-editor-description');
+  const description=root.createDiv({cls:'fitness-panel fitness-exercise-description-panel'});
+  const bodyId=identifier('fitness-description');
+  const bodyLabel=t('exerciseDescription')+' (Markdown)';
+  const heading=description.createDiv({cls:'fitness-surface-heading'});
+  heading.createEl('label',{text:bodyLabel,cls:'fitness-exercise-description-heading',attr:{for:bodyId}});
   const toolbar=description.createDiv({cls:'fitness-row fitness-exercise-inline-actions'});
+  const body=description.createEl('textarea',{cls:'fitness-exercise-editor-description',attr:{id:bodyId,rows:'8','aria-label':bodyLabel}});
+  body.value=card.body;
   const inlineStatus=description.createDiv({cls:'fitness-exercise-inline-status'});
   const actions=root.createDiv({cls:'fitness-row fitness-dialog-actions'});
   const inline=attachInlineImageControls(app,repo,t,folder,body,toolbar,inlineStatus,()=>!closed,()=>{

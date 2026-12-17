@@ -576,7 +576,7 @@
 .fitness-exercise-chip span { overflow-wrap:anywhere; min-width:0; }
 .fitness-exercise-editor-image { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:8px 0; overflow-wrap:anywhere; }
 .fitness-exercise-editor-image img { width:92px; height:92px; object-fit:contain; border-radius:8px; background:var(--background-primary); }
-.fitness-exercise-editor-description { min-height:170px; resize:vertical; }
+
 .fitness-exercise-editor .fitness-exercise-upload { width:100%; height:auto; }
 .is-mobile .fitness-exercise-editor button { min-height:44px; }
 
@@ -1082,9 +1082,35 @@
 }
 
 
-/* Description attachments reuse editor actions and native file selection. */
-.fitness-exercise-inline-actions { gap:6px; margin:4px 0; min-width:0; }
-.fitness-exercise-inline-actions .fitness-btn { margin:0; max-width:100%; min-width:0; white-space:normal; }
+/* Description editor: shared heading, neutral toolbar, generous writing
+   area and the same compact icon/count treatment as the exchange screens. */
+.fitness-exercise-description-panel { display:flex; flex-direction:column; gap:8px; }
+.fitness-exercise-description-panel .fitness-surface-heading { margin:0; }
+.fitness-exercise-description-heading { color:var(--text-normal); font-size:.94rem; font-weight:600; line-height:1.35; }
+.fitness-exercise-inline-actions { gap:4px 6px; margin:0; min-width:0; }
+.fitness-exercise-editor .fitness-exercise-inline-actions button.fitness-action {
+  display:inline-flex; align-items:center; justify-content:flex-start; gap:6px;
+  min-height:32px; height:auto; min-width:0; max-width:100%; margin:0; padding:5px 8px;
+  border:0; border-radius:7px; background:transparent; color:var(--text-normal);
+  font-size:.82rem; line-height:1.4; white-space:normal; box-shadow:none; text-align:start;
+}
+.fitness-exercise-inline-actions button.fitness-action > span { min-width:0; overflow-wrap:anywhere; }
+.fitness-exercise-editor .fitness-exercise-inline-actions button.fitness-action:hover:not(:disabled) { background:var(--background-modifier-hover); }
+.fitness-exercise-editor .fitness-exercise-inline-actions button.fitness-action:focus-visible { outline:2px solid var(--interactive-accent); outline-offset:1px; }
+.fitness-exercise-editor .fitness-exercise-inline-actions button.fitness-action:disabled { color:var(--text-faint); opacity:1; cursor:not-allowed; }
+.fitness-exercise-inline-actions button.fitness-action:disabled .fitness-action-icon { color:inherit; }
+.fitness-exercise-editor .fitness-exercise-description-panel textarea.fitness-exercise-editor-description {
+  display:block; min-height:200px; height:220px; width:100%; max-width:100%;
+  resize:vertical; padding:10px 12px; line-height:1.55; box-shadow:none;
+  border-radius:8px; overflow:auto;
+}
+.fitness-exercise-description-panel textarea:focus-visible { outline:2px solid var(--interactive-accent); outline-offset:1px; }
 .fitness-exercise-inline-upload[hidden],.fitness-exercise-inline-count[hidden] { display:none!important; }
-.fitness-exercise-inline-status { min-width:0; overflow-wrap:anywhere; }
-.fitness-exercise-inline-status p { margin:4px 0 0; font-size:.8rem; }
+.fitness-exercise-inline-status { display:flex; flex-direction:column; gap:5px; min-width:0; overflow-wrap:anywhere; }
+.fitness-exercise-inline-count { display:flex; flex-wrap:wrap; align-items:center; color:var(--text-normal); }
+.fitness-exercise-inline-status p { margin:0; font-size:.8rem; line-height:1.45; }
+@media (max-width:480px) {
+  .fitness-exercise-editor .fitness-exercise-inline-actions button.fitness-action { min-height:44px; }
+  .fitness-exercise-editor .fitness-exercise-description-panel textarea.fitness-exercise-editor-description { min-height:180px; height:200px; }
+}
+.is-mobile .fitness-exercise-editor .fitness-exercise-inline-actions button.fitness-action { min-height:44px; }

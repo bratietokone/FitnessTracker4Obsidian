@@ -8,6 +8,7 @@ import { browserMediaVerifier } from '../../ai-exchange/media-decoder';
 import { storeSelectedMedia } from '../../ai-exchange/media-storage';
 import type { InspectedAttachment } from '../../ai-exchange/validated-archive';
 import { actionButton } from './controls';
+import { summaryMetric } from './ai-summary';
 import { ImagePicker } from './exercise-image-picker';
 import { canEmbedVaultImage, insertImageBlock, pendingImageEmbed, resolveInlineImages, selectedInlineImages, vaultImageEmbed } from './inline-image-draft';
 
@@ -40,18 +41,24 @@ export function attachInlineImageControls(app:App,repo:FitnessRepository,t:ViewT
   const upload=toolbar.createEl('input',{type:'file',cls:'fitness-exercise-inline-upload',attr:{accept:'.png,.jpg,.jpeg,.gif,.webp','aria-label':t('exerciseInlineUpload')}});
   upload.hidden=true;
   const importButton=actionButton(toolbar,t('exerciseInlineUpload'),'file-up',()=>{if(usable())upload.click();},'fitness-exercise-inline-import');
-  const message=status.createEl('p',{cls:'fitness-muted',text:t('exerciseInlineHint')});
-  const count=status.createEl('p',{cls:'fitness-muted fitness-exercise-inline-count',attr:{role:'status','aria-live':'polite'}});
+  const count=status.createDiv({cls:'fitness-exercise-inline-count',attr:{role:'status','aria-live':'polite'}});
   count.hidden=true;
+  const message=status.createEl('p',{cls:'fitness-muted fitness-exercise-inline-hint',text:t('exerciseInlineHint')});
   function refresh():void{
     if(disposed)return;
-    if(decoding){count.hidden=false;count.setText(t('exerciseInlinePreparing'));}
-    else{
+    count.empty();
+    if(decoding){
+      count.hidden=false;
+      summaryMetric(count,'image',t('exerciseInlinePreparing'));
+    }else{
       try{
         const selected=selectedInlineImages(body.value,pending);
         count.hidden=selected.size===0;
-        count.setText(t('exerciseInlinePending').replace('{count}',String(selected.size)));
-      }catch{count.hidden=false;count.setText(t('exerciseInlineInvalidDraft'));}
+        if(selected.size)summaryMetric(count,'image',t('exerciseInlinePending'),String(selected.size));
+      }catch{
+        count.hidden=false;
+        summaryMetric(count,'alert-circle',t('exerciseInlineInvalidDraft'));
+      }
     }
     pick.disabled=importButton.disabled=upload.disabled=locked||decoding;
   }
