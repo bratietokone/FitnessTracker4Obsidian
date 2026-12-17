@@ -128,7 +128,7 @@ export class AiExportPanel {
         {value:'none',label:t('aiLibraryNone')},{value:'short',label:t('aiLibraryShort')},{value:'full',label:t('aiLibraryFull')}
       ],selection.library,value=>{selection.library=value as LibraryLevel;if(selection.library==='none')includeImages=false;restartMedia();});
       library.disabled=this.exporting;
-      const libraryCaption=library.parentElement?.querySelector('.fitness-field-caption');
+      const libraryCaption=library.parentElement?.querySelector<HTMLSpanElement>('span.fitness-field-caption');
       if(libraryCaption){
         libraryCaption.empty();libraryCaption.addClass('fitness-ai-export-title');
         decorativeIcon(libraryCaption,'library-big','fitness-action-icon');
