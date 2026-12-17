@@ -1,6 +1,11 @@
 import type { ViewTranslationKey } from './en';
 export const RU_VIEW: Record<ViewTranslationKey,string> = {
  aiImportTab:"Импорт ответа",
+ settingsAiExperiment:"Работа с ИИ (эксперимент)",
+ settingsAiExperimentHint:"Проверь существующий обмен с ИИ в настройках плагина. На время проверки вкладка в основном окне сохраняется.",
+ settingsAiOpen:"Открыть обмен с ИИ",
+ settingsAiClose:"Закрыть обмен с ИИ",
+ settingsAiWorkspaceUpdated:"Основное окно обновлено. Закрой настройки, чтобы посмотреть результат.",
  aiContextContents:"Состав пакета",
  aiExtraPrompt:"Дополнительные пожелания к ИИ (необязательно)",
  aiExtraPromptHint:"Например, тренировки по 30 минут в день…",

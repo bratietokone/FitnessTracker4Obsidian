@@ -1,6 +1,11 @@
 import type { ViewTranslationKey } from './en';
 export const ES_VIEW: Record<ViewTranslationKey,string> = {
  aiImportTab:"Importar respuesta",
+ settingsAiExperiment:"Trabajo con IA (experimento)",
+ settingsAiExperimentHint:"Prueba el intercambio actual con IA en los ajustes del complemento. La pestaña del espacio de trabajo sigue disponible durante la evaluación.",
+ settingsAiOpen:"Abrir intercambio con IA",
+ settingsAiClose:"Cerrar intercambio con IA",
+ settingsAiWorkspaceUpdated:"El espacio de trabajo se ha actualizado. Cierra los ajustes para verlo.",
  aiContextContents:"Contenido del paquete",
  aiExtraPrompt:"Peticiones adicionales (opcional)",
  aiExtraPromptHint:"Por ejemplo, sesiones de 30 minutos al día…",

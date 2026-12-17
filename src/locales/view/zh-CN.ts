@@ -1,6 +1,11 @@
 import type { ViewTranslationKey } from './en';
 export const ZH_CN_VIEW: Record<ViewTranslationKey,string> = {
  aiImportTab:"导入回复",
+ settingsAiExperiment:"AI 交互（实验）",
+ settingsAiExperimentHint:"在插件设置中试用现有 AI 交互功能。评估期间保留工作区中的标签页。",
+ settingsAiOpen:"打开 AI 交互",
+ settingsAiClose:"关闭 AI 交互",
+ settingsAiWorkspaceUpdated:"工作区已更新。关闭设置即可查看。",
  aiContextContents:"资料包内容",
  aiExtraPrompt:"补充要求（可选）",
  aiExtraPromptHint:"例如每天训练 30 分钟…",

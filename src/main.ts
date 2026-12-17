@@ -21,11 +21,12 @@ export default class FitnessTrackerPlugin extends Plugin {
     });
     this.addSettingTab(new TrackerSettingTab(this.app,this));
   }
-  async openFitnessView():Promise<void> {
+  async openFitnessView(section?:'programs'|'exercises'):Promise<void> {
     const existing=this.app.workspace.getLeavesOfType(FITNESS_VIEW_TYPE)[0];
     const leaf=existing||this.app.workspace.getLeaf('tab');
     if(!existing)await leaf.setViewState({type:FITNESS_VIEW_TYPE,active:true});
     await this.app.workspace.revealLeaf(leaf);
+    if(section&&leaf.view instanceof FitnessView)await leaf.view.showSection(section);
   }
   async saveSettings():Promise<void> {
     await this.saveData(this.settings);

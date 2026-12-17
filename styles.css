@@ -1249,3 +1249,15 @@
   min-width:44px; min-height:44px; width:44px; height:44px;
 }
 .is-mobile .fitness-exercise-editor .fitness-exercise-tag-field input { min-height:44px; }
+
+/* Experiment: reuse the existing workspace surfaces in the native settings
+   scroll area, with the same container queries and no nested viewport. */
+.setting-item.fitness-settings-ai-row { flex-wrap:wrap; gap:8px; }
+.setting-item.fitness-settings-ai-row > .fitness-settings-ai-host {
+  flex:1 0 100%; width:100%; min-width:0; max-width:100%;
+  height:auto; overflow:visible; margin:4px 0 0;
+}
+.fitness-settings-ai-host .fitness-secondary-heading { display:none; }
+.fitness-settings-ai-host .fitness-ai-surface { margin-bottom:0; }
+.fitness-settings-ai-row .fitness-settings-ai-toggle { white-space:normal; height:auto; min-height:36px; }
+.is-mobile .fitness-settings-ai-row .fitness-settings-ai-toggle { min-height:44px; }

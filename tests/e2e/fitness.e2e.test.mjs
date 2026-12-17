@@ -875,6 +875,93 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
     expect(result.policy).toBe(result.expectedPolicy);
   });
 
+
+  it('hosts the existing AI exchange in native settings without removing the workspace tab',async()=>{
+    await withOwnedDownloads(async download=>{
+      try{
+        await run(async ({app,lib:{waitUntil}})=>{
+          const plugin=app.plugins.plugins['fitness-tracker'];
+          const dirs={programsFolder:'E2E-settings-ai/programs',resultsFolder:'E2E-settings-ai/results',exercisesFolder:'E2E-settings-ai/exercises',reportsFolder:'E2E-settings-ai/reports'};
+          Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:'',
+            aiContext:{goal:'SYNTHETIC_SETTINGS_GOAL',experience:'',equipment:'',schedule:'',preferences:'',health:'SYNTHETIC_SETTINGS_PRIVATE'}});
+          await plugin.saveSettings();await plugin.openFitnessView();
+          const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0].view;
+          await view.refresh();
+          if(![...view.containerEl.querySelectorAll('.fitness-tabs button')].some(b=>b.textContent.trim()==='Work with AI'))
+            throw Error('Workspace AI fallback removed');
+          app.setting.open();await app.setting.openTabById('fitness-tracker');
+          const toggle=()=>document.querySelector('.fitness-settings-ai-toggle');
+          const root=()=>document.querySelector('.fitness-settings-ai-host');
+          await waitUntil({message:'Native AI experiment entry missing',predicate:()=>!!toggle()});
+          if(root())throw Error('Experiment should be collapsed by default');
+          toggle().click();
+          await waitUntil({message:'Settings export form missing',predicate:()=>!!root()?.querySelector('.fitness-ai-export-actions button')});
+          const pane=root(),oldWidth=pane.style.width,oldMax=pane.style.maxWidth;
+          try{
+            for(const width of [560,360]){
+              pane.style.width=width+'px';pane.style.maxWidth=width+'px';pane.style.flexBasis=width+'px';
+              await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+              const checks=[pane,pane.querySelector('.fitness-ai-surface'),pane.querySelector('.fitness-ai-export-group'),pane.querySelector('.fitness-ai-export-footer')];
+              if(checks.some(el=>!el||el.clientWidth===0||el.scrollWidth>el.clientWidth+1))throw Error('Settings export overflow at '+width);
+            }
+          }finally{pane.style.width=oldWidth;pane.style.maxWidth=oldMax;pane.style.flexBasis='';}
+          const profile=root().querySelector('.fitness-ai-profile'),health=root().querySelector('.fitness-ai-health');
+          if(!profile.checked)profile.click();
+          if(health.checked)throw Error('Unexpected health consent');
+        });
+        const archive=readExportedZip(await download(()=>run(async ({lib:{waitUntil}})=>{
+          const root=()=>document.querySelector('.fitness-settings-ai-host');
+          const button=()=>root()?.querySelector('.fitness-ai-export-actions button');
+          await waitUntil({message:'Export action unavailable',predicate:()=>!!button()&&!button().disabled});
+          button().click();
+        }),'fitness-ai-package-en.zip'));
+        expect(archive.get('ai-context.md')).toContain('SYNTHETIC_SETTINGS_GOAL');
+        expect(archive.get('ai-context.md')).not.toContain('SYNTHETIC_SETTINGS_PRIVATE');
+        await run(async ({app,lib:{waitUntil}})=>{
+          const root=()=>document.querySelector('.fitness-settings-ai-host');
+          const toggle=()=>document.querySelector('.fitness-settings-ai-toggle');
+          const review=()=>root()?.querySelector('.fitness-review');
+          const reports=()=>app.vault.getMarkdownFiles().filter(f=>f.path.startsWith('E2E-settings-ai/reports/'));
+          const button=(text,container=root())=>[...container.querySelectorAll('button')].find(b=>b.textContent.trim()===text);
+          const fill=()=>{
+            const fence=String.fromCharCode(96).repeat(3);
+            const source=root().querySelector('textarea');
+            source.value=['---','ft_type: fitness_exchange','ft_schema: 2','task: analyze','---','',fence+'fitness-report',JSON.stringify({title:'Settings test report',body:'Synthetic report.'}),fence,''].join('\n');
+            source.dispatchEvent(new Event('input',{bubbles:true}));
+          };
+          const prepare=async()=>{
+            root().querySelector('[data-ai-mode="import"]').click();
+            await waitUntil({message:'Settings import form missing',predicate:()=>!!button('Review response')});
+            fill();button('Review response').click();
+            await waitUntil({message:'Settings review missing',predicate:()=>!!review()});
+            if(reports().length)throw Error('Unconfirmed settings import wrote a file');
+          };
+          await waitUntil({message:'Settings export redraw missing',predicate:()=>!!root()?.querySelector('.fitness-ai-export-actions button')});
+          await prepare();
+          const stale=button('Save report',review());
+          toggle().click();
+          if(root())throw Error('Collapsed settings host retained');
+          stale.click();
+          if(reports().length)throw Error('Detached review wrote a file');
+          toggle().click();
+          await waitUntil({message:'Reopened settings export missing',predicate:()=>!!root()?.querySelector('.fitness-ai-export-actions button')});
+          await prepare();
+          button('Cancel',review()).click();
+          if(review()||reports().length)throw Error('Settings cancellation did not discard review');
+          fill();button('Review response').click();
+          await waitUntil({message:'Repeated settings review missing',predicate:()=>!!review()});
+          button('Save report',review()).click();
+          await waitUntil({message:'Confirmed settings report missing',predicate:()=>reports().length===1&&!!root()?.querySelector('.fitness-ai-report-saved')});
+          app.setting.close();
+          await waitUntil({message:'Settings host survived settings close',predicate:()=>!root()});
+          app.setting.open();await app.setting.openTabById('fitness-tracker');
+          await waitUntil({message:'Settings entry not restored',predicate:()=>!!toggle()});
+          if(root())throw Error('Settings reopened with old exchange session');
+        });
+      }finally{await run(({app})=>{app.setting.close();});}
+    });
+  },90000);
+
   it('renders the secondary pages without horizontal overflow and preserves recorded outcome counts', async () => {
     const result=await run(async ({app,lib:{waitUntil}})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];

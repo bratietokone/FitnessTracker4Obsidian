@@ -1,6 +1,11 @@
 /** Canonical translation keys for the workout workspace. */
 export const EN_VIEW = {
  aiImportTab:"Import response",
+ settingsAiExperiment:"Work with AI (experiment)",
+ settingsAiExperimentHint:"Try the existing AI exchange inside plugin settings. The workspace tab remains available during evaluation.",
+ settingsAiOpen:"Open AI exchange",
+ settingsAiClose:"Close AI exchange",
+ settingsAiWorkspaceUpdated:"The workspace has been updated. Close settings to view it.",
  aiContextContents:"Package contents",
  aiExtraPrompt:"Additional requests (optional)",
  aiExtraPromptHint:"For example, workouts of 30 minutes per day…",

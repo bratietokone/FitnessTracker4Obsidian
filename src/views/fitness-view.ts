@@ -62,6 +62,11 @@ export class FitnessView extends ItemView {
     this.ai.resetPreview();
   }
   async refresh(): Promise<void> { await this.draw(); }
+  async showSection(section:'programs'|'exercises'):Promise<void> {
+    this.ai.resetPreview();
+    this.tab=section;
+    await this.draw();
+  }
 
   private async draw(): Promise<void> {
     this.progressRender?.abort();

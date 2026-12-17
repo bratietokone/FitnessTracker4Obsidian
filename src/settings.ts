@@ -4,6 +4,8 @@ import { resolveLocale, t, type LanguagePreference, type TranslationKey } from '
 import { isValidVaultFolder } from './storage/paths';
 import type { PageSize } from './domain/pagination';
 import { EMPTY_AI_CONTEXT, type AiContext } from './domain/types';
+import { viewText } from './locales/view';
+import { SettingsAiExperiment } from './views/settings/ai-experiment';
 
 export interface TrackerSettings {
   language: LanguagePreference;
@@ -34,7 +36,16 @@ export const DEFAULT_SETTINGS: TrackerSettings = {
   aiContext: {...EMPTY_AI_CONTEXT}
 };
 export class TrackerSettingTab extends PluginSettingTab {
-  constructor(app: App, private readonly tracker: FitnessTrackerPlugin) { super(app,tracker); }
+  private aiExperiment?:SettingsAiExperiment;
+  constructor(app: App, private readonly tracker: FitnessTrackerPlugin) {
+    super(app,tracker);
+    tracker.register(()=>this.aiExperiment?.dispose());
+  }
+  hide():void {
+    this.aiExperiment?.dispose();
+    this.aiExperiment=undefined;
+    super.hide();
+  }
   getSettingDefinitions():SettingDefinitionItem[] {
     const locale=resolveLocale(this.tracker.settings.language,getLanguage());
     const label=(key:TranslationKey)=>t(locale,key);
@@ -82,6 +93,13 @@ export class TrackerSettingTab extends PluginSettingTab {
       {
         type:'group',heading:label('folders'),
         items:[folder('programsFolder','programs'),folder('resultsFolder','results'),folder('exercisesFolder','exercises'),folder('reportsFolder','reports')]
+      },
+      {
+        name:viewText(locale,'settingsAiExperiment'),desc:viewText(locale,'settingsAiExperimentHint'),
+        render:setting=>{
+          this.aiExperiment?.dispose();
+          this.aiExperiment=new SettingsAiExperiment(setting,this.tracker);
+        }
       }
     ];
   }
