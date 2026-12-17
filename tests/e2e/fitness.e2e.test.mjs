@@ -1325,6 +1325,8 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       fill(modal().querySelector('.fitness-exercise-editor-name'),'New exercise');
       fill(modal().querySelector('.fitness-exercise-editor-description'),'## Technique\n\nKeep this text.');
       const upload=modal().querySelector('.fitness-exercise-upload');
+      if(!upload.hidden||!modal().querySelector('.fitness-exercise-cover-upload')||!modal().querySelector('.fitness-exercise-choose-image'))
+        throw Error('Cover actions should use localized buttons and hidden file input');
       const data=new DataTransfer();
       data.items.add(new File([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0U8AAAAASUVORK5CYII='),c=>c.charCodeAt(0))],'local.png',{type:'image/png'}));
       upload.files=data.files;upload.dispatchEvent(new Event('change',{bubbles:true}));
@@ -1338,6 +1340,13 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       q('.fitness-library-edit').click();
       await waitUntil({message:'Edit dialog missing',predicate:()=>Boolean(modal())});
       fill(modal().querySelector('.fitness-exercise-editor-name'),'Renamed exercise');
+      const coverOpen=modal().querySelector('.fitness-exercise-cover-open');
+      if(!coverOpen||!coverOpen.title||!coverOpen.querySelector('img'))throw Error('Cover thumbnail preview action missing');
+      coverOpen.click();
+      await waitUntil({message:'Cover enlargement missing',predicate:()=>!!document.querySelector('.fitness-ai-image-preview-frame img')});
+      const enlarged=document.querySelector('.fitness-ai-image-preview');
+      [...enlarged.querySelectorAll('button')].find(b=>b.textContent.trim()==='Close').click();
+      await waitUntil({message:'Cover enlargement not closed',predicate:()=>!document.querySelector('.fitness-ai-image-preview')});
       modal().querySelector('.fitness-exercise-unlink-image').click();
       modal().querySelector('.fitness-exercise-save').click();
       await waitUntil({message:'Edited card missing',predicate:()=>Boolean(q('.fitness-library-detail-heading'))&&q('.fitness-library-detail-heading').textContent.includes('Renamed exercise')});
@@ -1429,9 +1438,12 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
           bodyBeforeStatus:!!(body().compareDocumentPosition(status)&Node.DOCUMENT_POSITION_FOLLOWING),
           countBeforeHint:!!(count.compareDocumentPosition(hint)&Node.DOCUMENT_POSITION_FOLLOWING),
           emptyStatus:count.hidden&&!!hint.textContent.trim(),
+          integratedEditor:toolbar.parentElement===body().parentElement&&body().parentElement===status.parentElement,
+          formatLabels:[...toolbar.querySelectorAll('.fitness-exercise-format-tools button')].length===5&&
+            [...toolbar.querySelectorAll('.fitness-exercise-format-tools button')].every(b=>!!b.getAttribute('aria-label')&&!!b.title),
           writingHeight:body().getBoundingClientRect().height>=180,
           resize:writingStyle.resize==='vertical',
-          tools:buttons.length===2&&buttons.every(b=>{
+          tools:buttons.length===7&&buttons.every(b=>{
             const style=getComputedStyle(b);
             return ['flex','inline-flex'].includes(style.display)&&style.alignItems==='center'&&!!b.querySelector('svg');
           })
@@ -1440,16 +1452,41 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
           throw Error('Description editor layout: '+JSON.stringify({checks:layoutChecks,height:body().getBoundingClientRect().height,resize:writingStyle.resize,buttons:buttons.map(b=>getComputedStyle(b).display)}));
         const dialog=modal(),oldWidth=dialog.style.width,oldMax=dialog.style.maxWidth;
         try{
+          const scroll=dialog.querySelector('.fitness-exercise-editor-body');
+          const footer=dialog.querySelector('.fitness-exercise-editor-footer');
+          const general=dialog.querySelector('.fitness-exercise-general-fields');
+          const classification=dialog.querySelector('.fitness-exercise-classification-fields');
           for(const width of [640,360]){
             dialog.style.width=width+'px';dialog.style.maxWidth=width+'px';
             await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-            if(description.scrollWidth>description.clientWidth+1||toolbar.scrollWidth>toolbar.clientWidth+1||
-              body().getBoundingClientRect().width>description.clientWidth+1||
-              toolbar.getBoundingClientRect().bottom>body().getBoundingClientRect().top+1||
-              body().getBoundingClientRect().bottom>status.getBoundingClientRect().top+1)
-              throw Error('Description editor overflows or has incorrect order at '+width);
+            const columns=width===640?2:1;
+            const layout={
+              general:getComputedStyle(general).gridTemplateColumns.split(' ').length===columns,
+              classification:getComputedStyle(classification).gridTemplateColumns.split(' ').length===columns,
+              noOverflow:description.scrollWidth<=description.clientWidth+1&&toolbar.scrollWidth<=toolbar.clientWidth+1&&
+                body().getBoundingClientRect().width<=description.clientWidth+1,
+              order:toolbar.getBoundingClientRect().bottom<=body().getBoundingClientRect().top+1&&
+                body().getBoundingClientRect().bottom<=status.getBoundingClientRect().top+1,
+              footerSeparate:footer.parentElement===scroll.parentElement&&footer.lastElementChild.textContent.trim()==='Cancel'
+            };
+            scroll.scrollTop=0;const top=footer.getBoundingClientRect().top;
+            scroll.scrollTop=scroll.scrollHeight;
+            layout.footerFixed=Math.abs(footer.getBoundingClientRect().top-top)<=1&&
+              footer.getBoundingClientRect().bottom<=dialog.getBoundingClientRect().bottom+1;
+            scroll.scrollTop=0;
+            if(Object.values(layout).some(ok=>!ok))throw Error('Exercise editor layout at '+width+': '+JSON.stringify(layout));
           }
         }finally{dialog.style.width=oldWidth;dialog.style.maxWidth=oldMax;}
+        fill(body(),'Sample text');
+        body().setSelectionRange(0,6);
+        toolbar.querySelector('.fitness-exercise-format-bold').click();
+        if(body().value!=='**Sample** text')throw Error('Bold formatting did not preserve source');
+        toolbar.querySelector('.fitness-exercise-format-bold').click();
+        if(body().value!=='Sample text')throw Error('Bold formatting did not toggle');
+        body().setSelectionRange(0,0);
+        toolbar.querySelector('.fitness-exercise-format-heading').click();
+        if(body().value!=='## Sample text')throw Error('Heading formatting did not preserve source');
+        fill(body(),'');body().setSelectionRange(0,0);
         await stage('cancel.gif');
         if(count.hidden||count.querySelector('.fitness-ai-summary-value')?.textContent!=='1'||!count.querySelector('svg'))
           throw Error('Pending attachment status should use the shared icon and emphasized count');

@@ -29,7 +29,7 @@ export function attachInlineImageControls(app:App,repo:FitnessRepository,t:ViewT
     body.value=result.text;body.focus();body.setSelectionRange(result.caret,result.caret);
     refresh();
   }
-  const pick=actionButton(toolbar,t('exerciseInlineChoose'),'image',()=>{
+  const pick=actionButton(toolbar,t('exerciseInsertShort'),'image',()=>{
     if(!usable())return;
     const picker=new ImagePicker(app,file=>{
       if(!usable())return;
@@ -40,7 +40,9 @@ export function attachInlineImageControls(app:App,repo:FitnessRepository,t:ViewT
   },'fitness-exercise-inline-choose');
   const upload=toolbar.createEl('input',{type:'file',cls:'fitness-exercise-inline-upload',attr:{accept:'.png,.jpg,.jpeg,.gif,.webp','aria-label':t('exerciseInlineUpload')}});
   upload.hidden=true;
-  const importButton=actionButton(toolbar,t('exerciseInlineUpload'),'file-up',()=>{if(usable())upload.click();},'fitness-exercise-inline-import');
+  const importButton=actionButton(toolbar,t('exerciseUploadShort'),'file-up',()=>{if(usable())upload.click();},'fitness-exercise-inline-import');
+  pick.title=t('exerciseInlineChoose');pick.setAttribute('aria-label',t('exerciseInlineChoose'));
+  importButton.title=t('exerciseInlineUpload');importButton.setAttribute('aria-label',t('exerciseInlineUpload'));
   const count=status.createDiv({cls:'fitness-exercise-inline-count',attr:{role:'status','aria-live':'polite'}});
   count.hidden=true;
   const message=status.createEl('p',{cls:'fitness-muted fitness-exercise-inline-hint',text:t('exerciseInlineHint')});

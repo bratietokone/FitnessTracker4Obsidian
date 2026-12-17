@@ -5,10 +5,12 @@ import { imageExtension } from '../../domain/exercise-media';
 import type { FitnessRepository } from '../../domain/repository';
 import { identifier } from '../../domain/types';
 import type { ViewText } from '../../locales/view';
-import { actionButton, button, iconAction } from '../components/controls';
+import { actionButton, button, decorativeIcon, iconAction, surface } from '../components/controls';
 import { exerciseImage, localImage } from '../components/exercise-content';
 import { ImagePicker } from '../components/exercise-image-picker';
 import { attachInlineImageControls } from '../components/exercise-inline-images';
+import { attachMarkdownTools } from '../components/exercise-markdown-tools';
+import { AiImagePreview } from '../components/ai-image-preview';
 
 type Suggestions={category:string[];muscle:string[];equipment:string[]};
 
@@ -78,61 +80,95 @@ export async function openExerciseEditor(app:App,repo:FitnessRepository,t:ViewTe
   modal.modalEl.addClass('fitness-editor-dialog','fitness-exercise-editor');
   modal.setTitle(t(existing?'exerciseEditCard':'addExercise'));
   const root=modal.contentEl.createDiv({cls:'fitness-editor-modal fitness-exercise-editor-body'});
-  const general=root.createDiv({cls:'fitness-panel'});
-  const title=textInput(general,t('name')+' *',card.title) as HTMLInputElement;
+  const general=surface(root,t('exerciseGeneral'),'clipboard-list');
+  const generalFields=general.createDiv({cls:'fitness-exercise-editor-fields fitness-exercise-general-fields'});
+  const title=textInput(generalFields,t('name')+' *',card.title) as HTMLInputElement;
   title.required=true;title.addClass('fitness-exercise-editor-name');
-  const aliases=listInput(general,t,t('exerciseAliases'),card.aliases);
-  const category=textInput(general,t('exerciseCategory'),card.category??'',suggestions.category);
-  const classification=root.createDiv({cls:'fitness-panel'});
-  const primary=listInput(classification,t,t('exercisePrimaryMuscles'),card.primaryMuscles,suggestions.muscle);
-  const secondary=listInput(classification,t,t('exerciseSecondaryMuscles'),card.secondaryMuscles,suggestions.muscle);
-  const equipment=listInput(classification,t,t('exerciseEquipment'),card.equipment,suggestions.equipment);
-  const imagePanel=root.createDiv({cls:'fitness-panel'});
-  imagePanel.createEl('h3',{text:t('exerciseMainImage')});
-  const preview=imagePanel.createDiv({cls:'fitness-exercise-editor-image'});
+  title.parentElement?.addClass('fitness-exercise-full-field');
+  const aliases=listInput(generalFields,t,t('exerciseAliases'),card.aliases);
+  const category=textInput(generalFields,t('exerciseCategory'),card.category??'',suggestions.category);
+  const classification=surface(root,t('exerciseClassification'),'dumbbell');
+  const classificationFields=classification.createDiv({cls:'fitness-exercise-editor-fields fitness-exercise-classification-fields'});
+  const primary=listInput(classificationFields,t,t('exercisePrimaryMuscles'),card.primaryMuscles,suggestions.muscle);
+  const secondary=listInput(classificationFields,t,t('exerciseSecondaryMuscles'),card.secondaryMuscles,suggestions.muscle);
+  const equipment=listInput(classificationFields,t,t('exerciseEquipment'),card.equipment,suggestions.equipment);
+  classificationFields.lastElementChild?.addClass('fitness-exercise-full-field');
+  const imagePanel=surface(root,t('exerciseMainImage'),'image');
+  imagePanel.addClass('fitness-exercise-cover-panel');
+  const imageRow=imagePanel.createDiv({cls:'fitness-exercise-cover-row'});
+  const preview=imageRow.createDiv({cls:'fitness-exercise-editor-image'});
+  const imageInfo=imageRow.createDiv({cls:'fitness-exercise-image-info'});
+  const imageName=imageInfo.createDiv({cls:'fitness-exercise-image-name'});
+  const imageActions=imageInfo.createDiv({cls:'fitness-row fitness-exercise-image-actions'});
   let image=card.image;
   let pending:File|undefined;
   const source=existing?.file.path??repo.exercisePath(card.id);
   function showImage():void {
-    preview.empty();
+    preview.empty();imageName.empty();
     const local=image?localImage(app,image,source):image===undefined&&existing?exerciseImage(app,card,existing.file):undefined;
-    if(local&&!pending)preview.createEl('img',{attr:{src:app.vault.getResourcePath(local),alt:card.title||t('exerciseMainImage')}});
-    preview.createSpan({text:pending?.name??local?.path??(image||t('exerciseNoImage')),cls:'fitness-muted'});
+    if(local&&!pending){
+      const path=local.path;
+      const button=preview.createEl('button',{cls:'fitness-exercise-cover-open',attr:{type:'button','aria-label':t('aiMediaEnlarge')+': '+local.name,title:t('aiMediaEnlarge')}});
+      const img=button.createEl('img',{attr:{src:app.vault.getResourcePath(local),alt:local.name}});
+      decorativeIcon(button,'maximize-2','fitness-ai-media-enlarge');
+      img.addEventListener('error',()=>{if(button.isConnected){button.empty();decorativeIcon(button,'image');}},{once:true});
+      button.addEventListener('click',()=>{
+        if(closed||saving)return;
+        if(app.vault.getAbstractFileByPath(path)!==local||local.path!==path){new Notice(t('aiMediaPreviewUnavailable'));return;}
+        new AiImagePreview(app,t,preview,app.vault.getResourcePath(local),local.name).open();
+      });
+    }else decorativeIcon(preview,pending?'file-image':'image','fitness-exercise-cover-placeholder');
+    const name=pending?.name??local?.name??(image||t('exerciseNoImage'));
+    imageName.createEl('strong',{text:name});
+    imageName.title=pending?.name??local?.path??(image||t('exerciseNoImage'));
+    if(pending)imageName.createSpan({text:t('exerciseCoverPending'),cls:'fitness-muted'});
+    else if(local){
+      const directory=local.path.slice(0,Math.max(0,local.path.lastIndexOf('/')+1));
+      if(directory)imageName.createSpan({text:directory,cls:'fitness-muted fitness-exercise-image-path'});
+    }
+    unlink.disabled=!pending&&!image&&!local;
   }
-  const imageActions=imagePanel.createDiv({cls:'fitness-row fitness-exercise-image-actions'});
-  actionButton(imageActions,t('exerciseChooseImage'),'image',()=>{
+  actionButton(imageActions,t('exerciseChooseShort'),'image',()=>{
     if(saving||closed)return;
     const picker=new ImagePicker(app,file=>{if(closed||saving)return;pending=undefined;upload.value='';image='[['+file.path+']]';showImage();});
     picker.setPlaceholder(t('exerciseChooseImage'));picker.open();
-  },'fitness-exercise-choose-image');
-  actionButton(imageActions,t('exerciseUnlinkImage'),'x',()=>{
+  },'fitness-exercise-choose-image').title=t('exerciseChooseImage');
+  const upload=imageActions.createEl('input',{type:'file',cls:'fitness-exercise-upload',attr:{accept:'.png,.jpg,.jpeg,.webp,.gif,.avif,.bmp,.svg','aria-label':t('exerciseUploadImage')}});
+  upload.hidden=true;
+  actionButton(imageActions,t('exerciseUploadShort'),'file-up',()=>{if(!saving&&!closed)upload.click();},'fitness-exercise-cover-upload').title=t('exerciseUploadImage');
+  const unlink=actionButton(imageActions,t('exerciseUnlinkShort'),'unlink',()=>{
     if(saving||closed)return;
     pending=undefined;upload.value='';image='';showImage();
   },'fitness-exercise-unlink-image');
-  const uploadLabel=imagePanel.createEl('label',{cls:'fitness-field'});
-  uploadLabel.createSpan({text:t('exerciseUploadImage'),cls:'fitness-field-caption'});
-  const upload=uploadLabel.createEl('input',{type:'file',cls:'fitness-exercise-upload',attr:{accept:'.png,.jpg,.jpeg,.webp,.gif,.avif,.bmp,.svg'}});
+  unlink.title=t('exerciseUnlinkImage');
   upload.addEventListener('change',()=>{
     if(saving||closed)return;
-    const selected=upload.files?.[0];
+    const selected=upload.files?.[0];upload.value='';
     if(!selected)return;
-    if(!imageExtension(selected.name)){new Notice(t('exerciseInvalidImage'));upload.value='';return;}
+    if(!imageExtension(selected.name)){new Notice(t('exerciseInvalidImage'));return;}
     pending=selected;showImage();
   });
-  imagePanel.createEl('p',{text:t('exerciseImageHint'),cls:'fitness-muted'});
+  imagePanel.createEl('p',{text:t('exerciseImageHint'),cls:'fitness-muted fitness-exercise-cover-hint'});
   showImage();
   const description=root.createDiv({cls:'fitness-panel fitness-exercise-description-panel'});
   const bodyId=identifier('fitness-description');
   const bodyLabel=t('exerciseDescription')+' (Markdown)';
   const heading=description.createDiv({cls:'fitness-surface-heading'});
-  heading.createEl('label',{text:bodyLabel,cls:'fitness-exercise-description-heading',attr:{for:bodyId}});
-  const toolbar=description.createDiv({cls:'fitness-row fitness-exercise-inline-actions'});
-  const body=description.createEl('textarea',{cls:'fitness-exercise-editor-description',attr:{id:bodyId,rows:'8','aria-label':bodyLabel}});
+  decorativeIcon(heading,'file-text','fitness-surface-icon');
+  heading.createEl('label',{text:t('exerciseDescription'),cls:'fitness-exercise-description-heading',attr:{for:bodyId}});
+  heading.createSpan({text:'Markdown',cls:'fitness-muted fitness-exercise-markdown-label'});
+  const editor=description.createDiv({cls:'fitness-exercise-markdown-editor'});
+  const toolbar=editor.createDiv({cls:'fitness-row fitness-exercise-inline-actions'});
+  const formatGroup=toolbar.createDiv({cls:'fitness-row fitness-exercise-format-tools',attr:{role:'group','aria-label':t('exerciseFormatTools')}});
+  const imageGroup=toolbar.createDiv({cls:'fitness-row fitness-exercise-description-image-tools'});
+  const body=editor.createEl('textarea',{cls:'fitness-exercise-editor-description',attr:{id:bodyId,rows:'8','aria-label':bodyLabel}});
   body.value=card.body;
-  const inlineStatus=description.createDiv({cls:'fitness-exercise-inline-status'});
-  const actions=root.createDiv({cls:'fitness-row fitness-dialog-actions'});
-  const inline=attachInlineImageControls(app,repo,t,folder,body,toolbar,inlineStatus,()=>!closed,()=>{
+  const inlineStatus=editor.createDiv({cls:'fitness-exercise-inline-status'});
+  const format=attachMarkdownTools(formatGroup,body,t,()=>!closed&&!saving);
+  const actions=modal.contentEl.createDiv({cls:'fitness-row fitness-dialog-actions fitness-exercise-editor-footer'});
+  const inline=attachInlineImageControls(app,repo,t,folder,body,imageGroup,inlineStatus,()=>!closed,()=>{
     save.disabled=saving||inline.busy;
+    format.setLocked(saving||inline.busy);
   });
   disposeInline=inline.dispose;
   const save=button(actions,t('exerciseSaveCard'),async()=>{
@@ -140,7 +176,7 @@ export async function openExerciseEditor(app:App,repo:FitnessRepository,t:ViewTe
     if(!title.value.trim()){title.focus();new Notice(t('exerciseNameRequired'));return;}
     // Validate every pending reference before any vault write.
     const originalBody=body.value,selection=inline.prepare(originalBody);
-    saving=true;save.disabled=true;inline.setLocked(true);body.readOnly=true;
+    saving=true;save.disabled=true;inline.setLocked(true);format.setLocked(true);body.readOnly=true;
     const written:string[]=[];
     try{
       if(repo.getFolder('exercisesFolder')!==folder)throw new Error('Exercise storage folder changed');
@@ -174,7 +210,7 @@ export async function openExerciseEditor(app:App,repo:FitnessRepository,t:ViewTe
     }catch(error){
       if(written.length)throw new Error(t('exerciseInlineRetained')+' '+written.join(', ')+'; '+String(error));
       throw error;
-    }finally{saving=false;body.readOnly=false;inline.setLocked(false);save.disabled=inline.busy;}
+    }finally{saving=false;body.readOnly=false;inline.setLocked(false);format.setLocked(inline.busy);save.disabled=inline.busy;}
   },'fitness-primary fitness-exercise-save');
   button(actions,t('cancel'),()=>{if(!saving)modal.close();});
   modal.open();title.focus();
