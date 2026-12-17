@@ -1,35 +1,23 @@
 import type { ViewText } from '../../locales/view';
 import { exerciseKey } from '../../domain/exercise';
-import { describePrescription } from '../../domain/validation';
-import { identifier, type TrainingProgram } from '../../domain/types';
-import { planImport, type ImportReview, type ImportChoices, type ExerciseChoice, type ProgramChoice, type ExerciseReview } from '../../ai-exchange/review';
+import { identifier } from '../../domain/types';
+import { planImport, type ImportReview, type ExerciseChoice, type ProgramChoice, type ExerciseReview } from '../../ai-exchange/review';
 import { actionButton, decorativeIcon, labeledSelect } from './controls';
 import { renderReportMarkdown } from './report-markdown';
+import type { MediaChoices } from '../../ai-exchange/media-plan';
+import { previewMediaSelection } from '../../ai-exchange/apply';
+import { renderMediaChoice, createMediaPreviewQueue, type MediaReviewContext } from './ai-media-review';
+import { mediaSize } from './media-display';
+import { summaryMetric as metric } from './ai-summary';
+import { isMainImageOnly, summarizeImportPlan } from '../../ai-exchange/review-presentation';
+import { renderExerciseChanges, renderProgramChanges, technicalDetails } from './ai-review-content';
 
-function programSummary(parent:HTMLElement,program:TrainingProgram,t:ViewText,label:string):void{
-  const details=parent.createEl('details',{cls:'fitness-ai-review-detail'});
-  details.createEl('summary',{text:label+' · '+program.title+' · v'+program.version});
-  if(program.description)details.createEl('p',{text:program.description});
-  for(const day of program.days){
-    details.createEl('p',{text:day.title+' ('+day.id+')'});
-    if(day.notes)details.createEl('p',{text:day.notes,cls:'fitness-muted'});
-    for(const block of day.blocks){
-      details.createEl('p',{text:block.title+' · '+t(block.required?'required':'optional'),cls:'fitness-muted'});
-      const list=details.createEl('ul');
-      for(const ex of block.exercises)list.createEl('li',{text:ex.name+' · '+describePrescription(ex)+(ex.target?' · '+JSON.stringify(ex.target):'')});
-    }
-  }
-}
-function showFields(parent:HTMLElement,label:string,value:unknown):void{
-  const detail=parent.createEl('details',{cls:'fitness-ai-review-detail'});
-  detail.createEl('summary',{text:label});
-  detail.createEl('pre',{text:JSON.stringify(value,(_key,v)=>v===undefined?null:v,2),cls:'fitness-ai-review-text'});
-}
-
-export function renderAiReview(root:HTMLElement,t:ViewText,review:ImportReview,reportFolder:string|undefined,confirm:(choices:ImportChoices)=>Promise<void>,cancel:()=>void):HTMLElement{
+export function renderAiReview(root:HTMLElement,t:ViewText,review:ImportReview,reportFolder:string|undefined,confirm:(choices:MediaChoices)=>Promise<void>,cancel:()=>void,media?:MediaReviewContext):HTMLElement{
   const panel=root.createDiv({cls:'fitness-review'});
   panel.createEl('h4',{text:t('aiReviewResult')});
   const selections=new Map<string,ExerciseChoice>();
+  const queue=createMediaPreviewQueue();
+  const mediaControls=new Map<string,{item:ExerciseReview;control:NonNullable<ReturnType<typeof renderMediaChoice>>}>();
   let program:ProgramChoice|undefined=review.program?.defaultAction?{action:'create'}:undefined;
   const copyId=identifier('program');
   const reportOnly=!!review.response.report&&!review.program&&!review.exercises.length;
@@ -45,9 +33,7 @@ export function renderAiReview(root:HTMLElement,t:ViewText,review:ImportReview,r
     const count=p.proposed.days.reduce((n,day)=>n+day.blocks.reduce((sum,b)=>sum+b.exercises.length,0),0);
     labelsBox.createSpan({text:t('cycleLength').replace('{count}',String(p.proposed.days.length))+' · '+t('exerciseCount').replace('{count}',String(count)),cls:'fitness-muted'});
     const content=group.createDiv({cls:'fitness-ai-review-group-body'});
-    content.createEl('p',{text:'ID: '+p.proposed.id,cls:'fitness-muted'});
-    if(p.existing)programSummary(content,p.existing,t,t('aiBefore'));
-    programSummary(content,p.proposed,t,t('aiProposed'));
+    renderProgramChanges(content,t,p.proposed,p.existing);
     const labels={create:t('aiCreate'),replace:t('replace'),copy:t('newCopy')};
     labeledSelect(content,t('aiProgramDecision'),[{value:'',label:t('aiChooseDecision')},...p.options.map(value=>({value,label:labels[value]}))],program?.action??'',value=>{
       program=value==='copy'?{action:'copy',id:copyId}:value==='create'||value==='replace'?{action:value}:undefined;
@@ -68,7 +54,7 @@ export function renderAiReview(root:HTMLElement,t:ViewText,review:ImportReview,r
     for(const group of groups){
       if(!group.items.length)continue;
       const details=panel.createEl('details',{cls:'fitness-ai-review-group',attr:{'data-review-group':group.key}});
-      details.open=group.open;
+      details.open=group.open||group.key==='aiProposedUpdates'&&group.items.length===1;
       const summary=details.createEl('summary',{cls:'fitness-ai-review-summary'});
       decorativeIcon(summary,group.icon,'fitness-action-icon');
       summary.createSpan({text:t(group.key),cls:'fitness-ai-review-label'});
@@ -77,32 +63,50 @@ export function renderAiReview(root:HTMLElement,t:ViewText,review:ImportReview,r
       for(const item of group.items){
       const card=body.createDiv({cls:'fitness-ai-review-card'});
       card.createEl('strong',{text:item.title});
-      card.createEl('p',{text:'ID: '+item.id,cls:'fitness-muted'});
+      const key=exerciseKey(item.id);
+      const refs=media?.prepared.mediaReferences.find(ref=>exerciseKey(ref.id)===key);
+      const imageOnly=isMainImageOnly(item,refs?.mainImage,!!refs?.inlineImages.length);
+      if(imageOnly)card.createEl('p',{text:t('aiReviewImageOnly'),cls:'fitness-ai-change-note'});
+      else if(item.proposal?.operation==='update')card.createEl('p',{text:t('aiReviewCardUpdate'),cls:'fitness-muted'});
+      else if(item.proposal?.operation==='create')card.createEl('p',{text:t('aiReviewCardCreate'),cls:'fitness-muted'});
       if(item.issue){
         const issues={'missing-card':'aiMissingCard','missing-update-target':'aiMissingUpdate','possible-duplicate':'aiDuplicate','existing-id':'aiExistingId'};
         card.createEl('p',{text:t(issues[item.issue]),cls:'fitness-muted'});
       }
       if(item.incomingMatches.length)card.createEl('p',{text:t('aiIncomingMatches')+': '+item.incomingMatches.join(', '),cls:'fitness-muted'});
-      if(item.existing&&item.proposal)showFields(card,t('aiBefore'),item.existing);
-      if(item.proposal)showFields(card,t('aiProposed'),item.proposal.operation==='create'?item.proposal.card:item.proposal.changes);
+      if(!imageOnly)renderExerciseChanges(card,t,item,!!refs?.inlineImages.length,!!refs?.mainImage);
       const optionLabel=(choice:ExerciseChoice):string=>{
         if(choice.action==='reuse'){
           const match=[...(item.existing?[item.existing]:[]),...item.matches].find(c=>exerciseKey(c.id)===exerciseKey(choice.id));
-          return t('aiReuse')+': '+(match?.title??choice.id)+' ('+choice.id+')';
+          const ambiguous=[...(item.existing?[item.existing]:[]),...item.matches].filter(c=>c.title===match?.title).length>1;
+          return t('aiReuse')+': '+(match?.title??choice.id)+(ambiguous?' ('+choice.id+')':'');
         }
         return t(choice.action==='create'?'exerciseCreateAndLink':choice.action==='update'?'aiAcceptUpdate':'aiSkip');
       };
       const token=(choice:ExerciseChoice)=>choice.action==='reuse'?'reuse:'+choice.id:choice.action;
-      const select=labeledSelect(card,t('aiExerciseDecision'),[{value:'',label:t('aiChooseDecision')},...item.options.map(choice=>({value:token(choice),label:optionLabel(choice)}))],
-        item.defaultChoice?token(item.defaultChoice):'',value=>{
-          const choice=item.options.find(c=>token(c)===value);
-          if(choice)selections.set(exerciseKey(item.id),choice);
-          else selections.delete(exerciseKey(item.id));
-          if(!choice&&item.defaultChoice)select.value=token(item.defaultChoice);
+      if(!imageOnly){
+        const select=labeledSelect(card,t('aiExerciseDecision'),[{value:'',label:t('aiChooseDecision')},...item.options.map(choice=>({value:token(choice),label:optionLabel(choice)}))],
+          item.defaultChoice?token(item.defaultChoice):'',value=>{
+            const choice=item.options.find(c=>token(c)===value);
+            if(choice)selections.set(key,choice);
+            else selections.delete(key);
+            if(!choice&&item.defaultChoice)select.value=token(item.defaultChoice);
+            refresh();
+          });
+        if(!item.options.length||item.options.length===1&&item.defaultChoice)select.disabled=true;
+      }
+      if(media){
+        const control=renderMediaChoice(card,t,media,item,decision=>{
+          if(imageOnly){
+            if(decision==='use')selections.set(key,{action:'update'});
+            else selections.delete(key);
+          }
           refresh();
-        });
-      if(!item.options.length)select.disabled=true;
-      if(item.options.length===1&&item.defaultChoice)select.disabled=true;
+        },{imageOnly,queue});
+        if(control)mediaControls.set(key,{item,control});
+      }
+      if(imageOnly)card.createEl('p',{text:t('aiReviewOtherFieldsUnchanged'),cls:'fitness-ai-change-note'});
+      technicalDetails(card,t,item.id,item.existing,item.proposal?.operation==='create'?item.proposal.card:item.proposal?.changes);
       }
     }
   }
@@ -131,20 +135,52 @@ export function renderAiReview(root:HTMLElement,t:ViewText,review:ImportReview,r
       label.createSpan({text:reportFolder});
     }
   }
-  const status=panel.createEl('p',{cls:'fitness-muted'});
-  const choices=():ImportChoices=>({exercises:new Map(selections),program,saveReport});
+  const resultBox=panel.createDiv({cls:'fitness-ai-result-summary'});
+  const totals=resultBox.createDiv({cls:'fitness-ai-totals',attr:{role:'status','aria-live':'polite'}});
+  const status=totals.createDiv({cls:'fitness-ai-selection-status'});
+  const mediaStatus=media?.prepared.images.length?totals.createDiv({cls:'fitness-ai-media-status'}):undefined;
+  let destination:HTMLElement|undefined;
+  if(media?.prepared.images.length){
+    destination=resultBox.createDiv({cls:'fitness-ai-media-destination fitness-muted'});
+    decorativeIcon(destination,'folder','fitness-action-icon');
+    destination.createSpan({text:t('aiMediaDestination')+': '+media.prepared.exerciseFolder+'/attachments'});
+    destination.hidden=true;
+  }
+  const choices=():MediaChoices=>{
+    const mainImages=new Map<string,'keep'|'use'>();
+    for(const [key,{control}] of mediaControls){const choice=control.choice();if(choice)mainImages.set(key,choice);}
+    return {exercises:new Map(selections),program,saveReport,...(media?{mainImages}:{})};
+  };
   const actions=panel.createDiv({cls:'fitness-row fitness-ai-review-actions'});
   const apply=actionButton(actions,t(reportOnly?'aiSaveReport':'aiApplyChanges'),'check',async()=>confirm(choices()),'fitness-primary');
   actionButton(actions,t('cancel'),'x',cancel);
   function refresh():void{
     try{
-      const plan=planImport(review,choices());
-      const writes=plan.creates.length+plan.updates.length+(plan.program?1:0)+(plan.report?1:0);
-      status.setText(t('aiWriteCount').replace('{count}',String(writes)));
-      status.hidden=reportOnly;
-      apply.disabled=writes===0;
+      for(const [key,{item,control}] of mediaControls){const action=(selections.get(key)??item.defaultChoice)?.action;control.refresh(action==='create'||action==='update');}
+      const chosen=choices();
+      const counts=media?previewMediaSelection(media.prepared,chosen):undefined;
+      const summary=counts??summarizeImportPlan(planImport(review,chosen));
+      status.empty();
+      if(mediaStatus){
+        mediaStatus.empty();mediaStatus.hidden=!counts?.images;
+        if(counts?.images){
+          metric(mediaStatus,'image',t('aiMediaSelectedShort'),String(counts.images));
+          metric(mediaStatus,'hard-drive','{count}',mediaSize(counts.bytes,t));
+          mediaStatus.setAttribute('title',t('aiMediaBeforeDedup'));
+        }
+      }
+      if(destination)destination.hidden=!counts?.images;
+      if(summary.writes){
+        if(summary.creates)metric(status,'plus-circle',t('aiReviewNewCount'),String(summary.creates));
+        if(summary.updates)metric(status,'file-pen',t('aiReviewUpdateCount'),String(summary.updates));
+        if(summary.reused)metric(status,'link',t('aiReviewReuseCount'),String(summary.reused));
+        if(summary.program)metric(status,'clipboard-list',t('aiReviewSaveProgram'));
+        if(summary.report)metric(status,'file-text',t('aiReviewSaveReport'));
+      }else metric(status,'info',t('aiReviewNoWrites'));
+      resultBox.hidden=reportOnly;
+      apply.disabled=summary.writes===0;
     }catch{
-      status.setText(t('aiResolveChoices'));apply.disabled=true;
+      resultBox.hidden=false;status.setText(t('aiResolveChoices'));if(mediaStatus){mediaStatus.empty();mediaStatus.hidden=true;}if(destination)destination.hidden=true;apply.disabled=true;
     }
   }
   refresh();

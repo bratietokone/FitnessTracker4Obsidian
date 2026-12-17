@@ -336,12 +336,12 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       const group=root().querySelector('[data-review-group="aiNewCards"]');
       const compact=Boolean(group&&!group.open);
       group.open=true;
-      const groupContent=group.textContent.includes('Push-ups');
+      const groupContent=group.textContent.includes('Push-ups')&&group.textContent.includes('Technique from AI')&&!!group.querySelector('.fitness-ai-technical')&&!group.querySelector('pre');
       button('Cancel',root().querySelector('.fitness-review')).click();
       const cancelled=!root().querySelector('.fitness-review')&&input().value===markdown&&programs().length===0&&root().querySelector('.fitness-ai-source-disclosure').open;
       button('Review response').click();
       await waitUntil({message:'Review after cancellation missing',predicate:()=>Boolean(root().querySelector('.fitness-review'))});
-      const staleButton=button('Import selected changes',root().querySelector('.fitness-review'));
+      const staleButton=button('Import',root().querySelector('.fitness-review'));
       root().querySelector('.fitness-ai-source-disclosure').open=true;
       set('invalid edited Markdown');
       staleButton.click();
@@ -352,7 +352,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       set(markdown);
       button('Review response').click();
       await waitUntil({message:'Fresh review missing',predicate:()=>Boolean(root().querySelector('.fitness-review'))});
-      const confirm=button('Import selected changes',root().querySelector('.fitness-review'));
+      const confirm=button('Import',root().querySelector('.fitness-review'));
       confirm.click();
       confirm.click();
       await waitUntil({message:'Confirmed import missing',predicate:()=>programs().length===1&&Boolean(root().querySelector('.fitness-program-entry'))});
@@ -426,6 +426,167 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
     expect(result).toEqual({initial:true,enabled:true,cancelled:true,reset:true,invalidated:true,unavailable:true,stillAi:true,noOtherWrites:true,content:true,count:1});
   });
 
+
+  it('reviews a real PNG and animated GIF from ZIP, cancels and imports deduplicated local images',async()=>{
+    const result=await run(async ({app,lib:{waitUntil}})=>{
+      const plugin=app.plugins.plugins['fitness-tracker'];
+      const dirs={programsFolder:'E2E-media/programs',resultsFolder:'E2E-media/results',exercisesFolder:'E2E-media/exercises',reportsFolder:'E2E-media/reports'};
+      Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:'',programCycleStartDates:{}});
+      await plugin.saveSettings();await plugin.openFitnessView();
+      const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0].view;await view.refresh();
+      const root=()=>view.containerEl.querySelector('.fitness-root');
+      const button=(text,container=root())=>[...container.querySelectorAll('button')].find(b=>b.textContent.trim()===text);
+      const review=()=>root().querySelector('.fitness-review');
+      button('Work with AI',root().querySelector('.fitness-tabs')).click();
+      await waitUntil({message:'AI navigation missing',predicate:()=>Boolean(root().querySelector('[data-ai-mode="import"]'))});
+      if(root().querySelector('[data-ai-mode="import"]').getAttribute('aria-pressed')!=='true')root().querySelector('[data-ai-mode="import"]').click();
+      await waitUntil({message:'AI form missing',predicate:()=>Boolean(button('Review response'))});
+      const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+      const png=decode('iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAEElEQVR4nGP8zwAFTDAGAwATKQED8NgHhAAAAABJRU5ErkJggg==');
+      const gif=decode('R0lGODlhAwACAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAAwACAAAIBgABCBwYEAAh+QQBCgABACwAAAAAAwACAIEAAP8AAAAAAAAAAAAIBgABCBwYEAA7');
+      const encoder=new TextEncoder(),fence=String.fromCharCode(96).repeat(3);
+      const card={exercise_id:'media-fixture',title:'Media fixture',image:'attachments/cover.png',description:'Technique\n\n![Step](attachments/step.png)\n\n![Animation](attachments/motion.gif)'};
+      const response=['---','ft_type: fitness_exchange','ft_schema: 2','task: library','---',fence+'fitness-exercises',JSON.stringify({exercises:[card]}),fence,''].join('\n');
+      function zip(entries){
+        const local=[],central=[];let offset=0;
+        for(const [name,bytes] of entries){
+          let crc=0xffffffff;
+          for(const b of bytes){crc^=b;for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}
+          crc=(crc^0xffffffff)>>>0;
+          const n=encoder.encode(name),l=new Uint8Array(30),c=new Uint8Array(46),lv=new DataView(l.buffer),cv=new DataView(c.buffer);
+          lv.setUint32(0,0x04034b50,true);lv.setUint16(4,20,true);lv.setUint32(14,crc,true);lv.setUint32(18,bytes.length,true);lv.setUint32(22,bytes.length,true);lv.setUint16(26,n.length,true);
+          cv.setUint32(0,0x02014b50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);cv.setUint32(16,crc,true);cv.setUint32(20,bytes.length,true);cv.setUint32(24,bytes.length,true);cv.setUint16(28,n.length,true);cv.setUint32(42,offset,true);
+          local.push(l,n,bytes);central.push(c,n);offset+=l.length+n.length+bytes.length;
+        }
+        const end=new Uint8Array(22),v=new DataView(end.buffer);
+        v.setUint32(0,0x06054b50,true);v.setUint16(8,entries.length,true);v.setUint16(10,entries.length,true);
+        v.setUint32(12,central.reduce((n,b)=>n+b.length,0),true);v.setUint32(16,offset,true);
+        return new File([...local,...central,end],'response.zip',{type:'application/zip'});
+      }
+      const transfer=new DataTransfer();
+      transfer.items.add(zip([['response.md',encoder.encode(response)],['attachments/cover.png',png],['attachments/step.png',png],['attachments/motion.gif',gif]]));
+      root().querySelector('.fitness-ai-dropzone').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer}));
+      const files=()=>app.vault.getFiles().filter(f=>f.path.startsWith(dirs.exercisesFolder+'/'));
+      const check=async()=>{button('Review response').click();await waitUntil({message:'ZIP review missing; check browser codec support',predicate:()=>Boolean(review())});};
+      await check();
+      const noWrite=files().length===0&&root().querySelector('.fitness-ai-source-name').textContent==='response.zip'&&!root().querySelector('.fitness-ai-source-disclosure').open;
+      const group=root().querySelector('[data-review-group="aiNewCards"]');
+      const details=review().querySelector('.fitness-ai-media-detail');
+      if(group.open||details.querySelectorAll('img').length)throw new Error('Proposed thumbnails generated before group expansion');
+      group.open=true;
+      if(!details.open)throw new Error('Image comparison should be open when the card group expands');
+      // Disclosure expansion, not viewport proximity, starts bounded previews.
+      // Keep the original deadline and require actual decoded image dimensions.
+      try{
+        await waitUntil({message:'Static image previews missing',predicate:()=>[...details.querySelectorAll('img')].filter(i=>i.complete&&i.naturalWidth>0&&i.naturalHeight>0).length===3});
+      }catch(error){
+        const state=[...details.querySelectorAll('.fitness-ai-media-frame')].map(frame=>{
+          const img=frame.querySelector('img');
+          return img?{loading:img.loading,complete:img.complete,width:img.naturalWidth,height:img.naturalHeight,top:img.getBoundingClientRect().top}: {status:frame.textContent};
+        });
+        throw new Error(String(error)+'; preview state: '+JSON.stringify(state));
+      }
+      const previews=[...details.querySelectorAll('img')].every(i=>i.src.startsWith('data:image/png;base64,')&&i.loading==='eager'&&i.naturalWidth===3&&i.naturalHeight===2);
+      details.querySelector('.fitness-ai-media-figure:last-child')?.scrollIntoView({block:'nearest'});
+      details.querySelector('.fitness-ai-main-image-choice[value="keep"]').click();
+      const omitted=review().querySelector('.fitness-ai-media-status').textContent.includes('Images: 2');
+      const cancelLast=review().querySelector('.fitness-ai-review-actions button:last-child').textContent.trim()==='Cancel';
+      button('Cancel',review()).click();
+      const cancelled=!review()&&files().length===0&&root().querySelector('.fitness-ai-source-disclosure').open;
+      await check();
+      const save=button('Import',review());save.click();save.click();
+      await waitUntil({message:'ZIP import did not complete',predicate:()=>files().length===3&&files().some(f=>f.path.endsWith('/media-fixture.md'))});
+      const text=await app.vault.read(files().find(f=>f.path.endsWith('/media-fixture.md')));
+      const stored=files().filter(f=>f.path.includes('/attachments/'));
+      const cover=stored.find(f=>f.path.endsWith('.png')),motion=stored.find(f=>f.path.endsWith('.gif'));
+      const persisted=!!cover&&!!motion&&text.includes('[['+cover.path+']]')&&text.includes('![Step](attachments/'+cover.name+')')&&text.includes('![Animation](attachments/'+motion.name+')');
+      const exact=stored.length===2&&new Uint8Array(await app.vault.readBinary(cover)).every((b,i)=>b===png[i])&&new Uint8Array(await app.vault.readBinary(motion)).every((b,i)=>b===gif[i]);
+      await waitUntil({message:'Library not restored',predicate:()=>!review()&&!!button('Work with AI',root().querySelector('.fitness-tabs'))});
+      button('Work with AI',root().querySelector('.fitness-tabs')).click();
+      await waitUntil({message:'AI navigation missing',predicate:()=>Boolean(root().querySelector('[data-ai-mode="import"]'))});
+      if(root().querySelector('[data-ai-mode="import"]').getAttribute('aria-pressed')!=='true')root().querySelector('[data-ai-mode="import"]').click();
+      await waitUntil({message:'AI form missing',predicate:()=>Boolean(button('Review response'))});
+      const update={exercise_id:'media-fixture',operation:'update',image:'attachments/replacement.gif'};
+      const markdown=['---','ft_type: fitness_exchange','ft_schema: 2','task: library','---',fence+'fitness-exercises',JSON.stringify({exercises:[update]}),fence,''].join('\n');
+      const next=new DataTransfer();
+      next.items.add(zip([['response.md',encoder.encode(markdown)],['attachments/replacement.gif',gif]]));
+      root().querySelector('.fitness-ai-dropzone').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:next}));
+      await check();
+      const updateCard=review().querySelector('.fitness-ai-review-card');
+      const updateDetails=updateCard.querySelector('.fitness-ai-media-detail');
+      const apply=()=>button('Import',review());
+      const keep=updateDetails.querySelector('.fitness-ai-main-image-choice[value="keep"]');
+      const use=updateDetails.querySelector('.fitness-ai-main-image-choice[value="use"]');
+      const technical=updateCard.querySelector('.fitness-ai-technical');
+      const imageOnly=keep.checked&&!use.disabled&&apply().disabled&&!updateCard.querySelector('select')&&
+        !technical.open&&!updateCard.querySelector('pre')&&updateCard.textContent.includes('Only the main image')&&updateDetails.open;
+      await waitUntil({message:'Proposed replacement thumbnail missing',predicate:()=>[...updateDetails.querySelectorAll('img')].some(i=>i.src.startsWith('data:image/png;base64,')&&i.complete&&i.naturalWidth>0)});
+      const proposedImage=[...updateDetails.querySelectorAll('img')].find(i=>i.src.startsWith('data:image/png;base64,'));
+      const proposedButton=proposedImage.closest('button');
+      const indicators=!!proposedButton.querySelector('.fitness-ai-media-enlarge svg')&&
+        !!proposedButton.querySelector('.fitness-ai-media-animation svg')&&
+        proposedButton.getAttribute('aria-label').includes('Animated image')&&
+        [...updateDetails.querySelectorAll('.fitness-ai-media-open')].every(b=>b.querySelector('.fitness-ai-media-enlarge svg'));
+      proposedButton.click();
+      const modal=()=>document.querySelector('.fitness-ai-image-preview');
+      await waitUntil({message:'Full image preview missing',predicate:()=>!!modal()?.querySelector('img')?.naturalWidth});
+      const previewUrl=modal().querySelector('img').src;
+      const previewBlob=await (await fetch(previewUrl)).blob();
+      const fullPreview=previewUrl.startsWith('blob:')&&previewBlob.type==='image/gif'&&
+        new Uint8Array(await previewBlob.arrayBuffer()).every((b,i)=>b===gif[i])&&previewBlob.size===gif.length&&files().length===3;
+      button('Close',modal()).click();
+      await waitUntil({message:'Image preview did not close',predicate:()=>!modal()?.isConnected});
+      let revoked=false;try{await fetch(previewUrl);}catch{revoked=true;}
+      const pane=root(),oldWidth=pane.style.width,oldMax=pane.style.maxWidth;
+      const layout=[];
+      try{
+        for(const width of [720,390]){
+          pane.style.width=width+'px';pane.style.maxWidth=width+'px';
+          await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+          const row=updateDetails.querySelector('.fitness-ai-image-option-row');
+          const columns=getComputedStyle(row).gridTemplateColumns.split(/\s+/).length;
+          const circle=keep.nextElementSibling;
+          const bounds=circle.getBoundingClientRect();
+          layout.push(columns===(pane.clientWidth>560?2:1)&&row.scrollWidth<=row.clientWidth+1&&
+            circle.classList.contains('fitness-ai-radio-indicator')&&Math.abs(bounds.width-bounds.height)<=1&&bounds.width>=16&&
+            getComputedStyle(keep).opacity==='0'&&getComputedStyle(circle,'::after').backgroundColor!=='rgba(0, 0, 0, 0)');
+        }
+      }finally{pane.style.width=oldWidth;pane.style.maxWidth=oldMax;}
+      const adaptive=layout.every(Boolean);
+      use.click();
+      const useEnabled=!apply().disabled&&review().querySelector('.fitness-ai-selection-status').textContent.includes('Updated: 1');
+      const selectedDot=use.nextElementSibling,unselectedDot=keep.nextElementSibling;
+      const radioAppearance=use.checked&&!keep.checked&&
+        getComputedStyle(selectedDot,'::after').backgroundColor!=='rgba(0, 0, 0, 0)'&&
+        getComputedStyle(unselectedDot,'::after').backgroundColor==='rgba(0, 0, 0, 0)';
+      const summaryValues=[...review().querySelectorAll('.fitness-ai-summary-value')].map(el=>el.textContent);
+      const summaryPolish=summaryValues.length===3&&summaryValues[0]==='1'&&summaryValues[1]==='1'&&summaryValues[2].endsWith(' KiB')&&apply().textContent.trim()==='Import';
+      keep.click();
+      const keepRestored=apply().disabled&&files().length===3&&review().querySelector('.fitness-ai-selection-status').textContent.trim()==='No changes selected'&&review().querySelector('.fitness-ai-media-status').hidden;
+      use.click();apply().click();
+      const cardFile=files().find(f=>f.path.endsWith('/media-fixture.md'));
+      await waitUntil({message:'Image-only update did not finish',predicate:()=>!review()&&button('Exercises',root().querySelector('.fitness-tabs'))?.getAttribute('aria-pressed')==='true'});
+      const updated=await app.vault.read(cardFile);
+      const unchangedDescription=updated.split(/\r?\n---\r?\n/)[1]===text.split(/\r?\n---\r?\n/)[1];
+      const replacement=updated.includes('image:')&&updated.includes('[['+motion.path+']]')&&unchangedDescription&&files().length===3;
+      button('Work with AI',root().querySelector('.fitness-tabs')).click();
+      await waitUntil({message:'AI navigation missing',predicate:()=>Boolean(root().querySelector('[data-ai-mode="import"]'))});
+      if(root().querySelector('[data-ai-mode="import"]').getAttribute('aria-pressed')!=='true')root().querySelector('[data-ai-mode="import"]').click();
+      await waitUntil({message:'AI form missing',predicate:()=>Boolean(button('Review response'))});
+      const identicalTransfer=new DataTransfer();
+      identicalTransfer.items.add(zip([['response.md',encoder.encode(markdown)],['attachments/replacement.gif',gif]]));
+      root().querySelector('.fitness-ai-dropzone').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:identicalTransfer}));
+      await check();
+      await waitUntil({message:'Exact current image not recognized',predicate:()=>review().querySelector('.fitness-ai-identical')?.textContent.includes('already in use')});
+      const identical=apply().disabled&&review().querySelector('.fitness-ai-image-options').hidden&&
+        review().querySelector('.fitness-ai-main-image-choice[value="use"]').disabled&&files().length===3&&await app.vault.read(cardFile)===updated;
+      await waitUntil({message:'Current animated image marker missing',predicate:()=>!!review().querySelector('.fitness-ai-media-figure:not([hidden]) .fitness-ai-media-animation svg')});
+      button('Cancel',review()).click();
+      return {noWrite,previews,omitted,cancelLast,cancelled,persisted,exact,imageOnly,useEnabled,keepRestored,replacement,fullPreview,revoked,adaptive,identical,indicators,radioAppearance,summaryPolish,count:files().length};
+    });
+    expect(result).toEqual({noWrite:true,previews:true,omitted:true,cancelLast:true,cancelled:true,persisted:true,exact:true,imageOnly:true,useEnabled:true,keepRestored:true,replacement:true,fullPreview:true,revoked:true,adaptive:true,identical:true,indicators:true,radioAppearance:true,summaryPolish:true,count:3});
+  });
+
   it('downloads actual AI ZIPs locally and consumes health consent once', async () => {
     await withOwnedDownloads(async download=>{
       await run(async ({app,lib:{waitUntil}})=>{
@@ -448,19 +609,74 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         await waitUntil({message:'Export form missing',predicate:()=>[...root().querySelectorAll('button')].some(b=>b.textContent.trim()==='Prepare AI package')});
         if(root().querySelector('.fitness-ai-dropzone'))throw Error('Import panel should be hidden');
         if(root().querySelector('.fitness-ai-surface .fitness-surface-heading'))throw Error('Duplicate export heading');
-        if(!root().querySelector('.fitness-ai-inventory summary').textContent.includes('Archive files'))throw Error('Archive label missing');
+        if(!root().querySelector('.fitness-ai-inventory summary').textContent.includes('Archive contents'))throw Error('Archive label missing');
+        if(root().querySelector('.fitness-ai-inventory details').open)throw Error('Archive contents must be collapsed initially');
+        const groups=[...root().querySelectorAll('.fitness-ai-export-group > .fitness-ai-export-section')];
+        if(groups.length!==4||!groups.every(section=>section.querySelector('.fitness-ai-export-title')&&section.querySelector('.fitness-action-icon svg')))
+          throw Error('Compact export groups missing');
+        const actions=root().querySelector('.fitness-ai-export-actions');
+        if(!actions?.querySelector('button')||getComputedStyle(actions).justifyContent!=='flex-end')throw Error('Export action not right aligned');
+        if(root().querySelector('.fitness-ai-export-prompt textarea')?.rows!==2)throw Error('Compact prompt missing');
         const fields=()=>[root().querySelector('.fitness-ai-profile'),root().querySelector('.fitness-ai-health')].filter(Boolean);
         if(fields().length!==2)throw Error('Expected two consent fields');
+        const pane=root(),oldWidth=pane.style.width,oldMax=pane.style.maxWidth;
+        try{
+          for(const width of [720,390]){
+            pane.style.width=width+'px';pane.style.maxWidth=width+'px';
+            await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+            const wide=pane.clientWidth>560;
+            const row=pane.querySelector('.fitness-ai-export-profile-row');
+            const [profile,health]=fields();
+            const p=profile.closest('label').getBoundingClientRect(),h=health.closest('label').getBoundingClientRect();
+            const group=pane.querySelector('.fitness-ai-export-group');
+            const footer=pane.querySelector('.fitness-ai-export-footer');
+            const details=pane.querySelector('.fitness-ai-inventory details').getBoundingClientRect();
+            const action=actions.getBoundingClientRect();
+            const columns=getComputedStyle(row).gridTemplateColumns.split(/\s+/).length;
+            const flat=getComputedStyle(group).backgroundColor==='rgba(0, 0, 0, 0)'&&getComputedStyle(group).borderTopWidth==='0px';
+            const checkFirst=[...group.querySelectorAll('.fitness-ai-export-primary')].every(label=>label.firstElementChild?.matches('input[type="checkbox"]'));
+            const primaryIcons=[...group.querySelectorAll('.fitness-ai-export-primary > .fitness-action-icon,.fitness-ai-export-library-row .fitness-ai-export-title > .fitness-action-icon')];
+            if(primaryIcons.length!==4||primaryIcons.some(icon=>Math.abs(icon.getBoundingClientRect().left-primaryIcons[0].getBoundingClientRect().left)>2))
+              throw Error('Export section icons are not aligned');
+            const archiveSummary=pane.querySelector('.fitness-ai-inventory summary');
+            if(getComputedStyle(archiveSummary,'::after').order!=='-1')throw Error('Archive disclosure arrow should precede its label');
+            const compactSelects=[...pane.querySelectorAll('.fitness-ai-export-compact select')].every(select=>getComputedStyle(select).borderTopWidth==='0px');
+            if(!flat||!checkFirst||!compactSelects||columns!==(wide?2:1)||group.scrollWidth>group.clientWidth+1||footer.scrollWidth>footer.clientWidth+1)
+              throw Error('Export design differs from shared compact controls at '+pane.clientWidth);
+            if(wide?(Math.abs((p.top+p.bottom)/2-(h.top+h.bottom)/2)>2||h.left<p.right-1||Math.abs(details.top-action.top)>2):(h.top<p.bottom-1||action.top<details.bottom-1))
+              throw Error('Profile consent or export footer does not adapt at '+pane.clientWidth);
+          }
+        }finally{pane.style.width=oldWidth;pane.style.maxWidth=oldMax;}
         // Explicitly initialize the view even if an earlier test selected a mode.
         const selects=[...root().querySelectorAll('select')];
         selects[0].value='update';selects[0].dispatchEvent(new Event('change',{bubbles:true}));
         const requiredProgram=root().querySelector('.fitness-ai-program-check');
-        if(!requiredProgram.checked||!requiredProgram.disabled||!requiredProgram.closest('label').textContent.includes('(required)'))throw Error('Required program not indicated');
+        const requiredLabel=requiredProgram.closest('label');
+        const requiredNote=requiredLabel.querySelector('.fitness-ai-export-required-note');
+        if(!requiredProgram.checked||!requiredProgram.disabled||requiredProgram.getAttribute('aria-label')!=='Selected program (required)'||requiredNote?.textContent!=='Required'||
+          requiredLabel.querySelector('strong')?.textContent!=='Selected program'||getComputedStyle(requiredNote).fontWeight!=='400')
+          throw Error('Required program not indicated separately');
+        const programRow=root().querySelector('.fitness-ai-export-program-row');
+        if(!programRow?.querySelector('select[aria-label]')||!programRow.querySelector('.fitness-ai-export-captionless'))
+          throw Error('Program selector should share the row and retain an accessible label');
+        const historyRow=[...root().querySelectorAll('.fitness-ai-export-section')].at(-1);
+        const historyFields=historyRow.querySelector('.fitness-ai-export-history-fields');
+        if(!historyFields||[...historyFields.querySelectorAll('select')].length!==2||[...historyFields.querySelectorAll('select')].some(s=>!s.getAttribute('aria-label')))
+          throw Error('History selectors must retain their accessible labels');
         selects[0].value='create';selects[0].dispatchEvent(new Event('change',{bubbles:true}));
         await waitUntil({message:'Create mode missing',predicate:()=>root().querySelectorAll('select')[0]?.value==='create'});
         const [profile,health]=fields();
         if(profile.checked)profile.click();
         if(health.checked||!health.disabled)throw Error('Health consent should be off without profile');
+        const images=()=>root().querySelector('.fitness-ai-export-images');
+        const status=()=>root().querySelector('.fitness-ai-export-media-status');
+        const summary=()=>root().querySelector('.fitness-ai-export-summary');
+        images().click();
+        await waitUntil({message:'Empty image inventory missing',predicate:()=>!!status()?.textContent.includes('Files: 0')});
+        if(status().querySelector('.fitness-ai-export-media-omitted'))throw Error('Zero omitted references should be hidden');
+        if(!summary().textContent.includes('Documents: 4')||!summary().textContent.includes('Images: 0'))throw Error('Empty image summary missing');
+        images().click();
+        if(status()||summary().textContent.includes('Images:'))throw Error('Disabled image summary should be removed');
       });
 
       const trigger=(consent)=>run(async ({app,lib:{waitUntil},consent})=>{
@@ -495,6 +711,132 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       expect([...third.values()].join('\n')).not.toContain('SYNTHETIC_E2E_HEALTH');
     });
   },60000);
+
+  it('exports opted-in exercise images in actual downloaded ZIPs without modifying the vault',async()=>{
+    const png64='iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAEElEQVR4nGP8zwAFTDAGAwATKQED8NgHhAAAAABJRU5ErkJggg==';
+    const gif64='R0lGODlhAwACAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAAwACAAAIBgABCBwYEAAh+QQBCgABACwAAAAAAwACAIEAAP8AAAAAAAAAAAAIBgABCBwYEAA7';
+    const base='E2E-media-export';
+    const markdown=[
+      '---','type: fitness-exercise','schema_version: 1','exercise_id: export-media',
+      'title: Export fixture','image: "[['+base+'/exercises/attachments/cover.png]]"','---','',
+      '## EXPORT_TECHNIQUE_SENTINEL','',
+      '![[attachments/cover-copy.png|Cover]]','',
+      '![Motion](../shared/motion.gif)','',
+      '![[attachments/missing.png]]','',
+      '![Remote](https://example.invalid/never-fetch.png)','',
+      '![[attachments/unsupported.svg]]',''
+    ].join('\n');
+    const original=await run(async ({app,lib:{waitUntil},base,markdown,png64,gif64})=>{
+      const plugin=app.plugins.plugins['fitness-tracker'];
+      const dirs={programsFolder:base+'/programs',resultsFolder:base+'/results',exercisesFolder:base+'/exercises',reportsFolder:base+'/reports'};
+      for(const path of [base,dirs.exercisesFolder,dirs.exercisesFolder+'/attachments',base+'/shared',base+'/private'])await app.vault.createFolder(path);
+      const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer;
+      await app.vault.createBinary(dirs.exercisesFolder+'/attachments/cover.png',bytes(png64));
+      await app.vault.createBinary(dirs.exercisesFolder+'/attachments/cover-copy.png',bytes(png64));
+      await app.vault.createBinary(base+'/shared/motion.gif',bytes(gif64));
+      await app.vault.createBinary(base+'/private/unrelated.png',bytes(png64));
+      await app.vault.create(dirs.exercisesFolder+'/attachments/unsupported.svg','<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>');
+      const note=await app.vault.create(dirs.exercisesFolder+'/export-media.md',markdown);
+      Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:'',programCycleStartDates:{}});
+      await plugin.saveSettings();await plugin.openFitnessView();
+      const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0]?.view;
+      await view.refresh();
+      const root=()=>view.containerEl.querySelector('.fitness-root');
+      const button=()=>[...root().querySelectorAll('button')].find(b=>b.textContent.trim()==='Prepare AI package');
+      const change=(select,value)=>{select.value=value;select.dispatchEvent(new Event('change',{bubbles:true}));};
+      [...root().querySelectorAll('.fitness-tabs button')].find(b=>b.textContent.trim()==='Work with AI').click();
+      await waitUntil({message:'AI export navigation missing',predicate:()=>!!root().querySelector('[data-ai-mode="export"]')});
+      root().querySelector('[data-ai-mode="export"]').click();
+      await waitUntil({message:'Media export form missing',predicate:()=>!!button()});
+      change(root().querySelectorAll('select')[0],'library');
+      const language=root().querySelectorAll('select')[1];change(language,'en');
+      const images=()=>root().querySelector('.fitness-ai-export-images');
+      const level=()=>root().querySelector('select[aria-label="Exercise library context"]');
+      if(!images()||images().checked||images().disabled)throw Error('Images must be off by default with a selected library');
+      // Switching to no library clears the option, even if preparation started.
+      images().click();change(level(),'none');
+      if(!images().disabled||images().checked||root().querySelector('.fitness-ai-export-media-status'))throw Error('No-library consent must be cleared');
+      change(level(),'short');
+      if(images().checked||images().disabled)throw Error('Image consent must not carry over');
+      return {text:await app.vault.read(note),paths:app.vault.getFiles().filter(f=>f.path.startsWith(base+'/')).map(f=>f.path).sort()};
+    },{base,markdown,png64,gif64});
+
+    await withOwnedDownloads(async download=>{
+      const expectedSize=((Buffer.from(png64,'base64').length+Buffer.from(gif64,'base64').length)/1024).toFixed(1)+' KiB';
+      const trigger=(level,include)=>run(async ({app,lib:{waitUntil},level,include,expectedSize})=>{
+        const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0]?.view;
+        const root=()=>view.containerEl.querySelector('.fitness-root');
+        const button=()=>[...root().querySelectorAll('button')].find(b=>b.textContent.trim()==='Prepare AI package');
+        const images=()=>root().querySelector('.fitness-ai-export-images');
+        const status=()=>root().querySelector('.fitness-ai-export-media-status');
+        const selector=()=>root().querySelector('select[aria-label="Exercise library context"]');
+        await waitUntil({message:'Export form not restored',predicate:()=>!!selector()&&!!button()&&!button().disabled});
+        if(images().checked)throw Error('Image consent must reset after export');
+        selector().value=level;selector().dispatchEvent(new Event('change',{bubbles:true}));
+        if(include){
+          images().click();
+          if(!button().disabled)throw Error('Export must wait for actual preparation');
+          await waitUntil({message:'Prepared attachment inventory missing',predicate:()=>!button().disabled&&!!status()?.textContent.includes('Files: 2')});
+          const info=status().textContent;
+          if(!info.includes('Omitted image references: 3')||!info.includes(expectedSize)||!status().closest('.fitness-ai-export-media'))throw Error('Unexpected image inventory: '+info);
+          const summary=root().querySelector('.fitness-ai-export-summary');
+          const values=[...summary.querySelectorAll('.fitness-ai-summary-value')].map(el=>el.textContent);
+          if(values.join('|')!==['4','2',expectedSize].join('|')||!summary.textContent.includes('Documents: 4')||!summary.textContent.includes('Images: 2'))
+            throw Error('Unexpected compact export totals: '+summary.textContent);
+          const pane=root(),oldWidth=pane.style.width,oldMax=pane.style.maxWidth;
+          try{
+            for(const width of [720,390]){
+              pane.style.width=width+'px';pane.style.maxWidth=width+'px';
+              await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+              const library=pane.querySelector('.fitness-ai-export-library-row > .fitness-field');
+              const group=pane.querySelector('.fitness-ai-export-group');
+              const columns=getComputedStyle(library).gridTemplateColumns.split(/\s+/).length;
+              if(columns!==(pane.clientWidth>560?2:1)||group.scrollWidth>group.clientWidth+1||summary.scrollWidth>summary.clientWidth+1)
+                throw Error('Export layout overflow or wrong columns at '+pane.clientWidth);
+            }
+          }finally{pane.style.width=oldWidth;pane.style.maxWidth=oldMax;}
+          const inventory=root().querySelector('.fitness-ai-inventory details');
+          inventory.open=true;
+          const listed=[...inventory.querySelectorAll('li')].map(li=>li.textContent);
+          if(listed.length!==6||!listed.includes('attachments/image-0001.png')||!listed.includes('attachments/image-0002.gif')||
+            inventory.querySelector('summary').textContent.trim()!=='Archive contents (6)')throw Error('Prepared files or total not listed');
+        }else if(images().checked||status()||root().querySelector('.fitness-ai-export-summary').textContent.includes('Images:'))throw Error('Text-only export should not prepare image files');
+        const before=button();before.click();
+        await waitUntil({message:'Media export did not finish',predicate:()=>!!button()&&button()!==before&&!button().disabled});
+        if(images().checked)throw Error('Image consent was not consumed');
+      },{level,include,expectedSize});
+      const files=['ai-request.md','format-spec.md','example-response.md','exercise-library.md'];
+      const expected=[...files,'attachments/image-0001.png','attachments/image-0002.gif'];
+      const short=readExportedZip(await download(()=>trigger('short',true),'fitness-ai-package-en.zip'),{allowMedia:true});
+      const full=readExportedZip(await download(()=>trigger('full',true),'fitness-ai-package-en.zip'),{allowMedia:true});
+      for(const archive of [short,full]){
+        expect([...archive.keys()]).toEqual(expected);
+        expect(archive.get('attachments/image-0001.png')).toEqual(Buffer.from(png64,'base64'));
+        expect(archive.get('attachments/image-0002.gif')).toEqual(Buffer.from(gif64,'base64'));
+        const request=archive.get('ai-request.md');
+        expect(request).toContain('attachments/image-0001.png');
+        expect(request).toContain('attachments/image-0002.gif');
+        expect(archive.get('exercise-library.md')).not.toContain(base+'/');
+      }
+      expect(short.get('exercise-library.md')).toContain('additional_images:');
+      expect(short.get('exercise-library.md')).not.toContain('EXPORT_TECHNIQUE_SENTINEL');
+      expect(full.get('exercise-library.md')).toContain('EXPORT_TECHNIQUE_SENTINEL');
+      expect(full.get('exercise-library.md')).toContain('![Cover](attachments/image-0001.png)');
+      expect(full.get('exercise-library.md')).toContain('![Motion](attachments/image-0002.gif)');
+      expect(full.get('exercise-library.md')).toContain('[Image omitted: Remote]');
+      expect(full.get('exercise-library.md')).not.toContain('never-fetch.png');
+      const plain=readExportedZip(await download(()=>trigger('short',false),'fitness-ai-package-en.zip'));
+      expect([...plain.keys()]).toEqual(files);
+      expect(plain.get('exercise-library.md')).not.toContain('additional_images:');
+      expect(plain.get('exercise-library.md')).not.toContain('image:');
+    });
+    const after=await run(async ({app,base})=>{
+      const note=app.vault.getAbstractFileByPath(base+'/exercises/export-media.md');
+      return {text:await app.vault.read(note),paths:app.vault.getFiles().filter(f=>f.path.startsWith(base+'/')).map(f=>f.path).sort()};
+    },{base});
+    expect(after).toEqual(original);
+    expect(after.text).toBe(markdown);
+  },90000);
 
   it('renders searchable native settings and rejects an invalid folder change', async () => {
     const result=await run(async ({app,lib:{waitUntil}})=>{
@@ -981,8 +1323,33 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       q('.fitness-library-add').click();
       await waitUntil({message:'Editor missing',predicate:()=>Boolean(modal())});
       fill(modal().querySelector('.fitness-exercise-editor-name'),'New exercise');
+      const classification=()=>modal().querySelector('.fitness-exercise-classification');
+      const tags=()=>[...modal().querySelectorAll('.fitness-exercise-tag-field')];
+      const input=field=>field.querySelector('input');
+      const addTag=(field,value,enter=false)=>{
+        fill(input(field),value);
+        const add=field.querySelector('.fitness-exercise-tag-add');
+        if(add.disabled)throw Error('Tag addition unexpectedly disabled');
+        if(enter)input(field).dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+        else add.click();
+        if(input(field).value||!add.disabled)throw Error('Tag input did not reset after adding');
+      };
+      if(!classification().open||tags().length!==4||tags().some(field=>!field.querySelector('.fitness-exercise-tag-add').disabled))
+        throw Error('New exercise should expose empty compact classification inputs');
+      addTag(tags()[0],'Alias, one',true);addTag(tags()[0],'Alias, one');
+      if(tags()[0].querySelectorAll('.fitness-exercise-chip').length!==1)throw Error('Duplicate tag was added');
+      addTag(tags()[1],'Chest',true);addTag(tags()[2],'Triceps');addTag(tags()[3],'Temporary gear');
+      tags()[3].querySelector('.fitness-exercise-tag-remove').click();
+      if(tags()[3].querySelector('.fitness-exercise-chip'))throw Error('Removed tag remains');
+      fill(input(tags()[3]),'Mat');
+      classification().querySelector('summary').click();
+      const overview=classification().querySelector('.fitness-exercise-classification-summary');
+      if(classification().open||!overview.textContent.includes('Chest')||!overview.textContent.includes('Triceps')||!overview.textContent.includes('Mat')||overview.textContent.includes('Temporary gear'))
+        throw Error('Collapsed classification did not reflect the current draft');
       fill(modal().querySelector('.fitness-exercise-editor-description'),'## Technique\n\nKeep this text.');
       const upload=modal().querySelector('.fitness-exercise-upload');
+      if(!upload.hidden||!modal().querySelector('.fitness-exercise-cover-upload')||!modal().querySelector('.fitness-exercise-choose-image'))
+        throw Error('Cover actions should use localized buttons and hidden file input');
       const data=new DataTransfer();
       data.items.add(new File([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0U8AAAAASUVORK5CYII='),c=>c.charCodeAt(0))],'local.png',{type:'image/png'}));
       upload.files=data.files;upload.dispatchEvent(new Event('change',{bubbles:true}));
@@ -991,16 +1358,33 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       const file=app.vault.getMarkdownFiles().find(f=>f.path.startsWith(dirs.exercisesFolder+'/'));
       const original=await app.vault.read(file);
       const attachment=app.vault.getFiles().find(f=>f.path.startsWith(dirs.exercisesFolder+'/attachments/'));
-      const created=original.includes('New exercise')&&original.includes('Keep this text.')&&Boolean(attachment)&&Boolean(q('.fitness-exercise-cover img'));
+      const propertiesSaved=['Alias, one','Chest','Triceps','Mat'].every(value=>original.includes(value))&&!original.includes('Temporary gear');
+      const created=original.includes('New exercise')&&original.includes('Keep this text.')&&Boolean(attachment)&&Boolean(q('.fitness-exercise-cover img'))&&propertiesSaved;
       await app.vault.process(file,text=>text.replace('type: fitness-exercise','type: fitness-exercise\ncustom: preserve'));
       q('.fitness-library-edit').click();
       await waitUntil({message:'Edit dialog missing',predicate:()=>Boolean(modal())});
       fill(modal().querySelector('.fitness-exercise-editor-name'),'Renamed exercise');
+      if(classification().open||!classification().querySelector('.fitness-exercise-classification-summary').textContent.includes('Mat'))
+        throw Error('Existing card classification should start collapsed with saved values');
+      classification().querySelector('summary').click();
+      if(!classification().open||!tags()[0].querySelector('.fitness-exercise-chip').textContent.includes('Alias, one')||
+        !tags()[1].querySelector('.fitness-exercise-chip').textContent.includes('Chest')||
+        !tags()[2].querySelector('.fitness-exercise-chip').textContent.includes('Triceps')||
+        !tags()[3].querySelector('.fitness-exercise-chip').textContent.includes('Mat'))
+        throw Error('Saved tag values not restored when disclosure opened');
+      classification().querySelector('summary').click();
+      const coverOpen=modal().querySelector('.fitness-exercise-cover-open');
+      if(!coverOpen||!coverOpen.title||!coverOpen.querySelector('img'))throw Error('Cover thumbnail preview action missing');
+      coverOpen.click();
+      await waitUntil({message:'Cover enlargement missing',predicate:()=>!!document.querySelector('.fitness-ai-image-preview-frame img')});
+      const enlarged=document.querySelector('.fitness-ai-image-preview');
+      [...enlarged.querySelectorAll('button')].find(b=>b.textContent.trim()==='Close').click();
+      await waitUntil({message:'Cover enlargement not closed',predicate:()=>!document.querySelector('.fitness-ai-image-preview')});
       modal().querySelector('.fitness-exercise-unlink-image').click();
       modal().querySelector('.fitness-exercise-save').click();
       await waitUntil({message:'Edited card missing',predicate:()=>Boolean(q('.fitness-library-detail-heading'))&&q('.fitness-library-detail-heading').textContent.includes('Renamed exercise')});
       const updated=await app.vault.read(file);
-      const edited=updated.includes('custom: preserve')&&updated.includes('Keep this text.')&&!q('.fitness-exercise-cover img')&&Boolean(app.vault.getAbstractFileByPath(attachment.path));
+      const edited=updated.includes('custom: preserve')&&updated.includes('Keep this text.')&&!q('.fitness-exercise-cover img')&&Boolean(app.vault.getAbstractFileByPath(attachment.path))&&['Alias, one','Chest','Triceps','Mat'].every(value=>updated.includes(value));
       q('.fitness-library-delete').click();
       await waitUntil({message:'Delete confirmation missing',predicate:()=>Boolean(document.querySelector('.fitness-exercise-confirm-delete'))});
       // The isolated vault is on /tmp, where the system trash may be unavailable.
@@ -1030,6 +1414,161 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
     });
     expect(result).toEqual({created:true,edited:true,deleted:true,attachmentRetained:true,trashed:true});
   });
+
+  it('inserts existing and staged images into exercise descriptions and writes only on save',async()=>{
+    const result=await run(async ({app,lib:{waitUntil}})=>{
+      const plugin=app.plugins.plugins['fitness-tracker'];
+      const dirs={programsFolder:'E2E-inline/programs',resultsFolder:'E2E-inline/results',exercisesFolder:'E2E-inline/exercises'};
+      for(const path of ['E2E-inline',dirs.programsFolder,dirs.resultsFolder,dirs.exercisesFolder,'E2E-inline/shared'])await app.vault.createFolder(path);
+      const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+      const png=bytes('iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAEElEQVR4nGP8zwAFTDAGAwATKQED8NgHhAAAAABJRU5ErkJggg==');
+      const gif=bytes('R0lGODlhAwACAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAAwACAAAIBgABCBwYEAAh+QQBCgABACwAAAAAAwACAIEAAP8AAAAAAAAAAAAIBgABCBwYEAA7');
+      const shared=await app.vault.createBinary('E2E-inline/shared/local.png',png.buffer);
+      Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:'',libraryPageSize:25});
+      await plugin.saveSettings();await plugin.openFitnessView();
+      const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0].view;
+      await view.refresh();
+      const pane=view.containerEl.querySelector('.fitness-root');
+      const tab=[...pane.querySelectorAll('.fitness-tabs button')].find(b=>b.textContent.trim()==='Exercises');
+      if(!tab.getClientRects().length)pane.querySelector('.fitness-tab-more').click();
+      tab.click();
+      const q=selector=>pane.querySelector(selector);
+      const modal=()=>document.querySelector('.fitness-exercise-editor');
+      const body=()=>modal().querySelector('.fitness-exercise-editor-description');
+      const fill=(el,value)=>{el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));};
+      const attachments=()=>app.vault.getFiles().filter(f=>f.path.startsWith(dirs.exercisesFolder+'/attachments/'));
+      const open=async()=>{
+        await waitUntil({message:'Add exercise missing',predicate:()=>!!q('.fitness-library-add')});
+        q('.fitness-library-add').click();
+        await waitUntil({message:'Exercise editor missing',predicate:()=>!!bodySafe()});
+      };
+      const bodySafe=()=>modal()?.querySelector('.fitness-exercise-editor-description');
+      const stage=async(filename)=>{
+        const upload=modal().querySelector('.fitness-exercise-inline-upload'),data=new DataTransfer();
+        const previous=body().value;
+        data.items.add(new File([gif],filename,{type:'image/gif'}));
+        upload.files=data.files;upload.dispatchEvent(new Event('change',{bubbles:true}));
+        await waitUntil({message:'Inline upload did not finish',predicate:()=>body().value!==previous&&body().value.includes('fitness-pending-image:')&&!modal().querySelector('.fitness-exercise-save').disabled});
+      };
+      try{
+        await open();
+        fill(modal().querySelector('.fitness-exercise-editor-name'),'Cancelled draft');
+        const description=modal().querySelector('.fitness-exercise-description-panel');
+        const heading=description.querySelector('.fitness-exercise-description-heading');
+        const toolbar=description.querySelector('.fitness-exercise-inline-actions');
+        const status=description.querySelector('.fitness-exercise-inline-status');
+        const hint=status.querySelector('.fitness-exercise-inline-hint');
+        const count=status.querySelector('.fitness-exercise-inline-count');
+        // Flex items are blockified by CSS: inline-flex computes to flex when
+        // the button is a direct child of the flex toolbar. Test the actual
+        // layout and alignment, not an authored display keyword.
+        const buttons=[...toolbar.querySelectorAll('button')];
+        const writingStyle=getComputedStyle(body());
+        const layoutChecks={
+          label:!!heading&&heading.htmlFor===body().id&&!!body().getAttribute('aria-label'),
+          headingBeforeToolbar:!!(heading?.compareDocumentPosition(toolbar)&Node.DOCUMENT_POSITION_FOLLOWING),
+          toolbarBeforeBody:!!(toolbar.compareDocumentPosition(body())&Node.DOCUMENT_POSITION_FOLLOWING),
+          bodyBeforeStatus:!!(body().compareDocumentPosition(status)&Node.DOCUMENT_POSITION_FOLLOWING),
+          countBeforeHint:!!(count.compareDocumentPosition(hint)&Node.DOCUMENT_POSITION_FOLLOWING),
+          emptyStatus:count.hidden&&!!hint.textContent.trim(),
+          integratedEditor:toolbar.parentElement===body().parentElement&&body().parentElement===status.parentElement,
+          formatLabels:[...toolbar.querySelectorAll('.fitness-exercise-format-tools button')].length===5&&
+            [...toolbar.querySelectorAll('.fitness-exercise-format-tools button')].every(b=>!!b.getAttribute('aria-label')&&!!b.title),
+          writingHeight:body().getBoundingClientRect().height>=180,
+          resize:writingStyle.resize==='vertical',
+          tools:buttons.length===7&&buttons.every(b=>{
+            const style=getComputedStyle(b);
+            return ['flex','inline-flex'].includes(style.display)&&style.alignItems==='center'&&!!b.querySelector('svg');
+          })
+        };
+        if(Object.values(layoutChecks).some(ok=>!ok))
+          throw Error('Description editor layout: '+JSON.stringify({checks:layoutChecks,height:body().getBoundingClientRect().height,resize:writingStyle.resize,buttons:buttons.map(b=>getComputedStyle(b).display)}));
+        const dialog=modal(),oldWidth=dialog.style.width,oldMax=dialog.style.maxWidth;
+        try{
+          const scroll=dialog.querySelector('.fitness-exercise-editor-body');
+          const footer=dialog.querySelector('.fitness-exercise-editor-footer');
+          const general=dialog.querySelector('.fitness-exercise-general-fields');
+          const classification=dialog.querySelector('.fitness-exercise-classification-fields');
+          for(const width of [640,360]){
+            dialog.style.width=width+'px';dialog.style.maxWidth=width+'px';
+            await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+            const columns=width===640?2:1;
+            const layout={
+              general:getComputedStyle(general).gridTemplateColumns.split(' ').length===columns,
+              classification:getComputedStyle(classification).gridTemplateColumns.split(' ').length===columns,
+              generalOrder:general.children[0].querySelector('.fitness-exercise-editor-name')!==null&&
+                general.children[1].querySelector('input')!==null&&general.children[2].classList.contains('fitness-exercise-full-field'),
+              generalRatio:width!==640||general.children[0].getBoundingClientRect().width>general.children[1].getBoundingClientRect().width*1.5,
+              inlineTags:[...dialog.querySelectorAll('.fitness-exercise-tag-field')].every(field=>field.contains(field.querySelector('.fitness-exercise-chips'))&&
+                field.contains(field.querySelector('.fitness-exercise-tag-add'))&&field.scrollWidth<=field.clientWidth+1),
+              noOverflow:description.scrollWidth<=description.clientWidth+1&&toolbar.scrollWidth<=toolbar.clientWidth+1&&
+                body().getBoundingClientRect().width<=description.clientWidth+1,
+              order:toolbar.getBoundingClientRect().bottom<=body().getBoundingClientRect().top+1&&
+                body().getBoundingClientRect().bottom<=status.getBoundingClientRect().top+1,
+              footerSeparate:footer.parentElement===scroll.parentElement&&footer.lastElementChild.textContent.trim()==='Cancel'
+            };
+            scroll.scrollTop=0;const top=footer.getBoundingClientRect().top;
+            scroll.scrollTop=scroll.scrollHeight;
+            layout.footerFixed=Math.abs(footer.getBoundingClientRect().top-top)<=1&&
+              footer.getBoundingClientRect().bottom<=dialog.getBoundingClientRect().bottom+1;
+            scroll.scrollTop=0;
+            if(Object.values(layout).some(ok=>!ok))throw Error('Exercise editor layout at '+width+': '+JSON.stringify(layout));
+          }
+        }finally{dialog.style.width=oldWidth;dialog.style.maxWidth=oldMax;}
+        fill(body(),'Sample text');
+        body().setSelectionRange(0,6);
+        toolbar.querySelector('.fitness-exercise-format-bold').click();
+        if(body().value!=='**Sample** text')throw Error('Bold formatting did not preserve source');
+        toolbar.querySelector('.fitness-exercise-format-bold').click();
+        if(body().value!=='Sample text')throw Error('Bold formatting did not toggle');
+        body().setSelectionRange(0,0);
+        toolbar.querySelector('.fitness-exercise-format-heading').click();
+        if(body().value!=='## Sample text')throw Error('Heading formatting did not preserve source');
+        fill(body(),'');body().setSelectionRange(0,0);
+        await stage('cancel.gif');
+        if(count.hidden||count.querySelector('.fitness-ai-summary-value')?.textContent!=='1'||!count.querySelector('svg'))
+          throw Error('Pending attachment status should use the shared icon and emphasized count');
+        const noWriteBeforeCancel=attachments().length===0;
+        [...modal().querySelectorAll('button')].find(b=>b.textContent.trim()==='Cancel').click();
+        await waitUntil({message:'Cancelled editor still open',predicate:()=>!modal()});
+        const cancelled=attachments().length===0&&!app.vault.getMarkdownFiles().some(f=>f.path.startsWith(dirs.exercisesFolder+'/'));
+        await open();
+        fill(modal().querySelector('.fitness-exercise-editor-name'),'Inline image fixture');
+        fill(body(),'BeforeAfter');body().setSelectionRange(6,6);
+        modal().querySelector('.fitness-exercise-inline-choose').click();
+        await waitUntil({message:'Vault image picker missing',predicate:()=>!!document.querySelector('.prompt input')});
+        const search=document.querySelector('.prompt input');fill(search,shared.path);
+        await waitUntil({message:'Local image not found',predicate:()=>[...document.querySelectorAll('.prompt .suggestion-item')].some(item=>item.textContent.includes(shared.path))});
+        [...document.querySelectorAll('.prompt .suggestion-item')].find(item=>item.textContent.includes(shared.path)).click();
+        const localInserted=body().value==='Before\n\n![['+shared.path+']]\n\nAfter';
+        const original=body().value;
+        body().setSelectionRange(body().value.length,body().value.length);
+        await stage('removed.gif');
+        fill(body(),original);
+        const removed=attachments().length===0&&modal().querySelector('.fitness-exercise-inline-count').hidden;
+        body().setSelectionRange(body().value.length,body().value.length);
+        await stage('motion.gif');await stage('copy.gif');
+        const staged=attachments().length===0&&modal().querySelector('.fitness-exercise-inline-count').textContent.includes('2');
+        modal().querySelector('.fitness-exercise-save').click();
+        await waitUntil({message:'Inline exercise not saved',predicate:()=>!modal()&&!!q('.fitness-library-edit')});
+        const card=app.vault.getMarkdownFiles().find(f=>f.path.startsWith(dirs.exercisesFolder+'/'));
+        const saved=await app.vault.read(card),files=attachments();
+        const binary=files.length===1&&new Uint8Array(await app.vault.readBinary(files[0])).every((v,i)=>v===gif[i])&&files[0].stat.size===gif.length;
+        const correctLinks=files.length===1&&saved.includes('![['+files[0].path+'|motion.gif]]')&&saved.includes('![['+files[0].path+'|copy.gif]]')&&saved.includes(original)&&!saved.includes('fitness-pending-image:')&&!saved.includes('removed.gif');
+        const localUnchanged=new Uint8Array(await app.vault.readBinary(shared)).every((v,i)=>v===png[i])&&shared.stat.size===png.length;
+        return {noWriteBeforeCancel,cancelled,localInserted,removed,staged,binary,correctLinks,localUnchanged};
+      }finally{
+        // A failed assertion must not leave the editor open for the next
+        // scenario in this shared, harness-owned Obsidian instance.
+        const remaining=modal();
+        if(remaining){
+          const cancel=[...remaining.querySelectorAll('button')].find(b=>b.textContent.trim()==='Cancel');
+          if(cancel&&!cancel.disabled)cancel.click();
+        }
+      }
+    });
+    expect(result).toEqual({noWriteBeforeCancel:true,cancelled:true,localInserted:true,removed:true,staged:true,binary:true,correctLinks:true,localUnchanged:true});
+  },60000);
 
   it('links shared library exercises to programs and snapshots current titles without rewriting history',async()=>{
     const result=await run(async ({app,lib:{waitUntil}})=>{

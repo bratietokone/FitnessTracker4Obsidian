@@ -11,7 +11,7 @@ function load(path){
   Module._load=function(request,parent,isMain){if(request==='obsidian')return {parseYaml:YAML.parse,stringifyYaml:YAML.stringify};return original.call(this,request,parent,isMain);};
   try{m._compile(code,path);return m.exports;}finally{Module._load=original;}
 }
-const {prepareImport,applyImport,ImportApplyError}=load('src/ai-exchange/apply.ts');
+const {prepareImport,prepareMediaImport,reviewedAttachment,applyImport,ImportApplyError}=load('src/ai-exchange/apply.ts');
 const {newExerciseMarkdown,readExerciseMarkdown}=load('src/domain/exercise.ts');
 const {updateExerciseMarkdown}=load('src/domain/exercise-update.ts');
 const {programToMarkdown,loadProgramMarkdown}=load('src/domain/markdown.ts');
@@ -153,4 +153,113 @@ test('report folder change during another write prevents report save and reports
     return true;
   });
   assert.deepEqual(f.writes,['Exercises/squat.md','Exercises/push.md','Programs/home.md']);
+});
+
+
+// The real browser decoder is a separate increment. This fake verifier
+// exercises the coordinator boundary without a DOM or private images.
+const {zipSync}=require('fflate');
+const imageBytes=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAEElEQVR4nGP8zwAFTDAGAwATKQED8NgHhAAAAABJRU5ErkJggg==','base64');
+const main='attachments/cover.png',step='attachments/step.png';
+const fence=String.fromCharCode(96).repeat(3);
+const zipResponse=(exercises,files,extra='')=>zipSync({
+  'response.md':new TextEncoder().encode('---\nft_type: fitness_exchange\nft_schema: 2\ntask: library\n---\n'+fence+'fitness-exercises\n'+YAML.stringify({exercises})+fence+'\n'+extra),...files
+});
+const newCard={exercise_id:'media-new',title:'New with images',image:main,description:'## Technique\n\n![Step]('+step+')\n'};
+const proposedUpdate={operation:'update',exercise_id:'push',image:main,description:'New technique\n\n![Step]('+step+')'};
+function mediaFixture(){
+  const f=fixture(),binary=new Map(),verified=[];
+  f.repo.exercisePath=id=>f.folders.exercisesFolder+'/'+id+'.md';
+  f.app.vault.getFiles=()=>[...binary.keys()];
+  f.app.vault.getAbstractFileByPath=path=>[...binary.keys()].find(file=>file.path===path)??null;
+  f.app.vault.readBinary=async file=>new Uint8Array(binary.get(file)).buffer;
+  f.repo.addExerciseImage=async(_name,data,folder)=>{
+    assert.equal(folder,f.folders.exercisesFolder);
+    const file={path:folder+'/attachments/image-'+(binary.size+1)+'.png',stat:{size:data.byteLength}};
+    binary.set(file,new Uint8Array(data));f.writes.push(file.path);return file;
+  };
+  const verify=async attachment=>{verified.push(attachment.name);assert.equal(attachment.info.width,3);};
+  return {...f,binary,verified,verify};
+}
+test('media review verifies all attachments without writes, then saves shared bytes before dependent card',async()=>{
+  const f=mediaFixture(),zip=zipResponse([newCard],{[main]:imageBytes,[step]:imageBytes});
+  const prepared=await prepareMediaImport(f.app,f.repo,zip,f.verify);
+  assert.deepEqual(f.writes,[]);
+  assert.equal(prepared.exerciseFolder,'Exercises');
+  assert.equal(prepared.images.length,2);
+  assert.equal(prepared.mediaReferences[0].mainImage,main);
+  assert.deepEqual(f.verified.sort(),[main,step].sort());
+  const preview=reviewedAttachment(prepared,main);
+  preview.bytes.fill(0);prepared.review.exercises[0].proposal.card.title='Changed outside session';
+  const done=await applyImport(f.app,f.repo,prepared,{});
+  assert.deepEqual(done,{created:['Exercises/media-new.md'],updated:[],attachments:['Exercises/attachments/image-1.png']});
+  assert.deepEqual(f.writes,['Exercises/attachments/image-1.png','Exercises/media-new.md']);
+  const card=readExerciseMarkdown([...f.files].find(([file])=>file.path==='Exercises/media-new.md')[1]);
+  assert.equal(card.title,newCard.title);
+  assert.equal(card.image,'[[Exercises/attachments/image-1.png]]');
+  assert.equal(card.body,'## Technique\n\n![Step](attachments/image-1.png)\n');
+  assert.deepEqual([...f.binary.values()][0],new Uint8Array(imageBytes));
+  assert.throws(()=>reviewedAttachment(prepared,main),/no longer valid/);
+  await assert.rejects(applyImport(f.app,f.repo,prepared,{}),/no longer valid/);
+});
+test('decoder rejection or missing verifier prevents review and any write',async()=>{
+  const f=mediaFixture(),zip=zipResponse([newCard],{[main]:imageBytes,[step]:imageBytes});
+  await assert.rejects(prepareMediaImport(f.app,f.repo,zip,async()=>{throw Error('Decode failed');}),/Decode failed/);
+  await assert.rejects(prepareMediaImport(f.app,f.repo,zip),/decoder verification/);
+  assert.deepEqual(f.writes,[]);
+});
+test('stale card, renamed file, destination change or collision rejects media before binary write',async()=>{
+  for(const kind of ['card','rename','folder','collision']){
+    const f=mediaFixture(),prepared=await prepareMediaImport(f.app,f.repo,zipResponse([newCard],{[main]:imageBytes,[step]:imageBytes}),f.verify);
+    if(kind==='card')f.files.set(f.oldFile,f.files.get(f.oldFile).replace('Technique','Changed'));
+    if(kind==='rename')f.oldFile.path='Exercises/moved.md';
+    if(kind==='folder')f.folders.exercisesFolder='Other';
+    if(kind==='collision')f.repo.preflightImportDestinations=()=>{throw Error('Destination collision');};
+    await assert.rejects(applyImport(f.app,f.repo,prepared,{}),/changed|storage|collision/i);
+    assert.deepEqual(f.writes,[]);
+  }
+});
+test('declining existing-card proposal or declining image-only update does not write attachments',async()=>{
+  for(const choose of [false,true]){
+    const f=mediaFixture(),prepared=await prepareMediaImport(f.app,f.repo,zipResponse([{operation:'update',exercise_id:'push',image:main}],{[main]:imageBytes}),f.verify);
+    const done=await applyImport(f.app,f.repo,prepared,choose?{exercises:new Map([['push',{action:'update'}]])}:{});
+    assert.deepEqual(done,{created:[],updated:[]});assert.deepEqual(f.writes,[]);
+  }
+});
+test('accepting description keeps current cover and uses only selected inline media',async()=>{
+  const f=mediaFixture();
+  f.files.set(f.oldFile,newExerciseMarkdown({...old,image:'[[Exercises/attachments/old.png]]'}));
+  const prepared=await prepareMediaImport(f.app,f.repo,zipResponse([proposedUpdate],{[main]:imageBytes,[step]:imageBytes}),f.verify);
+  const done=await applyImport(f.app,f.repo,prepared,{exercises:new Map([['push',{action:'update'}]])});
+  assert.equal(done.attachments.length,1);
+  const card=readExerciseMarkdown(f.files.get(f.oldFile));
+  assert.equal(card.image,'[[Exercises/attachments/old.png]]');
+  assert.equal(card.body,'New technique\n\n![Step](attachments/image-1.png)');
+});
+test('explicit cover update reuses identical bytes on later imports',async()=>{
+  const f=mediaFixture(),source=zipResponse([{operation:'update',exercise_id:'push',image:main}],{[main]:imageBytes});
+  const choices={exercises:new Map([['push',{action:'update'}]]),mainImages:new Map([['push','use']])};
+  const first=await applyImport(f.app,f.repo,await prepareMediaImport(f.app,f.repo,source,f.verify),choices);
+  const next=await applyImport(f.app,f.repo,await prepareMediaImport(f.app,f.repo,source,f.verify),choices);
+  assert.equal(first.attachments.length,1);assert.equal(next.attachments,undefined);
+  assert.deepEqual(next.reusedAttachments,first.attachments);assert.deepEqual(next.updated,[]);
+  assert.equal(f.binary.size,1);
+});
+test('partial media write and post-attachment note failure report paths, never roll back',async()=>{
+  for(const mode of ['binary','card','stale']){
+    const f=mediaFixture();
+    const other=Buffer.from(imageBytes);other[other.length-1]^=1;
+    const prepared=await prepareMediaImport(f.app,f.repo,zipResponse([newCard],{[main]:imageBytes,[step]:other}),f.verify);
+    const add=f.repo.addExerciseImage;
+    if(mode==='binary')f.repo.addExerciseImage=async(...args)=>{if(f.binary.size)throw Error('Disk failure');return add(...args);};
+    if(mode==='card')f.repo.createExercise=async()=>{throw Error('Card write failure');};
+    if(mode==='stale')f.repo.addExerciseImage=async(...args)=>{const file=await add(...args);f.files.set(f.oldFile,f.files.get(f.oldFile).replace('Technique','Changed'));return file;};
+    await assert.rejects(applyImport(f.app,f.repo,prepared,{}),error=>{
+      assert.ok(error instanceof ImportApplyError);
+      assert.equal(error.completed.attachments.length,mode==='binary'?1:2);
+      assert.deepEqual(error.completed.created,[]);return true;
+    });
+    assert.equal(f.binary.size,mode==='binary'?1:2);
+    assert.ok(![...f.files.keys()].some(file=>file.path==='Exercises/media-new.md'));
+  }
 });

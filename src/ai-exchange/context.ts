@@ -23,6 +23,9 @@ export interface LibraryEntry {
   secondary_muscles:string[];
   equipment:string[];
   description?:string;
+  /** Optional export-only archive references; never native vault paths. */
+  image?:string;
+  additional_images?:{path:string;alt:string}[];
 }
 export interface PreparedContext {
   profile?:Partial<AiContext>;
