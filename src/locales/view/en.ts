@@ -202,6 +202,7 @@ export const EN_VIEW = {
  exerciseDescription:"Description and technique",
  exerciseGeneral:"General information",
  exerciseClassification:"Muscles and equipment",
+ exerciseClassificationEmpty:"Not specified",
  exerciseChooseShort:"Choose",
  exerciseUploadShort:"Upload",
  exerciseUnlinkShort:"Unlink",

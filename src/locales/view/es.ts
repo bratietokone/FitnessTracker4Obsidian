@@ -202,6 +202,7 @@ export const ES_VIEW: Record<ViewTranslationKey,string> = {
  exerciseDescription:"Descripción y técnica",
  exerciseGeneral:"Información general",
  exerciseClassification:"Músculos y equipo",
+ exerciseClassificationEmpty:"Sin especificar",
  exerciseChooseShort:"Elegir",
  exerciseUploadShort:"Subir",
  exerciseUnlinkShort:"Desvincular",

@@ -202,6 +202,7 @@ export const RU_VIEW: Record<ViewTranslationKey,string> = {
  exerciseDescription:"Описание и техника",
  exerciseGeneral:"Основная информация",
  exerciseClassification:"Мышцы и оборудование",
+ exerciseClassificationEmpty:"Не указаны",
  exerciseChooseShort:"Выбрать",
  exerciseUploadShort:"Загрузить",
  exerciseUnlinkShort:"Отвязать",

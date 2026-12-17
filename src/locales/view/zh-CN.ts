@@ -202,6 +202,7 @@ export const ZH_CN_VIEW: Record<ViewTranslationKey,string> = {
  exerciseDescription:"描述与动作技巧",
  exerciseGeneral:"基本信息",
  exerciseClassification:"肌肉与器材",
+ exerciseClassificationEmpty:"未填写",
  exerciseChooseShort:"选择",
  exerciseUploadShort:"上传",
  exerciseUnlinkShort:"取消关联",

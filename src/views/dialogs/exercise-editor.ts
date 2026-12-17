@@ -28,13 +28,13 @@ function textInput(parent:HTMLElement,label:string,value:string,suggestions:stri
   return input;
 }
 /** Multi-value entries are distinct strings, including values containing commas. */
-function listInput(parent:HTMLElement,t:ViewText,label:string,initial:string[],suggestions:string[]=[]):()=>string[] {
+function listInput(parent:HTMLElement,t:ViewText,label:string,initial:string[],suggestions:string[]=[],changed:()=>void=()=>{}):()=>string[] {
   const field=parent.createDiv({cls:'fitness-field fitness-exercise-list-field'});
   const id=identifier('fitness-list');
   field.createEl('label',{text:label,cls:'fitness-field-caption',attr:{for:id}});
   const values=[...initial];
-  const chips=field.createDiv({cls:'fitness-exercise-chips'});
-  const row=field.createDiv({cls:'fitness-exercise-input-row'});
+  const row=field.createDiv({cls:'fitness-exercise-input-row fitness-exercise-tag-field'});
+  const chips=row.createDiv({cls:'fitness-exercise-chips'});
   const input=row.createEl('input',{type:'text',attr:{id,placeholder:t('exerciseValueHint')}});
   if(suggestions.length){
     const listId=identifier('fitness-values');
@@ -47,16 +47,22 @@ function listInput(parent:HTMLElement,t:ViewText,label:string,initial:string[],s
     for(const value of values){
       const chip=chips.createSpan({cls:'fitness-exercise-chip'});
       chip.createSpan({text:value});
-      iconAction(chip,t('remove')+': '+value,'x',()=>{values.splice(values.indexOf(value),1);draw();input.focus();});
+      iconAction(chip,t('remove')+': '+value,'x',()=>{values.splice(values.indexOf(value),1);draw();input.focus();},'fitness-exercise-tag-remove');
     }
+    refresh();
   }
   function add():void {
     const value=input.value.trim();
     if(value&&!values.includes(value))values.push(value);
     input.value='';draw();input.focus();
   }
-  iconAction(row,t('exerciseAddValue'),'plus',add);
-  input.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();add();}});
+  const addButton=iconAction(row,t('exerciseAddValue')+': '+label,'plus',add,'fitness-exercise-tag-add');
+  function refresh():void {
+    addButton.disabled=!input.value.trim();
+    changed();
+  }
+  input.addEventListener('input',refresh);
+  input.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.isComposing){event.preventDefault();add();}});
   draw();
   return ()=>[...new Set([...values,input.value.trim()].filter(Boolean))];
 }
@@ -81,18 +87,41 @@ export async function openExerciseEditor(app:App,repo:FitnessRepository,t:ViewTe
   modal.setTitle(t(existing?'exerciseEditCard':'addExercise'));
   const root=modal.contentEl.createDiv({cls:'fitness-editor-modal fitness-exercise-editor-body'});
   const general=surface(root,t('exerciseGeneral'),'clipboard-list');
+  general.addClass('fitness-exercise-upper-panel');
   const generalFields=general.createDiv({cls:'fitness-exercise-editor-fields fitness-exercise-general-fields'});
   const title=textInput(generalFields,t('name')+' *',card.title) as HTMLInputElement;
   title.required=true;title.addClass('fitness-exercise-editor-name');
-  title.parentElement?.addClass('fitness-exercise-full-field');
-  const aliases=listInput(generalFields,t,t('exerciseAliases'),card.aliases);
   const category=textInput(generalFields,t('exerciseCategory'),card.category??'',suggestions.category);
-  const classification=surface(root,t('exerciseClassification'),'dumbbell');
+  const aliases=listInput(generalFields,t,t('exerciseAliases'),card.aliases);
+  generalFields.lastElementChild?.addClass('fitness-exercise-full-field');
+
+  // Native disclosure keeps keyboard navigation and form values intact.
+  // Existing cards prioritize technique; new cards expose classification.
+  const classification=root.createEl('details',{cls:'fitness-panel fitness-surface fitness-exercise-upper-panel fitness-exercise-classification'});
+  classification.open=!existing;
+  const disclosure=classification.createEl('summary',{cls:'fitness-ai-review-summary fitness-exercise-classification-toggle'});
+  decorativeIcon(disclosure,'dumbbell','fitness-surface-icon');
+  disclosure.createSpan({text:t('exerciseClassification'),cls:'fitness-exercise-classification-title'});
   const classificationFields=classification.createDiv({cls:'fitness-exercise-editor-fields fitness-exercise-classification-fields'});
-  const primary=listInput(classificationFields,t,t('exercisePrimaryMuscles'),card.primaryMuscles,suggestions.muscle);
-  const secondary=listInput(classificationFields,t,t('exerciseSecondaryMuscles'),card.secondaryMuscles,suggestions.muscle);
-  const equipment=listInput(classificationFields,t,t('exerciseEquipment'),card.equipment,suggestions.equipment);
+  let refreshOverview=()=>{};
+  const primary=listInput(classificationFields,t,t('exercisePrimaryMuscles'),card.primaryMuscles,suggestions.muscle,()=>refreshOverview());
+  const secondary=listInput(classificationFields,t,t('exerciseSecondaryMuscles'),card.secondaryMuscles,suggestions.muscle,()=>refreshOverview());
+  const equipment=listInput(classificationFields,t,t('exerciseEquipment'),card.equipment,suggestions.equipment,()=>refreshOverview());
   classificationFields.lastElementChild?.addClass('fitness-exercise-full-field');
+  // A details element hides all non-summary children while closed. Keep a
+  // separate summary preview inside the native summary rather than cloning inputs.
+  const summary=disclosure.createSpan({cls:'fitness-exercise-classification-summary'});
+  refreshOverview=()=>{
+    summary.empty();
+    const muscles=[...new Set([...primary(),...secondary()])];
+    const gear=equipment();
+    if(!muscles.length&&!gear.length){
+      summary.createSpan({text:t('exerciseClassificationEmpty'),cls:'fitness-muted'});return;
+    }
+    if(muscles.length)summary.createSpan({text:muscles.join(' · '),cls:'fitness-exercise-classification-muscles'});
+    if(gear.length)summary.createSpan({text:gear.join(' · '),cls:'fitness-muted fitness-exercise-classification-gear',attr:{title:t('exerciseEquipment')}});
+  };
+  refreshOverview();
   const imagePanel=surface(root,t('exerciseMainImage'),'image');
   imagePanel.addClass('fitness-exercise-cover-panel');
   const imageRow=imagePanel.createDiv({cls:'fitness-exercise-cover-row'});

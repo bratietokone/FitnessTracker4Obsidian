@@ -1323,6 +1323,29 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       q('.fitness-library-add').click();
       await waitUntil({message:'Editor missing',predicate:()=>Boolean(modal())});
       fill(modal().querySelector('.fitness-exercise-editor-name'),'New exercise');
+      const classification=()=>modal().querySelector('.fitness-exercise-classification');
+      const tags=()=>[...modal().querySelectorAll('.fitness-exercise-tag-field')];
+      const input=field=>field.querySelector('input');
+      const addTag=(field,value,enter=false)=>{
+        fill(input(field),value);
+        const add=field.querySelector('.fitness-exercise-tag-add');
+        if(add.disabled)throw Error('Tag addition unexpectedly disabled');
+        if(enter)input(field).dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+        else add.click();
+        if(input(field).value||!add.disabled)throw Error('Tag input did not reset after adding');
+      };
+      if(!classification().open||tags().length!==4||tags().some(field=>!field.querySelector('.fitness-exercise-tag-add').disabled))
+        throw Error('New exercise should expose empty compact classification inputs');
+      addTag(tags()[0],'Alias, one',true);addTag(tags()[0],'Alias, one');
+      if(tags()[0].querySelectorAll('.fitness-exercise-chip').length!==1)throw Error('Duplicate tag was added');
+      addTag(tags()[1],'Chest',true);addTag(tags()[2],'Triceps');addTag(tags()[3],'Temporary gear');
+      tags()[3].querySelector('.fitness-exercise-tag-remove').click();
+      if(tags()[3].querySelector('.fitness-exercise-chip'))throw Error('Removed tag remains');
+      fill(input(tags()[3]),'Mat');
+      classification().querySelector('summary').click();
+      const overview=classification().querySelector('.fitness-exercise-classification-summary');
+      if(classification().open||!overview.textContent.includes('Chest')||!overview.textContent.includes('Triceps')||!overview.textContent.includes('Mat')||overview.textContent.includes('Temporary gear'))
+        throw Error('Collapsed classification did not reflect the current draft');
       fill(modal().querySelector('.fitness-exercise-editor-description'),'## Technique\n\nKeep this text.');
       const upload=modal().querySelector('.fitness-exercise-upload');
       if(!upload.hidden||!modal().querySelector('.fitness-exercise-cover-upload')||!modal().querySelector('.fitness-exercise-choose-image'))
@@ -1335,11 +1358,21 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       const file=app.vault.getMarkdownFiles().find(f=>f.path.startsWith(dirs.exercisesFolder+'/'));
       const original=await app.vault.read(file);
       const attachment=app.vault.getFiles().find(f=>f.path.startsWith(dirs.exercisesFolder+'/attachments/'));
-      const created=original.includes('New exercise')&&original.includes('Keep this text.')&&Boolean(attachment)&&Boolean(q('.fitness-exercise-cover img'));
+      const propertiesSaved=['Alias, one','Chest','Triceps','Mat'].every(value=>original.includes(value))&&!original.includes('Temporary gear');
+      const created=original.includes('New exercise')&&original.includes('Keep this text.')&&Boolean(attachment)&&Boolean(q('.fitness-exercise-cover img'))&&propertiesSaved;
       await app.vault.process(file,text=>text.replace('type: fitness-exercise','type: fitness-exercise\ncustom: preserve'));
       q('.fitness-library-edit').click();
       await waitUntil({message:'Edit dialog missing',predicate:()=>Boolean(modal())});
       fill(modal().querySelector('.fitness-exercise-editor-name'),'Renamed exercise');
+      if(classification().open||!classification().querySelector('.fitness-exercise-classification-summary').textContent.includes('Mat'))
+        throw Error('Existing card classification should start collapsed with saved values');
+      classification().querySelector('summary').click();
+      if(!classification().open||!tags()[0].querySelector('.fitness-exercise-chip').textContent.includes('Alias, one')||
+        !tags()[1].querySelector('.fitness-exercise-chip').textContent.includes('Chest')||
+        !tags()[2].querySelector('.fitness-exercise-chip').textContent.includes('Triceps')||
+        !tags()[3].querySelector('.fitness-exercise-chip').textContent.includes('Mat'))
+        throw Error('Saved tag values not restored when disclosure opened');
+      classification().querySelector('summary').click();
       const coverOpen=modal().querySelector('.fitness-exercise-cover-open');
       if(!coverOpen||!coverOpen.title||!coverOpen.querySelector('img'))throw Error('Cover thumbnail preview action missing');
       coverOpen.click();
@@ -1351,7 +1384,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       modal().querySelector('.fitness-exercise-save').click();
       await waitUntil({message:'Edited card missing',predicate:()=>Boolean(q('.fitness-library-detail-heading'))&&q('.fitness-library-detail-heading').textContent.includes('Renamed exercise')});
       const updated=await app.vault.read(file);
-      const edited=updated.includes('custom: preserve')&&updated.includes('Keep this text.')&&!q('.fitness-exercise-cover img')&&Boolean(app.vault.getAbstractFileByPath(attachment.path));
+      const edited=updated.includes('custom: preserve')&&updated.includes('Keep this text.')&&!q('.fitness-exercise-cover img')&&Boolean(app.vault.getAbstractFileByPath(attachment.path))&&['Alias, one','Chest','Triceps','Mat'].every(value=>updated.includes(value));
       q('.fitness-library-delete').click();
       await waitUntil({message:'Delete confirmation missing',predicate:()=>Boolean(document.querySelector('.fitness-exercise-confirm-delete'))});
       // The isolated vault is on /tmp, where the system trash may be unavailable.
@@ -1463,6 +1496,11 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
             const layout={
               general:getComputedStyle(general).gridTemplateColumns.split(' ').length===columns,
               classification:getComputedStyle(classification).gridTemplateColumns.split(' ').length===columns,
+              generalOrder:general.children[0].querySelector('.fitness-exercise-editor-name')!==null&&
+                general.children[1].querySelector('input')!==null&&general.children[2].classList.contains('fitness-exercise-full-field'),
+              generalRatio:width!==640||general.children[0].getBoundingClientRect().width>general.children[1].getBoundingClientRect().width*1.5,
+              inlineTags:[...dialog.querySelectorAll('.fitness-exercise-tag-field')].every(field=>field.contains(field.querySelector('.fitness-exercise-chips'))&&
+                field.contains(field.querySelector('.fitness-exercise-tag-add'))&&field.scrollWidth<=field.clientWidth+1),
               noOverflow:description.scrollWidth<=description.clientWidth+1&&toolbar.scrollWidth<=toolbar.clientWidth+1&&
                 body().getBoundingClientRect().width<=description.clientWidth+1,
               order:toolbar.getBoundingClientRect().bottom<=body().getBoundingClientRect().top+1&&
