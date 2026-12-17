@@ -657,6 +657,115 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
     });
   },60000);
 
+  it('exports opted-in exercise images in actual downloaded ZIPs without modifying the vault',async()=>{
+    const png64='iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAEElEQVR4nGP8zwAFTDAGAwATKQED8NgHhAAAAABJRU5ErkJggg==';
+    const gif64='R0lGODlhAwACAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAAwACAAAIBgABCBwYEAAh+QQBCgABACwAAAAAAwACAIEAAP8AAAAAAAAAAAAIBgABCBwYEAA7';
+    const base='E2E-media-export';
+    const markdown=[
+      '---','type: fitness-exercise','schema_version: 1','exercise_id: export-media',
+      'title: Export fixture','image: "[['+base+'/exercises/attachments/cover.png]]"','---','',
+      '## EXPORT_TECHNIQUE_SENTINEL','',
+      '![[attachments/cover-copy.png|Cover]]','',
+      '![Motion](../shared/motion.gif)','',
+      '![[attachments/missing.png]]','',
+      '![Remote](https://example.invalid/never-fetch.png)','',
+      '![[attachments/unsupported.svg]]',''
+    ].join('\n');
+    const original=await run(async ({app,lib:{waitUntil},base,markdown,png64,gif64})=>{
+      const plugin=app.plugins.plugins['fitness-tracker'];
+      const dirs={programsFolder:base+'/programs',resultsFolder:base+'/results',exercisesFolder:base+'/exercises',reportsFolder:base+'/reports'};
+      for(const path of [base,dirs.exercisesFolder,dirs.exercisesFolder+'/attachments',base+'/shared',base+'/private'])await app.vault.createFolder(path);
+      const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer;
+      await app.vault.createBinary(dirs.exercisesFolder+'/attachments/cover.png',bytes(png64));
+      await app.vault.createBinary(dirs.exercisesFolder+'/attachments/cover-copy.png',bytes(png64));
+      await app.vault.createBinary(base+'/shared/motion.gif',bytes(gif64));
+      await app.vault.createBinary(base+'/private/unrelated.png',bytes(png64));
+      await app.vault.create(dirs.exercisesFolder+'/attachments/unsupported.svg','<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>');
+      const note=await app.vault.create(dirs.exercisesFolder+'/export-media.md',markdown);
+      Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:'',programCycleStartDates:{}});
+      await plugin.saveSettings();await plugin.openFitnessView();
+      const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0]?.view;
+      await view.refresh();
+      const root=()=>view.containerEl.querySelector('.fitness-root');
+      const button=()=>[...root().querySelectorAll('button')].find(b=>b.textContent.trim()==='Prepare AI package');
+      const change=(select,value)=>{select.value=value;select.dispatchEvent(new Event('change',{bubbles:true}));};
+      [...root().querySelectorAll('.fitness-tabs button')].find(b=>b.textContent.trim()==='Work with AI').click();
+      await waitUntil({message:'AI export navigation missing',predicate:()=>!!root().querySelector('[data-ai-mode="export"]')});
+      root().querySelector('[data-ai-mode="export"]').click();
+      await waitUntil({message:'Media export form missing',predicate:()=>!!button()});
+      change(root().querySelectorAll('select')[0],'library');
+      const language=root().querySelectorAll('select')[1];change(language,'en');
+      const images=()=>root().querySelector('.fitness-ai-export-images');
+      const level=()=>root().querySelector('select[aria-label="Exercise library context"]');
+      if(!images()||images().checked||images().disabled)throw Error('Images must be off by default with a selected library');
+      // Switching to no library clears the option, even if preparation started.
+      images().click();change(level(),'none');
+      if(!images().disabled||images().checked||root().querySelector('.fitness-ai-export-media-status'))throw Error('No-library consent must be cleared');
+      change(level(),'short');
+      if(images().checked||images().disabled)throw Error('Image consent must not carry over');
+      return {text:await app.vault.read(note),paths:app.vault.getFiles().filter(f=>f.path.startsWith(base+'/')).map(f=>f.path).sort()};
+    },{base,markdown,png64,gif64});
+
+    await withOwnedDownloads(async download=>{
+      const expectedSize=((Buffer.from(png64,'base64').length+Buffer.from(gif64,'base64').length)/1024).toFixed(1)+' KiB';
+      const trigger=(level,include)=>run(async ({app,lib:{waitUntil},level,include,expectedSize})=>{
+        const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0]?.view;
+        const root=()=>view.containerEl.querySelector('.fitness-root');
+        const button=()=>[...root().querySelectorAll('button')].find(b=>b.textContent.trim()==='Prepare AI package');
+        const images=()=>root().querySelector('.fitness-ai-export-images');
+        const status=()=>root().querySelector('.fitness-ai-export-media-status');
+        const selector=()=>root().querySelector('select[aria-label="Exercise library context"]');
+        await waitUntil({message:'Export form not restored',predicate:()=>!!selector()&&!!button()&&!button().disabled});
+        if(images().checked)throw Error('Image consent must reset after export');
+        selector().value=level;selector().dispatchEvent(new Event('change',{bubbles:true}));
+        if(include){
+          images().click();
+          if(!button().disabled)throw Error('Export must wait for actual preparation');
+          await waitUntil({message:'Prepared attachment inventory missing',predicate:()=>!button().disabled&&!!status()?.textContent.includes('Images: 2')});
+          const info=status().textContent;
+          if(!info.includes('Omitted image references: 3')||!info.includes(expectedSize))throw Error('Unexpected image inventory: '+info);
+          const inventory=root().querySelector('.fitness-ai-inventory details');
+          inventory.open=true;
+          const listed=[...inventory.querySelectorAll('li')].map(li=>li.textContent);
+          if(listed.length!==6||!listed.includes('attachments/image-0001.png')||!listed.includes('attachments/image-0002.gif'))throw Error('Prepared files not listed');
+        }else if(images().checked||status())throw Error('Text-only export should not prepare image files');
+        const before=button();before.click();
+        await waitUntil({message:'Media export did not finish',predicate:()=>!!button()&&button()!==before&&!button().disabled});
+        if(images().checked)throw Error('Image consent was not consumed');
+      },{level,include,expectedSize});
+      const files=['ai-request.md','format-spec.md','example-response.md','exercise-library.md'];
+      const expected=[...files,'attachments/image-0001.png','attachments/image-0002.gif'];
+      const short=readExportedZip(await download(()=>trigger('short',true),'fitness-ai-package-en.zip'),{allowMedia:true});
+      const full=readExportedZip(await download(()=>trigger('full',true),'fitness-ai-package-en.zip'),{allowMedia:true});
+      for(const archive of [short,full]){
+        expect([...archive.keys()]).toEqual(expected);
+        expect(archive.get('attachments/image-0001.png')).toEqual(Buffer.from(png64,'base64'));
+        expect(archive.get('attachments/image-0002.gif')).toEqual(Buffer.from(gif64,'base64'));
+        const request=archive.get('ai-request.md');
+        expect(request).toContain('attachments/image-0001.png');
+        expect(request).toContain('attachments/image-0002.gif');
+        expect(archive.get('exercise-library.md')).not.toContain(base+'/');
+      }
+      expect(short.get('exercise-library.md')).toContain('additional_images:');
+      expect(short.get('exercise-library.md')).not.toContain('EXPORT_TECHNIQUE_SENTINEL');
+      expect(full.get('exercise-library.md')).toContain('EXPORT_TECHNIQUE_SENTINEL');
+      expect(full.get('exercise-library.md')).toContain('![Cover](attachments/image-0001.png)');
+      expect(full.get('exercise-library.md')).toContain('![Motion](attachments/image-0002.gif)');
+      expect(full.get('exercise-library.md')).toContain('[Image omitted: Remote]');
+      expect(full.get('exercise-library.md')).not.toContain('never-fetch.png');
+      const plain=readExportedZip(await download(()=>trigger('short',false),'fitness-ai-package-en.zip'));
+      expect([...plain.keys()]).toEqual(files);
+      expect(plain.get('exercise-library.md')).not.toContain('additional_images:');
+      expect(plain.get('exercise-library.md')).not.toContain('image:');
+    });
+    const after=await run(async ({app,base})=>{
+      const note=app.vault.getAbstractFileByPath(base+'/exercises/export-media.md');
+      return {text:await app.vault.read(note),paths:app.vault.getFiles().filter(f=>f.path.startsWith(base+'/')).map(f=>f.path).sort()};
+    },{base});
+    expect(after).toEqual(original);
+    expect(after.text).toBe(markdown);
+  },90000);
+
   it('renders searchable native settings and rejects an invalid folder change', async () => {
     const result=await run(async ({app,lib:{waitUntil}})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];

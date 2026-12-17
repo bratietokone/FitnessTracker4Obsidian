@@ -88,7 +88,7 @@ export async function withOwnedDownloads(callback){
 }
 
 /** Check the actual downloaded ZIP independently of the plugin's writer. */
-export function readExportedZip(bytes){
+export function readExportedZip(bytes,{allowMedia=false}={}){
   const end=bytes.length-22;
   if(end<0||bytes.readUInt32LE(end)!==0x06054b50)throw Error('Missing ZIP directory');
   const count=bytes.readUInt16LE(end+10),directory=bytes.readUInt32LE(end+16);
@@ -103,7 +103,9 @@ export function readExportedZip(bytes){
     const nameLen=bytes.readUInt16LE(pos+28),extra=bytes.readUInt16LE(pos+30),comment=bytes.readUInt16LE(pos+32);
     const local=bytes.readUInt32LE(pos+42);
     const name=bytes.subarray(pos+46,pos+46+nameLen).toString('utf8');
-    if(!/^[a-z-]+\.md$/.test(name)||files.has(name)||bytes.readUInt32LE(local)!==0x04034b50||
+    const isDocument=/^[a-z-]+\.md$/.test(name);
+    const isMedia=allowMedia&&/^attachments\/image-[0-9]{4}\.(?:png|jpg|gif|webp)$/.test(name);
+    if(!(isDocument||isMedia)||files.has(name)||bytes.readUInt32LE(local)!==0x04034b50||
        bytes.readUInt16LE(local+8)!==method||bytes.readUInt32LE(local+14)!==crc||
        bytes.readUInt32LE(local+18)!==compressed||bytes.readUInt32LE(local+22)!==size)
       throw Error('Invalid local ZIP header');
@@ -115,7 +117,7 @@ export function readExportedZip(bytes){
     const packed=bytes.subarray(start,start+compressed);
     const payload=method===8?inflateRawSync(packed):packed;
     if(payload.length!==size||crc32(payload)!==crc)throw Error('Invalid downloaded ZIP size or CRC');
-    files.set(name,payload.toString('utf8'));
+    files.set(name,isDocument?payload.toString('utf8'):Buffer.from(payload));
     pos+=46+nameLen+extra+comment;
   }
   if(pos!==end)throw Error('Invalid ZIP directory length');
