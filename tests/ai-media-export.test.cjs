@@ -93,3 +93,28 @@ test('explicit empty cover remains absent, missing source and unsupported binary
   assert.equal(media.library.exercises[0].image,undefined);
   await assert.rejects(prepareLibraryMedia(context.library,[],resolver()),/Missing exercise media source/);
 });
+
+
+test('literal wiki names and URL-escaped Markdown paths never resolve to the wrong file',async()=>{
+  const body=['![[step%20one.gif]]','![Space](step%20one.gif)','![[100%.gif]]','![Pipe](step|other.gif)','![Encoded pipe](step%7Cother.gif)'].join('\n');
+  const local={...card,image:'[[step%20one.gif]]',body};
+  const calls=[];
+  const media=await prepareLibraryMedia(ctx('full',[local]).library,[{card:local,path:source.path}],async(ref)=>{
+    calls.push(ref);
+    if(ref==='step%20one.gif')return {key:ref,name:'step.gif',bytes:gif};
+    if(ref==='step one.gif')return {key:ref,name:'step.png',bytes:png};
+    if(ref==='100%.gif')return {key:ref,name:'step.gif',bytes:gif};
+    return undefined;
+  });
+  assert.deepEqual(calls,['step%20one.gif','step one.gif','100%.gif']);
+  assert.equal(media.library.exercises[0].image,'attachments/image-0001.gif');
+  assert.equal(media.library.exercises[0].description,[
+    '![](attachments/image-0001.gif)','![Space](attachments/image-0002.png)','![](attachments/image-0001.gif)',
+    '[Image omitted: Pipe]','[Image omitted: Encoded pipe]'
+  ].join('\n'));
+  assert.equal(media.omitted,2);
+  assert.equal(localExportReference('[[step%20one.gif]]'),'step%20one.gif');
+  assert.equal(localExportReference('step%20one.gif'),'step one.gif');
+  assert.equal(localExportReference('100%.gif',true),'100%.gif');
+  assert.equal(localExportReference('step|other.gif'),undefined);
+});

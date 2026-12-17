@@ -79,3 +79,30 @@ test('folder change, note rename and cancellation invalidate the preview',async(
     assert.throws(()=>snapshot.bind(snapshot.media.sourceLibrary,f.entries),/Library changed/);
   }
 });
+
+
+test('ambiguous relative, vault-root and native link destinations are omitted before any read',async()=>{
+  const f=fixture();
+  const relative=f.add('Exercises/Shared/step.gif',gif);
+  const sameName=f.add('Exercises/step.gif',gif);
+  const resolver=vaultMediaResolver(f.app,new Set([f.note.path]),f.verify);
+  assert.equal(await resolver.resolve('Shared/step.gif',f.note.path),undefined);
+  assert.equal(await resolver.resolve('step.gif',f.note.path),undefined);
+  assert.deepEqual(f.reads,[]);
+  assert.deepEqual(f.verified,[]);
+  assert.equal((await resolver.resolve('./Shared/step.gif',f.note.path)).key,relative.path);
+  assert.equal((await resolver.resolve('./step.gif',f.note.path)).key,sameName.path);
+  assert.equal((await resolver.resolve('../Shared/step.gif',f.note.path)).key,f.step.path);
+  assert.equal((await resolver.resolve('Exercises/attachments/cover.png',f.note.path)).key,f.cover.path);
+});
+test('ambiguous image is counted as omitted in the actual preview',async()=>{
+  const f=fixture();
+  f.add('Exercises/Shared/step.gif',gif);
+  f.card.image='';
+  f.card.body='Technique\n\n![[Shared/step.gif]]\n';
+  const snapshot=await prepareVaultMediaPreview(f.app,f.repo,'full',f.verify,()=>true);
+  assert.equal(snapshot.media.omitted,1);
+  assert.equal(snapshot.media.attachments.length,0);
+  assert.equal(snapshot.media.library.exercises[0].description,'Technique\n\n[Image omitted]\n');
+  assert.deepEqual(f.reads,[]);
+});

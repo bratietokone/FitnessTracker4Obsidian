@@ -19,7 +19,7 @@ export interface PreparedLibraryMedia {
   /** Number of omitted image occurrences, not unique files. */
   readonly omitted:number;
 }
-interface Reference {target:string;alt:string;start:number;end:number}
+interface Reference {target:string;alt:string;start:number;end:number;literal:boolean}
 
 /** Conservative native note subset: standalone wiki and standard Markdown
  * image expressions, excluding code, blockquotes and HTML comments. */
@@ -50,7 +50,7 @@ function references(body:string):{refs:Reference[];unsupported:number}{
       const alt=wiki?(wiki[4]&&!/^\d+(?:x\d+)?$/.test(wiki[4])?wiki[4]:''):(md?.[3]??'');
       const target=wiki?wiki[3]:(md?.[4]??md?.[5]??'');
       const start=offset+match[1].length;
-      refs.push({target,alt:alt.replace(/[\[\]\\<>\r\n]/g,' ').trim(),start,end:start+match[2].length});
+      refs.push({target,alt:alt.replace(/[\[\]\\<>\r\n]/g,' ').trim(),start,end:start+match[2].length,literal:!!wiki});
     }else if(!/^(?: {4}|\t)/.test(line)){
       // Do not guess at complex Markdown, HTML, nested or mixed-in-line
       // image syntax. Preserve it as original text, but report omissions.
@@ -61,12 +61,16 @@ function references(body:string):{refs:Reference[];unsupported:number}{
   return {refs,unsupported};
 }
 
-/** Decode common URL-encoded Markdown destinations but never pass a URL,
- * absolute OS path, control character, or a protocol to the resolver. */
-export function localExportReference(reference:string):string|undefined{
-  let path=reference.trim().replace(/^!?\[\[([\s\S]+)\]\]$/,'$1').split('|')[0].trim();
-  try{path=decodeURIComponent(path);}catch{return undefined;}
-  if(!path||/^[a-z][a-z0-9+.-]*:/i.test(path)||/^[\\/]/.test(path)||/[\x00-\x1f\x7f\\:#?<>]/.test(path))return undefined;
+/** Wiki/cover paths are literal vault names; Markdown destinations may
+ * use URI escaping. Never decode a literal filename into a different file.
+ * Refuse a URL, absolute OS path, control character or ambiguous separator. */
+export function localExportReference(reference:string,literal=false):string|undefined{
+  const wiki=/^!?\[\[([\s\S]+)\]\]$/.exec(reference.trim());
+  let path=(wiki?wiki[1].split('|')[0]:literal?reference.split('|')[0]:reference).trim();
+  if(!wiki&&!literal){
+    try{path=decodeURIComponent(path);}catch{return undefined;}
+  }
+  if(!path||/^[a-z][a-z0-9+.-]*:/i.test(path)||/^[\\/]/.test(path)||/[\x00-\x1f\x7f\\:#?<>|]/.test(path))return undefined;
   return path;
 }
 function omittedText(alt:string):string{return alt?'[Image omitted: '+alt+']':'[Image omitted]';}
@@ -85,8 +89,8 @@ export async function prepareLibraryMedia(library:Library,sources:readonly Libra
   const referenceCache=new Map<string,string|undefined>();
   const hashes=new Map<string,ExportAttachment>();
   let bytes=0,omitted=0;
-  async function include(target:string,sourcePath:string):Promise<string|undefined>{
-    const reference=localExportReference(target);
+  async function include(target:string,sourcePath:string,literal:boolean):Promise<string|undefined>{
+    const reference=localExportReference(target,literal);
     if(!reference)return undefined;
     const cacheKey=JSON.stringify([sourcePath,reference]);
     if(referenceCache.has(cacheKey))return referenceCache.get(cacheKey);
@@ -125,7 +129,7 @@ export async function prepareLibraryMedia(library:Library,sources:readonly Libra
     // An explicit main image is distinct from inline images, including the
     // native viewer's fallback to an embedded image when no cover is set.
     if(card.image){
-      const image=await include(card.image,source.path);
+      const image=await include(card.image,source.path,true);
       if(image)next.image=image;else omitted++;
     }
     const scan=references(card.body);
@@ -133,7 +137,7 @@ export async function prepareLibraryMedia(library:Library,sources:readonly Libra
     const inline:{path:string;alt:string}[]=[];
     let body='',end=0;
     for(const ref of scan.refs){
-      const path=await include(ref.target,source.path);
+      const path=await include(ref.target,source.path,ref.literal);
       body+=card.body.slice(end,ref.start);
       if(path){body+='!['+ref.alt+']('+path+')';inline.push({path,alt:ref.alt});}
       else{body+=omittedText(ref.alt);omitted++;}

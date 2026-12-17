@@ -57,9 +57,14 @@ export function vaultMediaResolver(app:App,sourcePaths:ReadonlySet<string>,verif
     if(!allowedPath(relative,config)&&explicitRelative)return undefined;
     const local=allowedPath(relative,config)?app.vault.getAbstractFileByPath(relative):null;
     const root=!explicitRelative&&allowedPath(reference,config)?app.vault.getAbstractFileByPath(reference):null;
-    // Prefer a concrete source-relative destination, then a literal vault
-    // path, then Obsidian's link resolver for ordinary wiki/short links.
-    const target=local??root??(!explicitRelative?app.metadataCache.getFirstLinkpathDest(reference,sourcePath):null);
+    // Do not export an arbitrarily chosen file when different plausible
+    // local destinations disagree. In particular a relative path can
+    // shadow a literal vault path, or disagree with Obsidian's resolver.
+    // An explicit ./ or ../ path is already unambiguous and never falls back.
+    const native=explicitRelative?null:app.metadataCache.getFirstLinkpathDest(reference,sourcePath);
+    const candidates=[...new Set([local,root,native].filter(candidate=>candidate!=null))];
+    if(candidates.length!==1)return undefined;
+    const target=candidates[0];
     if(!(target instanceof TFile)||!allowedPath(target.path,config)||target.stat.size<=0||target.stat.size>ZIP_LIMITS.imageBytes)return undefined;
     const path=target.path,previous=observed.get(path);
     if(previous&&!current(app,previous))return undefined;
