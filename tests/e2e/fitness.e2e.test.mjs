@@ -1408,67 +1408,89 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         upload.files=data.files;upload.dispatchEvent(new Event('change',{bubbles:true}));
         await waitUntil({message:'Inline upload did not finish',predicate:()=>body().value!==previous&&body().value.includes('fitness-pending-image:')&&!modal().querySelector('.fitness-exercise-save').disabled});
       };
-      await open();
-      fill(modal().querySelector('.fitness-exercise-editor-name'),'Cancelled draft');
-      const description=modal().querySelector('.fitness-exercise-description-panel');
-      const heading=description.querySelector('.fitness-exercise-description-heading');
-      const toolbar=description.querySelector('.fitness-exercise-inline-actions');
-      const status=description.querySelector('.fitness-exercise-inline-status');
-      const hint=status.querySelector('.fitness-exercise-inline-hint');
-      const count=status.querySelector('.fitness-exercise-inline-count');
-      if(!heading||heading.htmlFor!==body().id||!body().getAttribute('aria-label')||
-        !(heading.compareDocumentPosition(toolbar)&Node.DOCUMENT_POSITION_FOLLOWING)||
-        !(toolbar.compareDocumentPosition(body())&Node.DOCUMENT_POSITION_FOLLOWING)||
-        !(body().compareDocumentPosition(status)&Node.DOCUMENT_POSITION_FOLLOWING)||
-        !(count.compareDocumentPosition(hint)&Node.DOCUMENT_POSITION_FOLLOWING)||
-        !count.hidden||!hint.textContent.trim()||body().getBoundingClientRect().height<180||
-        getComputedStyle(body()).resize!=='vertical'||[...toolbar.querySelectorAll('button')].length!==2||
-        [...toolbar.querySelectorAll('button')].some(b=>getComputedStyle(b).display!=='inline-flex'))
-        throw Error('Description editor toolbar, writing area or status layout is incorrect');
-      const dialog=modal(),oldWidth=dialog.style.width,oldMax=dialog.style.maxWidth;
       try{
-        for(const width of [640,360]){
-          dialog.style.width=width+'px';dialog.style.maxWidth=width+'px';
-          await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-          if(description.scrollWidth>description.clientWidth+1||toolbar.scrollWidth>toolbar.clientWidth+1||
-            body().getBoundingClientRect().width>description.clientWidth+1||
-            toolbar.getBoundingClientRect().bottom>body().getBoundingClientRect().top+1||
-            body().getBoundingClientRect().bottom>status.getBoundingClientRect().top+1)
-            throw Error('Description editor overflows or has incorrect order at '+width);
+        await open();
+        fill(modal().querySelector('.fitness-exercise-editor-name'),'Cancelled draft');
+        const description=modal().querySelector('.fitness-exercise-description-panel');
+        const heading=description.querySelector('.fitness-exercise-description-heading');
+        const toolbar=description.querySelector('.fitness-exercise-inline-actions');
+        const status=description.querySelector('.fitness-exercise-inline-status');
+        const hint=status.querySelector('.fitness-exercise-inline-hint');
+        const count=status.querySelector('.fitness-exercise-inline-count');
+        // Flex items are blockified by CSS: inline-flex computes to flex when
+        // the button is a direct child of the flex toolbar. Test the actual
+        // layout and alignment, not an authored display keyword.
+        const buttons=[...toolbar.querySelectorAll('button')];
+        const writingStyle=getComputedStyle(body());
+        const layoutChecks={
+          label:!!heading&&heading.htmlFor===body().id&&!!body().getAttribute('aria-label'),
+          headingBeforeToolbar:!!(heading?.compareDocumentPosition(toolbar)&Node.DOCUMENT_POSITION_FOLLOWING),
+          toolbarBeforeBody:!!(toolbar.compareDocumentPosition(body())&Node.DOCUMENT_POSITION_FOLLOWING),
+          bodyBeforeStatus:!!(body().compareDocumentPosition(status)&Node.DOCUMENT_POSITION_FOLLOWING),
+          countBeforeHint:!!(count.compareDocumentPosition(hint)&Node.DOCUMENT_POSITION_FOLLOWING),
+          emptyStatus:count.hidden&&!!hint.textContent.trim(),
+          writingHeight:body().getBoundingClientRect().height>=180,
+          resize:writingStyle.resize==='vertical',
+          tools:buttons.length===2&&buttons.every(b=>{
+            const style=getComputedStyle(b);
+            return ['flex','inline-flex'].includes(style.display)&&style.alignItems==='center'&&!!b.querySelector('svg');
+          })
+        };
+        if(Object.values(layoutChecks).some(ok=>!ok))
+          throw Error('Description editor layout: '+JSON.stringify({checks:layoutChecks,height:body().getBoundingClientRect().height,resize:writingStyle.resize,buttons:buttons.map(b=>getComputedStyle(b).display)}));
+        const dialog=modal(),oldWidth=dialog.style.width,oldMax=dialog.style.maxWidth;
+        try{
+          for(const width of [640,360]){
+            dialog.style.width=width+'px';dialog.style.maxWidth=width+'px';
+            await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+            if(description.scrollWidth>description.clientWidth+1||toolbar.scrollWidth>toolbar.clientWidth+1||
+              body().getBoundingClientRect().width>description.clientWidth+1||
+              toolbar.getBoundingClientRect().bottom>body().getBoundingClientRect().top+1||
+              body().getBoundingClientRect().bottom>status.getBoundingClientRect().top+1)
+              throw Error('Description editor overflows or has incorrect order at '+width);
+          }
+        }finally{dialog.style.width=oldWidth;dialog.style.maxWidth=oldMax;}
+        await stage('cancel.gif');
+        if(count.hidden||count.querySelector('.fitness-ai-summary-value')?.textContent!=='1'||!count.querySelector('svg'))
+          throw Error('Pending attachment status should use the shared icon and emphasized count');
+        const noWriteBeforeCancel=attachments().length===0;
+        [...modal().querySelectorAll('button')].find(b=>b.textContent.trim()==='Cancel').click();
+        await waitUntil({message:'Cancelled editor still open',predicate:()=>!modal()});
+        const cancelled=attachments().length===0&&!app.vault.getMarkdownFiles().some(f=>f.path.startsWith(dirs.exercisesFolder+'/'));
+        await open();
+        fill(modal().querySelector('.fitness-exercise-editor-name'),'Inline image fixture');
+        fill(body(),'BeforeAfter');body().setSelectionRange(6,6);
+        modal().querySelector('.fitness-exercise-inline-choose').click();
+        await waitUntil({message:'Vault image picker missing',predicate:()=>!!document.querySelector('.prompt input')});
+        const search=document.querySelector('.prompt input');fill(search,shared.path);
+        await waitUntil({message:'Local image not found',predicate:()=>[...document.querySelectorAll('.prompt .suggestion-item')].some(item=>item.textContent.includes(shared.path))});
+        [...document.querySelectorAll('.prompt .suggestion-item')].find(item=>item.textContent.includes(shared.path)).click();
+        const localInserted=body().value==='Before\n\n![['+shared.path+']]\n\nAfter';
+        const original=body().value;
+        body().setSelectionRange(body().value.length,body().value.length);
+        await stage('removed.gif');
+        fill(body(),original);
+        const removed=attachments().length===0&&modal().querySelector('.fitness-exercise-inline-count').hidden;
+        body().setSelectionRange(body().value.length,body().value.length);
+        await stage('motion.gif');await stage('copy.gif');
+        const staged=attachments().length===0&&modal().querySelector('.fitness-exercise-inline-count').textContent.includes('2');
+        modal().querySelector('.fitness-exercise-save').click();
+        await waitUntil({message:'Inline exercise not saved',predicate:()=>!modal()&&!!q('.fitness-library-edit')});
+        const card=app.vault.getMarkdownFiles().find(f=>f.path.startsWith(dirs.exercisesFolder+'/'));
+        const saved=await app.vault.read(card),files=attachments();
+        const binary=files.length===1&&new Uint8Array(await app.vault.readBinary(files[0])).every((v,i)=>v===gif[i])&&files[0].stat.size===gif.length;
+        const correctLinks=files.length===1&&saved.includes('![['+files[0].path+'|motion.gif]]')&&saved.includes('![['+files[0].path+'|copy.gif]]')&&saved.includes(original)&&!saved.includes('fitness-pending-image:')&&!saved.includes('removed.gif');
+        const localUnchanged=new Uint8Array(await app.vault.readBinary(shared)).every((v,i)=>v===png[i])&&shared.stat.size===png.length;
+        return {noWriteBeforeCancel,cancelled,localInserted,removed,staged,binary,correctLinks,localUnchanged};
+      }finally{
+        // A failed assertion must not leave the editor open for the next
+        // scenario in this shared, harness-owned Obsidian instance.
+        const remaining=modal();
+        if(remaining){
+          const cancel=[...remaining.querySelectorAll('button')].find(b=>b.textContent.trim()==='Cancel');
+          if(cancel&&!cancel.disabled)cancel.click();
         }
-      }finally{dialog.style.width=oldWidth;dialog.style.maxWidth=oldMax;}
-      await stage('cancel.gif');
-      if(count.hidden||count.querySelector('.fitness-ai-summary-value')?.textContent!=='1'||!count.querySelector('svg'))
-        throw Error('Pending attachment status should use the shared icon and emphasized count');
-      const noWriteBeforeCancel=attachments().length===0;
-      [...modal().querySelectorAll('button')].find(b=>b.textContent.trim()==='Cancel').click();
-      await waitUntil({message:'Cancelled editor still open',predicate:()=>!modal()});
-      const cancelled=attachments().length===0&&!app.vault.getMarkdownFiles().some(f=>f.path.startsWith(dirs.exercisesFolder+'/'));
-      await open();
-      fill(modal().querySelector('.fitness-exercise-editor-name'),'Inline image fixture');
-      fill(body(),'BeforeAfter');body().setSelectionRange(6,6);
-      modal().querySelector('.fitness-exercise-inline-choose').click();
-      await waitUntil({message:'Vault image picker missing',predicate:()=>!!document.querySelector('.prompt input')});
-      const search=document.querySelector('.prompt input');fill(search,shared.path);
-      await waitUntil({message:'Local image not found',predicate:()=>[...document.querySelectorAll('.prompt .suggestion-item')].some(item=>item.textContent.includes(shared.path))});
-      [...document.querySelectorAll('.prompt .suggestion-item')].find(item=>item.textContent.includes(shared.path)).click();
-      const localInserted=body().value==='Before\n\n![['+shared.path+']]\n\nAfter';
-      const original=body().value;
-      body().setSelectionRange(body().value.length,body().value.length);
-      await stage('removed.gif');
-      fill(body(),original);
-      const removed=attachments().length===0&&modal().querySelector('.fitness-exercise-inline-count').hidden;
-      body().setSelectionRange(body().value.length,body().value.length);
-      await stage('motion.gif');await stage('copy.gif');
-      const staged=attachments().length===0&&modal().querySelector('.fitness-exercise-inline-count').textContent.includes('2');
-      modal().querySelector('.fitness-exercise-save').click();
-      await waitUntil({message:'Inline exercise not saved',predicate:()=>!modal()&&!!q('.fitness-library-edit')});
-      const card=app.vault.getMarkdownFiles().find(f=>f.path.startsWith(dirs.exercisesFolder+'/'));
-      const saved=await app.vault.read(card),files=attachments();
-      const binary=files.length===1&&new Uint8Array(await app.vault.readBinary(files[0])).every((v,i)=>v===gif[i])&&files[0].stat.size===gif.length;
-      const correctLinks=files.length===1&&saved.includes('![['+files[0].path+'|motion.gif]]')&&saved.includes('![['+files[0].path+'|copy.gif]]')&&saved.includes(original)&&!saved.includes('fitness-pending-image:')&&!saved.includes('removed.gif');
-      const localUnchanged=new Uint8Array(await app.vault.readBinary(shared)).every((v,i)=>v===png[i])&&shared.stat.size===png.length;
-      return {noWriteBeforeCancel,cancelled,localInserted,removed,staged,binary,correctLinks,localUnchanged};
+      }
     });
     expect(result).toEqual({noWriteBeforeCancel:true,cancelled:true,localInserted:true,removed:true,staged:true,binary:true,correctLinks:true,localUnchanged:true});
   },60000);
