@@ -5,6 +5,8 @@ import type { PreparedContext } from './context';
 import type { PackageFile } from './archive';
 import { createZip } from './archive';
 import { packageText } from './package-text';
+import type { PreparedLibraryMedia } from './media-export';
+import { ZIP_LIMITS } from './archive-reader';
 
 const fence=String.fromCharCode(96).repeat(3);
 function block(name:string,value:unknown):string {
@@ -57,32 +59,43 @@ function exampleResponse(task:AiTask,language:UiLocale):string {
   return lines.join('\n');
 }
 /** Assemble documents from actual prepared data, not from task assumptions. */
-export function packageDocuments(language:UiLocale,task:AiTask,context:PreparedContext,prompt:string):PackageFile[] {
+export function packageDocuments(language:UiLocale,task:AiTask,context:PreparedContext,prompt:string,media?:PreparedLibraryMedia):PackageFile[] {
   const msg=packageText[language];
   if(task==='update'&&!context.program)throw new Error('Update requires a selected program');
+  if(media&&(!context.library||media.sourceLibrary!==context.library))throw new Error('Media export belongs to a different library snapshot');
   const data:PackageFile[]=[];
   if(context.profile){
     const lines=Object.entries(context.profile).filter(([,v])=>v.trim()).map(([key,v])=>'**'+msg.profileKeys[key as keyof typeof msg.profileKeys]+':** '+v);
     data.push({name:'ai-context.md',text:'# '+msg.profile+'\n\n'+lines.join('\n\n')+'\n'});
   }
-  if(context.library)data.push({name:'exercise-library.md',text:'# '+msg.library+'\n\n'+block('yaml',context.library)});
+  if(context.library)data.push({name:'exercise-library.md',text:'# '+msg.library+'\n\n'+block('yaml',media?.library??context.library)});
   if(context.program)data.push({name:'current-program.md',text:block('json',context.program)});
   if(context.history)data.push({name:'training-results.md',text:block('json',context.history)});
   const files:PackageFile[]=[
     {name:'format-spec.md',text:responseSpec(task,language)},
     {name:'example-response.md',text:exampleResponse(task,language)},
-    ...data
+    ...data,
+    ...(media?.attachments??[])
   ];
   const inventory=['ai-request.md',...files.map(file=>file.name)].map(name=>'- '+name).join('\n');
   const request=[
     '# '+msg.title,msg.tasks[task],msg.instructions,msg.constraints,
     context.library?msg.reuse:'',
+    media?msg.mediaContext:'',
     context.program?msg.program:'',
     context.history?msg.history:'',
     '## '+msg.inventory+'\n\n'+inventory,prompt.trim()
   ].filter(Boolean).join('\n\n')+'\n';
   return [{name:'ai-request.md',text:request},...files];
 }
-export function buildContextPackage(language:UiLocale,task:AiTask,context:PreparedContext,prompt:string):Blob {
-  return createZip(packageDocuments(language,task,context,prompt));
+export function buildContextPackage(language:UiLocale,task:AiTask,context:PreparedContext,prompt:string,media?:PreparedLibraryMedia):Blob {
+  const files=packageDocuments(language,task,context,prompt,media);
+  if(media){
+    const encoder=new TextEncoder();
+    const total=files.reduce((sum,file)=>sum+('text' in file?encoder.encode(file.text).length:file.bytes.length),0);
+    if(total>ZIP_LIMITS.inflatedBytes)throw new Error('Media package exceeds total inflated size limit');
+  }
+  const zip=createZip(files);
+  if(media&&zip.size>ZIP_LIMITS.archiveBytes)throw new Error('Media package exceeds ZIP size limit');
+  return zip;
 }
