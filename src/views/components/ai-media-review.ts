@@ -17,10 +17,7 @@ export function createMediaPreviewQueue():PreviewQueue{
   let tail=Promise.resolve();
   return task=>{tail=tail.then(task,task);return tail;};
 }
-export function mediaSize(bytes:number,t:ViewText):string{
-  const large=bytes>=1024*1024;
-  return (bytes/(large?1024*1024:1024)).toFixed(1).replace('.',t('aiMediaDecimal'))+' '+t(large?'aiMediaMiB':'aiMediaKiB');
-}
+import { mediaSize } from './media-display';
 /** Encode only the generated static thumbnail, not the original attachment.
  * No object URL lifetime, external resource, or active Markdown rendering. */
 async function thumbnailUrl(context:MediaReviewContext,path:string,doc:Document):Promise<string>{

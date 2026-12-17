@@ -997,3 +997,9 @@
   .fitness-ai-image-option-row { grid-template-columns:minmax(0,1fr); }
   .fitness-ai-totals,.fitness-ai-selection-status,.fitness-ai-media-status { gap:6px 10px; }
 }
+
+/* Local image export consent and exact prepared attachment inventory. */
+.fitness-ai-export-media { margin-block:2px 6px; }
+.fitness-ai-export-media-status { display:flex; align-items:flex-start; gap:7px; padding:6px 0; min-width:0; font-size:.88rem; }
+.fitness-ai-export-media-status > div { display:flex; flex-wrap:wrap; gap:4px 12px; min-width:0; overflow-wrap:anywhere; }
+.fitness-ai-inventory li { overflow-wrap:anywhere; }

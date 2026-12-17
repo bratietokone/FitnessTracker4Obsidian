@@ -6,7 +6,8 @@ import { actionButton, decorativeIcon, labeledSelect } from './controls';
 import { renderReportMarkdown } from './report-markdown';
 import type { MediaChoices } from '../../ai-exchange/media-plan';
 import { previewMediaSelection } from '../../ai-exchange/apply';
-import { mediaSize, renderMediaChoice, createMediaPreviewQueue, type MediaReviewContext } from './ai-media-review';
+import { renderMediaChoice, createMediaPreviewQueue, type MediaReviewContext } from './ai-media-review';
+import { mediaSize } from './media-display';
 import { isMainImageOnly, summarizeImportPlan } from '../../ai-exchange/review-presentation';
 import { renderExerciseChanges, renderProgramChanges, technicalDetails } from './ai-review-content';
 
