@@ -370,8 +370,8 @@
 .fitness-secondary-page .fitness-progress-fields .fitness-field { min-width:0; margin:0; gap:2px; }
 .fitness-progress-fields .fitness-field-caption { font-size:.8rem; }
 .fitness-progress-fields select { min-width:0; max-width:100%; }
-.fitness-root :is(.fitness-progress-fields,.fitness-journal-fields,.fitness-journal-toolbar) select.fitness-select { font-size:1rem; font-weight:600; min-height:38px; height:auto; border:0; box-shadow:none; background-color:transparent; padding:4px 28px 4px 0; background-position:right 5px center; cursor:pointer; text-overflow:ellipsis; }
-.fitness-root :is(.fitness-progress-fields,.fitness-journal-fields,.fitness-journal-toolbar) select.fitness-select:hover { background-color:var(--background-modifier-hover); }
+.fitness-root :is(.fitness-progress-fields,.fitness-journal-fields,.fitness-journal-toolbar,.fitness-ai-export-compact) select.fitness-select { font-size:1rem; font-weight:600; min-height:38px; height:auto; border:0; box-shadow:none; background-color:transparent; padding:4px 28px 4px 0; background-position:right 5px center; cursor:pointer; text-overflow:ellipsis; }
+.fitness-root :is(.fitness-progress-fields,.fitness-journal-fields,.fitness-journal-toolbar,.fitness-ai-export-compact) select.fitness-select:hover { background-color:var(--background-modifier-hover); }
 .fitness-metrics { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; margin:10px 0; }
 .fitness-fitting-grid[data-columns='4'] { grid-template-columns:repeat(4,minmax(0,1fr)); }
 .fitness-fitting-grid[data-columns='2'] { grid-template-columns:repeat(2,minmax(0,1fr)); }
@@ -409,12 +409,12 @@
   .fitness-program-actions button.fitness-action { flex:1 1 max-content; }
   .fitness-program-actions .fitness-danger-action { margin-inline-start:0; }
   .fitness-program-list .fitness-cycle-options summary { min-height:44px; }
-  .fitness-root :is(.fitness-progress-fields,.fitness-journal-fields,.fitness-journal-toolbar) select.fitness-select { min-height:44px; font-size:max(16px,1rem); }
+  .fitness-root :is(.fitness-progress-fields,.fitness-journal-fields,.fitness-journal-toolbar,.fitness-ai-export-compact) select.fitness-select { min-height:44px; font-size:max(16px,1rem); }
   .fitness-secondary-page .fitness-field textarea,.fitness-secondary-page .fitness-field input,.fitness-secondary-page .fitness-field select { font-size:max(16px,1rem); min-height:44px; }
   .fitness-ai-consent .fitness-checkbox { min-height:44px; }
 }
 .is-mobile .fitness-secondary-page button.fitness-action { min-height:44px; }
-.is-mobile .fitness-root :is(.fitness-progress-fields,.fitness-journal-fields,.fitness-journal-toolbar) select.fitness-select { min-height:44px; font-size:max(16px,1rem); }
+.is-mobile .fitness-root :is(.fitness-progress-fields,.fitness-journal-fields,.fitness-journal-toolbar,.fitness-ai-export-compact) select.fitness-select { min-height:44px; font-size:max(16px,1rem); }
 
 /* Recorded activity, independent of the active workout program. */
 .fitness-progress-dates { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
@@ -998,9 +998,14 @@
   .fitness-ai-totals,.fitness-ai-selection-status,.fitness-ai-media-status { gap:6px 10px; }
 }
 
-/* Compact export configuration; one shared surface, not four cards. */
-.fitness-ai-options > .fitness-ai-export-group { border:1px solid var(--background-modifier-border); border-radius:9px; background:var(--background-primary); margin:0; padding:0 10px; min-width:0; }
-.fitness-ai-export-section { min-width:0; padding:5px 0; }
+/* Export follows the existing secondary-page surface and compact progress
+   selectors. No nested card or additional background around the options. */
+.fitness-ai-options > .fitness-ai-export-group { border:0; border-radius:0; background:transparent; margin:0; padding:0; min-width:0; }
+.fitness-ai-export-section { min-width:0; padding:3px 0; }
+.fitness-ai-export-profile-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.35fr); gap:4px 12px; align-items:center; }
+.fitness-ai-export-section .fitness-ai-export-health { min-width:0; padding-inline-start:0; }
+.fitness-ai-export-health .fitness-checkbox { color:var(--text-muted); }
+.fitness-ai-export-compact select.fitness-select:disabled { color:var(--text-muted); cursor:default; }
 .fitness-ai-export-section + .fitness-ai-export-section { border-top:1px solid var(--background-modifier-border); }
 .fitness-ai-options .fitness-ai-export-section .fitness-checkbox { margin:0; gap:8px; cursor:pointer; }
 .fitness-ai-export-section .fitness-checkbox:has(input:disabled) { color:var(--text-muted); cursor:default; }
@@ -1009,12 +1014,17 @@
 .fitness-ai-export-primary > .fitness-ai-export-title { flex:1; min-width:0; font-size:.9rem; font-weight:600; }
 .fitness-ai-export-title { color:inherit; }
 .fitness-ai-export-primary > .fitness-action-icon { align-self:center; }
-.fitness-ai-export-primary input { margin-inline-start:auto; }
+.fitness-ai-export-primary input { margin-inline-start:0; }
 .fitness-ai-export-section .fitness-ai-dependent { padding-inline-start:24px; }
-.fitness-secondary-page .fitness-ai-export-library-row > .fitness-field {
+.fitness-secondary-page .fitness-ai-export-library-row > .fitness-field,
+.fitness-ai-export-program-row:has(> .fitness-field) {
   display:grid; grid-template-columns:minmax(0,1fr) minmax(0,44%); align-items:center;
-  gap:10px; margin:0; min-width:0;
+  gap:4px 12px; margin:0; min-width:0;
 }
+.fitness-secondary-page .fitness-ai-export-program-row > .fitness-field,
+.fitness-secondary-page .fitness-ai-export-history-fields > .fitness-field { margin:0; min-width:0; gap:0; }
+.fitness-ai-export-captionless > .fitness-field-caption { display:none; }
+.fitness-ai-export-history-fields { gap:4px 12px; }
 .fitness-ai-export-library-row .fitness-ai-export-title { display:flex; align-items:center; gap:8px; min-width:0; font-size:.9rem; color:var(--text-normal); }
 .fitness-ai-export-library-row .fitness-ai-export-title strong { font-weight:600; }
 .fitness-ai-export-media { display:flex; align-items:flex-start; justify-content:space-between; gap:4px 12px; flex-wrap:wrap; margin-block:3px 0; }
@@ -1025,21 +1035,31 @@
 .fitness-ai-export-media-omitted { display:flex; flex:1 1 100%; align-items:center; justify-content:flex-end; gap:5px; min-width:0; }
 .fitness-ai-export-media-omitted > span:last-child { min-width:0; }
 .fitness-secondary-page .fitness-ai-export-prompt textarea { min-height:54px; }
-.fitness-ai-export-inventory { border-top:1px solid var(--background-modifier-border); padding-top:10px; margin-bottom:4px; }
-.fitness-ai-export-summary { color:var(--text-normal); padding:0 0 3px; }
+.fitness-ai-export-footer {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,max-content);
+  gap:4px 12px; align-items:start; border-top:1px solid var(--background-modifier-border);
+  padding-top:8px; margin-top:8px; min-width:0;
+}
+.fitness-ai-export-inventory { display:contents; }
+.fitness-ai-export-summary { grid-column:1/-1; color:var(--text-normal); padding:0 0 3px; }
+.fitness-ai-export-inventory > details { min-width:0; color:var(--text-muted); }
 .fitness-ai-export-inventory summary.fitness-ai-review-summary { min-height:36px; gap:7px; padding:4px 0; }
 .fitness-ai-export-inventory summary .fitness-action-icon { display:flex; margin:0; }
 .fitness-ai-export-inventory details[open] > summary::after { transform:rotate(45deg); }
 .fitness-ai-inventory ul.fitness-ai-export-files { list-style:none; margin:0; padding:3px 0 5px 23px; }
 .fitness-ai-export-files li { display:flex; align-items:center; gap:7px; padding:3px 0; overflow-wrap:anywhere; min-width:0; }
 .fitness-ai-export-files li > span:last-child { min-width:0; }
-.fitness-ai-export-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; }
+.fitness-ai-export-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; min-width:0; }
 .fitness-panel .fitness-ai-export-actions .fitness-btn { margin:2px 0 0; }
 @container fitness-pane (max-width:560px) {
-  .fitness-secondary-page .fitness-ai-export-library-row > .fitness-field { grid-template-columns:minmax(0,1fr); gap:5px; }
+  .fitness-secondary-page .fitness-ai-export-library-row > .fitness-field,
+  .fitness-ai-export-program-row:has(> .fitness-field),
+  .fitness-ai-export-profile-row { grid-template-columns:minmax(0,1fr); gap:4px; }
   .fitness-ai-export-section .fitness-ai-dependent { padding-inline-start:16px; }
+  .fitness-ai-export-program-row > .fitness-field { padding-inline-start:16px; }
   .fitness-ai-export-media-info { flex:1 1 100%; }
   .fitness-ai-export-media-status,.fitness-ai-export-media-omitted { justify-content:flex-start; text-align:start; min-height:0; }
+  .fitness-ai-export-footer { grid-template-columns:minmax(0,1fr); }
   .fitness-ai-export-summary { gap:6px 10px; }
 }
 @container fitness-pane (max-width:480px) {

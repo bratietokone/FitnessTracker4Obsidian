@@ -619,11 +619,41 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         if(root().querySelector('.fitness-ai-export-prompt textarea')?.rows!==2)throw Error('Compact prompt missing');
         const fields=()=>[root().querySelector('.fitness-ai-profile'),root().querySelector('.fitness-ai-health')].filter(Boolean);
         if(fields().length!==2)throw Error('Expected two consent fields');
+        const pane=root(),oldWidth=pane.style.width,oldMax=pane.style.maxWidth;
+        try{
+          for(const width of [720,390]){
+            pane.style.width=width+'px';pane.style.maxWidth=width+'px';
+            await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+            const wide=pane.clientWidth>560;
+            const row=pane.querySelector('.fitness-ai-export-profile-row');
+            const [profile,health]=fields();
+            const p=profile.closest('label').getBoundingClientRect(),h=health.closest('label').getBoundingClientRect();
+            const group=pane.querySelector('.fitness-ai-export-group');
+            const footer=pane.querySelector('.fitness-ai-export-footer');
+            const details=pane.querySelector('.fitness-ai-inventory details').getBoundingClientRect();
+            const action=actions.getBoundingClientRect();
+            const columns=getComputedStyle(row).gridTemplateColumns.split(/\s+/).length;
+            const flat=getComputedStyle(group).backgroundColor==='rgba(0, 0, 0, 0)'&&getComputedStyle(group).borderTopWidth==='0px';
+            const checkFirst=[...group.querySelectorAll('.fitness-ai-export-primary')].every(label=>label.firstElementChild?.matches('input[type="checkbox"]'));
+            const compactSelects=[...pane.querySelectorAll('.fitness-ai-export-compact select')].every(select=>getComputedStyle(select).borderTopWidth==='0px');
+            if(!flat||!checkFirst||!compactSelects||columns!==(wide?2:1)||group.scrollWidth>group.clientWidth+1||footer.scrollWidth>footer.clientWidth+1)
+              throw Error('Export design differs from shared compact controls at '+pane.clientWidth);
+            if(wide?(Math.abs((p.top+p.bottom)/2-(h.top+h.bottom)/2)>2||h.left<p.right-1||Math.abs(details.top-action.top)>2):(h.top<p.bottom-1||action.top<details.bottom-1))
+              throw Error('Profile consent or export footer does not adapt at '+pane.clientWidth);
+          }
+        }finally{pane.style.width=oldWidth;pane.style.maxWidth=oldMax;}
         // Explicitly initialize the view even if an earlier test selected a mode.
         const selects=[...root().querySelectorAll('select')];
         selects[0].value='update';selects[0].dispatchEvent(new Event('change',{bubbles:true}));
         const requiredProgram=root().querySelector('.fitness-ai-program-check');
         if(!requiredProgram.checked||!requiredProgram.disabled||!requiredProgram.closest('label').textContent.includes('(required)'))throw Error('Required program not indicated');
+        const programRow=root().querySelector('.fitness-ai-export-program-row');
+        if(!programRow?.querySelector('select[aria-label]')||!programRow.querySelector('.fitness-ai-export-captionless'))
+          throw Error('Program selector should share the row and retain an accessible label');
+        const historyRow=[...root().querySelectorAll('.fitness-ai-export-section')].at(-1);
+        const historyFields=historyRow.querySelector('.fitness-ai-export-history-fields');
+        if(!historyFields||[...historyFields.querySelectorAll('select')].length!==2||[...historyFields.querySelectorAll('select')].some(s=>!s.getAttribute('aria-label')))
+          throw Error('History selectors must retain their accessible labels');
         selects[0].value='create';selects[0].dispatchEvent(new Event('change',{bubbles:true}));
         await waitUntil({message:'Create mode missing',predicate:()=>root().querySelectorAll('select')[0]?.value==='create'});
         const [profile,health]=fields();
