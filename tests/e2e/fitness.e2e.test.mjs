@@ -341,7 +341,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       const cancelled=!root().querySelector('.fitness-review')&&input().value===markdown&&programs().length===0&&root().querySelector('.fitness-ai-source-disclosure').open;
       button('Review response').click();
       await waitUntil({message:'Review after cancellation missing',predicate:()=>Boolean(root().querySelector('.fitness-review'))});
-      const staleButton=button('Import selected changes',root().querySelector('.fitness-review'));
+      const staleButton=button('Import',root().querySelector('.fitness-review'));
       root().querySelector('.fitness-ai-source-disclosure').open=true;
       set('invalid edited Markdown');
       staleButton.click();
@@ -352,7 +352,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       set(markdown);
       button('Review response').click();
       await waitUntil({message:'Fresh review missing',predicate:()=>Boolean(root().querySelector('.fitness-review'))});
-      const confirm=button('Import selected changes',root().querySelector('.fitness-review'));
+      const confirm=button('Import',root().querySelector('.fitness-review'));
       confirm.click();
       confirm.click();
       await waitUntil({message:'Confirmed import missing',predicate:()=>programs().length===1&&Boolean(root().querySelector('.fitness-program-entry'))});
@@ -494,7 +494,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       button('Cancel',review()).click();
       const cancelled=!review()&&files().length===0&&root().querySelector('.fitness-ai-source-disclosure').open;
       await check();
-      const save=button('Import selected changes',review());save.click();save.click();
+      const save=button('Import',review());save.click();save.click();
       await waitUntil({message:'ZIP import did not complete',predicate:()=>files().length===3&&files().some(f=>f.path.endsWith('/media-fixture.md'))});
       const text=await app.vault.read(files().find(f=>f.path.endsWith('/media-fixture.md')));
       const stored=files().filter(f=>f.path.includes('/attachments/'));
@@ -514,7 +514,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       await check();
       const updateCard=review().querySelector('.fitness-ai-review-card');
       const updateDetails=updateCard.querySelector('.fitness-ai-media-detail');
-      const apply=()=>button('Import selected changes',review());
+      const apply=()=>button('Import',review());
       const keep=updateDetails.querySelector('.fitness-ai-main-image-choice[value="keep"]');
       const use=updateDetails.querySelector('.fitness-ai-main-image-choice[value="use"]');
       const technical=updateCard.querySelector('.fitness-ai-technical');
@@ -522,7 +522,12 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         !technical.open&&!updateCard.querySelector('pre')&&updateCard.textContent.includes('Only the main image')&&updateDetails.open;
       await waitUntil({message:'Proposed replacement thumbnail missing',predicate:()=>[...updateDetails.querySelectorAll('img')].some(i=>i.src.startsWith('data:image/png;base64,')&&i.complete&&i.naturalWidth>0)});
       const proposedImage=[...updateDetails.querySelectorAll('img')].find(i=>i.src.startsWith('data:image/png;base64,'));
-      proposedImage.closest('button').click();
+      const proposedButton=proposedImage.closest('button');
+      const indicators=!!proposedButton.querySelector('.fitness-ai-media-enlarge svg')&&
+        !!proposedButton.querySelector('.fitness-ai-media-animation svg')&&
+        proposedButton.getAttribute('aria-label').includes('Animated image')&&
+        [...updateDetails.querySelectorAll('.fitness-ai-media-open')].every(b=>b.querySelector('.fitness-ai-media-enlarge svg'));
+      proposedButton.click();
       const modal=()=>document.querySelector('.fitness-ai-image-preview');
       await waitUntil({message:'Full image preview missing',predicate:()=>!!modal()?.querySelector('img')?.naturalWidth});
       const previewUrl=modal().querySelector('img').src;
@@ -540,12 +545,22 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
           await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
           const row=updateDetails.querySelector('.fitness-ai-image-option-row');
           const columns=getComputedStyle(row).gridTemplateColumns.split(/\s+/).length;
-          layout.push(columns===(pane.clientWidth>560?2:1)&&row.scrollWidth<=row.clientWidth+1&&Math.abs(keep.getBoundingClientRect().width-keep.getBoundingClientRect().height)<=1);
+          const circle=keep.nextElementSibling;
+          const bounds=circle.getBoundingClientRect();
+          layout.push(columns===(pane.clientWidth>560?2:1)&&row.scrollWidth<=row.clientWidth+1&&
+            circle.classList.contains('fitness-ai-radio-indicator')&&Math.abs(bounds.width-bounds.height)<=1&&bounds.width>=16&&
+            getComputedStyle(keep).opacity==='0'&&getComputedStyle(circle,'::after').backgroundColor!=='rgba(0, 0, 0, 0)');
         }
       }finally{pane.style.width=oldWidth;pane.style.maxWidth=oldMax;}
       const adaptive=layout.every(Boolean);
       use.click();
       const useEnabled=!apply().disabled&&review().querySelector('.fitness-ai-selection-status').textContent.includes('Updated: 1');
+      const selectedDot=use.nextElementSibling,unselectedDot=keep.nextElementSibling;
+      const radioAppearance=use.checked&&!keep.checked&&
+        getComputedStyle(selectedDot,'::after').backgroundColor!=='rgba(0, 0, 0, 0)'&&
+        getComputedStyle(unselectedDot,'::after').backgroundColor==='rgba(0, 0, 0, 0)';
+      const summaryValues=[...review().querySelectorAll('.fitness-ai-summary-value')].map(el=>el.textContent);
+      const summaryPolish=summaryValues.length===3&&summaryValues[0]==='1'&&summaryValues[1]==='1'&&summaryValues[2].endsWith(' KiB')&&apply().textContent.trim()==='Import';
       keep.click();
       const keepRestored=apply().disabled&&files().length===3&&review().querySelector('.fitness-ai-selection-status').textContent.trim()==='No changes selected'&&review().querySelector('.fitness-ai-media-status').hidden;
       use.click();apply().click();
@@ -565,10 +580,11 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       await waitUntil({message:'Exact current image not recognized',predicate:()=>review().querySelector('.fitness-ai-identical')?.textContent.includes('already in use')});
       const identical=apply().disabled&&review().querySelector('.fitness-ai-image-options').hidden&&
         review().querySelector('.fitness-ai-main-image-choice[value="use"]').disabled&&files().length===3&&await app.vault.read(cardFile)===updated;
+      await waitUntil({message:'Current animated image marker missing',predicate:()=>!!review().querySelector('.fitness-ai-media-figure:not([hidden]) .fitness-ai-media-animation svg')});
       button('Cancel',review()).click();
-      return {noWrite,previews,omitted,cancelLast,cancelled,persisted,exact,imageOnly,useEnabled,keepRestored,replacement,fullPreview,revoked,adaptive,identical,count:files().length};
+      return {noWrite,previews,omitted,cancelLast,cancelled,persisted,exact,imageOnly,useEnabled,keepRestored,replacement,fullPreview,revoked,adaptive,identical,indicators,radioAppearance,summaryPolish,count:files().length};
     });
-    expect(result).toEqual({noWrite:true,previews:true,omitted:true,cancelLast:true,cancelled:true,persisted:true,exact:true,imageOnly:true,useEnabled:true,keepRestored:true,replacement:true,fullPreview:true,revoked:true,adaptive:true,identical:true,count:3});
+    expect(result).toEqual({noWrite:true,previews:true,omitted:true,cancelLast:true,cancelled:true,persisted:true,exact:true,imageOnly:true,useEnabled:true,keepRestored:true,replacement:true,fullPreview:true,revoked:true,adaptive:true,identical:true,indicators:true,radioAppearance:true,summaryPolish:true,count:3});
   });
 
   it('downloads actual AI ZIPs locally and consumes health consent once', async () => {

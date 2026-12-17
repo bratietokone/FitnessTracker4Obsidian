@@ -144,10 +144,18 @@ export function renderAiReview(root:HTMLElement,t:ViewText,review:ImportReview,r
     destination.createSpan({text:t('aiMediaDestination')+': '+media.prepared.exerciseFolder+'/attachments'});
     destination.hidden=true;
   }
-  function metric(parent:HTMLElement,icon:string,label:string):void{
+  function metric(parent:HTMLElement,icon:string,label:string,value?:string):void{
     const item=parent.createSpan({cls:'fitness-ai-summary-metric'});
     decorativeIcon(item,icon,'fitness-action-icon');
-    item.createSpan({text:label});
+    const text=item.createSpan();
+    if(value===undefined){text.setText(label);return;}
+    // Keep locale-defined value placement and spaces, rather than assuming
+    // every translation puts a number after a colon.
+    const marker='{count}',index=label.indexOf(marker);
+    if(index<0){text.createEl('strong',{text:value,cls:'fitness-ai-summary-value'});return;}
+    text.appendText(label.slice(0,index));
+    text.createEl('strong',{text:value,cls:'fitness-ai-summary-value'});
+    text.appendText(label.slice(index+marker.length));
   }
   const choices=():MediaChoices=>{
     const mainImages=new Map<string,'keep'|'use'>();
@@ -167,16 +175,16 @@ export function renderAiReview(root:HTMLElement,t:ViewText,review:ImportReview,r
       if(mediaStatus){
         mediaStatus.empty();mediaStatus.hidden=!counts?.images;
         if(counts?.images){
-          metric(mediaStatus,'image',t('aiMediaSelectedShort').replace('{count}',String(counts.images)));
-          metric(mediaStatus,'hard-drive',mediaSize(counts.bytes,t));
+          metric(mediaStatus,'image',t('aiMediaSelectedShort'),String(counts.images));
+          metric(mediaStatus,'hard-drive','{count}',mediaSize(counts.bytes,t));
           mediaStatus.setAttribute('title',t('aiMediaBeforeDedup'));
         }
       }
       if(destination)destination.hidden=!counts?.images;
       if(summary.writes){
-        if(summary.creates)metric(status,'plus-circle',t('aiReviewNewCount').replace('{count}',String(summary.creates)));
-        if(summary.updates)metric(status,'file-pen',t('aiReviewUpdateCount').replace('{count}',String(summary.updates)));
-        if(summary.reused)metric(status,'link',t('aiReviewReuseCount').replace('{count}',String(summary.reused)));
+        if(summary.creates)metric(status,'plus-circle',t('aiReviewNewCount'),String(summary.creates));
+        if(summary.updates)metric(status,'file-pen',t('aiReviewUpdateCount'),String(summary.updates));
+        if(summary.reused)metric(status,'link',t('aiReviewReuseCount'),String(summary.reused));
         if(summary.program)metric(status,'clipboard-list',t('aiReviewSaveProgram'));
         if(summary.report)metric(status,'file-text',t('aiReviewSaveReport'));
       }else metric(status,'info',t('aiReviewNoWrites'));
