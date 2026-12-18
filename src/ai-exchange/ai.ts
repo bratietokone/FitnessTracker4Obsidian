@@ -17,6 +17,6 @@ export function buildAiContext(language:UiLocale,profile:AiContext|FitnessProfil
   });
   return new Blob([text],{type:'text/markdown;charset=utf-8'});
 }
-export async function exportAiContext(language:UiLocale,profile:AiContext):Promise<void> {
+export async function exportAiContext(language:UiLocale,profile:AiContext|FitnessProfile):Promise<void> {
   downloadBlob(buildAiContext(language,profile),'ai-context.md');
 }

@@ -112,7 +112,7 @@ async function mountProfileEditor(root:HTMLElement,tracker:FitnessTrackerPlugin,
       const controls=new Setting(form);
       let saving=false;
       const setBusy=(busy:boolean)=>{
-        for(const el of form.querySelectorAll<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement|HTMLButtonElement>('input,textarea,select,button'))el.disabled=busy;
+        form.querySelectorAll<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement|HTMLButtonElement>('input,textarea,select,button').forEach(el=>{el.disabled=busy;});
       };
       controls.addButton(button=>button.setButtonText(txt.save).setCta().onClick(async()=>{
         if(saving||current!==revision)return;
