@@ -146,3 +146,34 @@ test('storage refuses unsafe paths, case collisions, malformed notes and future 
   await assert.rejects(store.read(),/exactly one/);
   assert.equal(notes.get('Another/profile/profile.md'),'unrelated');
 });
+
+test('additive v1 migration preserves old notes and validates optional sex and height',()=>{
+  const profile={...profileFromLegacy(legacy),name:'Example',birthDate:'1990-12-19'};
+  const {sex,heightCm,...old}=profile;
+  const fence=String.fromCharCode(96).repeat(3);
+  const oldNote='# Old profile\n'+fence+'fitness-profile\n'+JSON.stringify(old,null,2)+'\n'+fence+'\nManual note\n';
+  assert.deepEqual(readProfileMarkdown(oldNote),profile);
+  const updated={...profile,sex:'female',heightCm:172.5};
+  assert.deepEqual(readProfileMarkdown(updateProfileMarkdown(oldNote,updated)),updated);
+  assert.ok(updateProfileMarkdown(oldNote,updated).endsWith('Manual note\n'));
+  for(const heightCm of [0,-5,Infinity,NaN,'175'])assert.equal(isFitnessProfile({...profile,heightCm}),false);
+  assert.equal(isFitnessProfile({...profile,sex:'invalid'}),false);
+  assert.equal(profileForAi(updated,'2026-12-18').heightCm,172.5);
+  assert.equal(profileForAi(updated,'2026-12-18').sex,'female');
+  assert.equal(Object.hasOwn(profileForAi(profile,'2026-12-18'),'heightCm'),false);
+  assert.throws(()=>readProfileMarkdown(oldNote.replace('"name":','"unexpected": 1, "name":')),/Invalid profile schema/);
+});
+
+test('structured profile text and standalone export exclude local identity and dedicated health',async()=>{
+  const {renderAiProfile}=loadTypescript('src/ai-exchange/profile-text.ts');
+  const {buildAiContext}=loadTypescript('src/ai-exchange/ai.ts');
+  const profile={...profileFromLegacy(legacy),name:'LOCAL_NAME',birthDate:'1990-12-19',sex:'male',heightCm:178,
+    goals:['GOAL_A','GOAL_B'],priorityGoal:'GOAL_B',trainingLevel:'advanced'};
+  for(const language of ['en','es','ru','zh-CN']){
+    const text=renderAiProfile(language,profileForAi(profile,'2026-12-18'));
+    assert.match(text,/178/);assert.match(text,/GOAL_A/);assert.match(text,/GOAL_B/);
+    assert.doesNotMatch(text,/LOCAL_NAME|1990-12-19|Private field|undefined/);
+    assert.match(renderAiProfile(language,profileForAi(profile,'2026-12-18',true)),/Private field/);
+    assert.doesNotMatch(await buildAiContext(language,profile).text(),/LOCAL_NAME|1990-12-19|Private field/);
+  }
+});

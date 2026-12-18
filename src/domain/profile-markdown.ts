@@ -1,4 +1,4 @@
-import { isFitnessProfile, type FitnessProfile } from './profile';
+import { isFitnessProfile, normalizeStoredProfile, type FitnessProfile } from './profile';
 
 function managedBlock(markdown: string): RegExpMatchArray {
   const matches=[...markdown.matchAll(/^```fitness-profile[ \t]*\r?\n([\s\S]*?)\r?\n```[ \t]*(?=\r?$)/gm)];
@@ -9,8 +9,7 @@ function managedBlock(markdown: string): RegExpMatchArray {
 
 export function readProfileMarkdown(markdown:string):FitnessProfile {
   const raw:unknown=JSON.parse(managedBlock(markdown)[1]);
-  if(!isFitnessProfile(raw))throw new Error('Invalid profile schema');
-  return raw;
+  return normalizeStoredProfile(raw);
 }
 
 function renderBlock(profile:FitnessProfile,newline='\n'):string {

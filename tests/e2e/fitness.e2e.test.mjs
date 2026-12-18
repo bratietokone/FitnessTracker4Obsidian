@@ -845,6 +845,9 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       await plugin.saveSettings();
       const before=plugin.settings.resultsFolder;
       const previousPolicy=plugin.settings.sameDayPolicy;
+      const previousContext=plugin.settings.aiContext,previousMigrated=plugin.settings.profileMigrated;
+      const profilePath='Fitness/profile/profile.md';
+      const hadProfile=!!app.vault.getAbstractFileByPath(profilePath);
       const visible=el=>!!el&&el.getClientRects().length>0&&getComputedStyle(el).visibility!=='hidden';
       const rows=()=>[...document.querySelectorAll('.setting-item')].filter(visible);
       const named=name=>rows().find(row=>row.querySelector('.setting-item-name')?.textContent.trim()===name);
@@ -884,7 +887,39 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         await waitUntil({message:'Declarative dropdown not saved',predicate:()=>plugin.settings.sameDayPolicy===nextPolicy});
         await back();
         const pages=[];
-        for(const name of ['Profile','Equipment','AI settings']){
+        if(hadProfile)throw Error('Profile test requires a fresh isolated vault');
+        plugin.settings.aiContext={goal:'E2E_LEGACY_GOAL',experience:'E2E_EXPERIENCE',equipment:'E2E_EQUIPMENT',schedule:'',preferences:'',health:'E2E_HEALTH'};
+        plugin.settings.profileMigrated=false;
+        await open('Profile');
+        const field=label=>[...document.querySelectorAll('.fitness-profile-form [aria-label="'+label+'"]')].find(visible);
+        const action=label=>[...document.querySelectorAll('.fitness-profile-form button')].find(button=>button.textContent.trim()===label&&visible(button));
+        await waitUntil({message:'Profile editor missing',predicate:()=>!!field('Name')});
+        const migratedDraft=field('Goal details').value==='E2E_LEGACY_GOAL'&&field('Equipment (previous profile)').value==='E2E_EQUIPMENT';
+        change(field('Name'),'Discard me');
+        action('Cancel').click();
+        await waitUntil({message:'Cancel did not restore draft',predicate:()=>field('Name')?.value===''});
+        const cancelled=!app.vault.getAbstractFileByPath(profilePath);
+        change(field('Name'),'E2E_LOCAL_NAME');
+        change(field('Date of birth'),'1990-12-19');
+        change(field('Sex'),'female');
+        change(field('Height (cm)'),'172.5');
+        change(field('Training goals'),'Strength\nEndurance');
+        change(field('Priority goal'),'Endurance');
+        change(field('Training level'),'intermediate');
+        action('Save').click();
+        await waitUntil({message:'Profile save not confirmed',predicate:()=>[...document.querySelectorAll('.fitness-profile-message')].some(el=>visible(el)&&el.textContent==='Profile saved.')});
+        const storedProfile=(await plugin.profileStore.read()).profile;
+        const persisted=plugin.settings.profileMigrated&&storedProfile.name==='E2E_LOCAL_NAME'&&storedProfile.sex==='female'&&storedProfile.heightCm===172.5&&storedProfile.priorityGoal==='Endurance'&&storedProfile.goals.join('|')==='Strength|Endurance'&&storedProfile.goalDetails==='E2E_LEGACY_GOAL'&&storedProfile.health==='E2E_HEALTH';
+        await back();
+        await open('Profile');
+        await waitUntil({message:'Saved profile not reloaded',predicate:()=>field('Name')?.value==='E2E_LOCAL_NAME'});
+        change(field('Training goals'),'Strength');
+        const priorityCleared=field('Priority goal').value==='';
+        action('Cancel').click();
+        await waitUntil({message:'Saved priority not restored',predicate:()=>field('Priority goal')?.value==='Endurance'});
+        await back();
+        const profileOk=migratedDraft&&cancelled&&persisted&&priorityCleared;
+        for(const name of ['Equipment','AI settings']){
           await open(name);
           await waitUntil({message:'Page missing: '+name,predicate:()=>!!named('Planned section')});
           pages.push(named('Planned section').querySelector('.setting-item-description')?.textContent.trim().length>0);
@@ -901,15 +936,19 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         let data;
         await waitUntil({message:'Settings persistence not yet reflected',predicate:async()=>{data=await plugin.loadData();return data&&data.resultsFolder==='E2E-settings/results'&&data.sameDayPolicy===nextPolicy;}});
         await back();
-        return {separated,pages,rejected,path:data.resultsFolder,policy:data.sameDayPolicy,expectedPolicy:nextPolicy};
+        return {separated,pages,profileOk,rejected,path:data.resultsFolder,policy:data.sameDayPolicy,expectedPolicy:nextPolicy};
       }finally{
         app.setting.close();
         plugin.settings.resultsFolder=before;plugin.settings.sameDayPolicy=previousPolicy;
+        plugin.settings.aiContext=previousContext;plugin.settings.profileMigrated=previousMigrated;
+        const profileFile=app.vault.getAbstractFileByPath(profilePath);
+        if(!hadProfile&&profileFile)await app.vault.delete(profileFile,true);
         await plugin.saveSettings();
       }
     });
     expect(result.separated).toBe(true);
-    expect(result.pages).toEqual([true,true,true]);
+    expect(result.pages).toEqual([true,true]);
+    expect(result.profileOk).toBe(true);
     expect(result.rejected).toBe(true);
     expect(result.path).toBe('E2E-settings/results');
     expect(result.policy).toBe(result.expectedPolicy);
