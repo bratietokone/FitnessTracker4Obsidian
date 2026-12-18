@@ -4,6 +4,7 @@ import { prepareImport, prepareMediaImport, discardImport, applyImport, type Pre
 import type { MediaChoices } from '../../ai-exchange/media-plan';
 import { ZIP_LIMITS } from '../../ai-exchange/archive-reader';
 import { browserMediaVerifier } from '../../ai-exchange/media-decoder';
+import type { FitnessProfile } from '../../domain/profile';
 import type { AiContext } from '../../domain/types';
 import type { FitnessRepository } from '../../domain/repository';
 import type { UiLocale } from '../../locales';
@@ -17,7 +18,7 @@ interface AiExchangeHost {
   repo:FitnessRepository;
   t:ViewText;
   locale:()=>UiLocale;
-  profile:()=>AiContext;
+  profile:()=>Promise<AiContext|FitnessProfile>;
   activeId:()=>string|null;
   redraw:()=>Promise<void>;
   showPrograms:()=>Promise<void>;

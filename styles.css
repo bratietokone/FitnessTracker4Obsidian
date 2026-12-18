@@ -1249,3 +1249,15 @@
   min-width:44px; min-height:44px; width:44px; height:44px;
 }
 .is-mobile .fitness-exercise-editor .fitness-exercise-tag-field input { min-height:44px; }
+
+/* Native profile settings page: full-width editor inside the declarative page. */
+.fitness-profile-editor-host { display: block; }
+.fitness-profile-editor-host > .setting-item-info { margin-inline-end: 0; }
+.fitness-profile-editor-host > .setting-item-control { display: block; padding-block-start: var(--size-4-2); }
+.fitness-profile-message { color: var(--text-muted); font-size: var(--font-ui-small); }
+.fitness-profile-message:empty { display: none; }
+.fitness-profile-form .setting-item { gap: var(--size-4-3); flex-wrap: wrap; }
+.fitness-profile-form .setting-item-info { flex: 1 1 13rem; min-width: 0; }
+.fitness-profile-form .setting-item-control { flex: 1 1 15rem; min-width: 0; }
+.fitness-profile-form .setting-item-control :is(input,textarea,select) { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
+.fitness-profile-form textarea { resize: vertical; }

@@ -1,3 +1,4 @@
+import { profileForAi, type FitnessProfile, type ProfileForAi } from '../domain/profile';
 import type { AiContext, TrainingProgram, SessionResult } from '../domain/types';
 import type { ExerciseCard } from '../domain/exercise';
 import { exerciseKey } from '../domain/exercise';
@@ -8,7 +9,7 @@ import type { AiTask } from './response';
 import type { ContextSelection } from './task-profiles';
 
 export interface ContextInput {
-  profile?:AiContext;
+  profile?:AiContext|FitnessProfile;
   exercises?:readonly ExerciseCard[];
   program?:TrainingProgram;
   results?:readonly SessionResult[];
@@ -28,7 +29,7 @@ export interface LibraryEntry {
   additional_images?:{path:string;alt:string}[];
 }
 export interface PreparedContext {
-  profile?:Partial<AiContext>;
+  profile?:Partial<AiContext>|ProfileForAi;
   library?:{
     level:'short'|'full';
     vocabulary:{categories:string[];muscles:string[];equipment:string[]};
@@ -53,8 +54,11 @@ export function prepareContext(task:AiTask,selection:ContextSelection,input:Cont
   if(task==='update'&&(!selection.program||!input.program))throw new Error('Update requires a selected program');
   if(selection.profile){
     if(!input.profile)throw new Error('Selected profile is unavailable');
-    const {goal,experience,equipment,schedule,preferences,health}=input.profile;
-    result.profile={goal,experience,equipment,schedule,preferences,...(selection.health?{health}:{})};
+    if('format' in input.profile)result.profile=profileForAi(input.profile,input.today,selection.health);
+    else {
+      const {goal,experience,equipment,schedule,preferences,health}=input.profile;
+      result.profile={goal,experience,equipment,schedule,preferences,...(selection.health?{health}:{})};
+    }
   }
   if(selection.library!=='none'){
     if(!input.exercises)throw new Error('Selected library is unavailable');

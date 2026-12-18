@@ -2,6 +2,8 @@ import type { AiContext } from './types';
 
 export const TRAINING_LEVELS = ['', 'beginner', 'intermediate', 'advanced'] as const;
 export type TrainingLevel = typeof TRAINING_LEVELS[number];
+export const PROFILE_SEXES = ['', 'female', 'male', 'other'] as const;
+export type ProfileSex = typeof PROFILE_SEXES[number];
 
 /** Local profile, not an AI exchange document. Empty values are intentional. */
 export interface FitnessProfile {
@@ -9,6 +11,8 @@ export interface FitnessProfile {
   schemaVersion: 1;
   name: string;
   birthDate: string;
+  sex: ProfileSex;
+  heightCm: number | null;
   goals: string[];
   priorityGoal: string;
   goalDetails: string;
@@ -22,7 +26,7 @@ export interface FitnessProfile {
 }
 
 export function emptyProfile(): FitnessProfile {
-  return {format:'fitness-profile',schemaVersion:1,name:'',birthDate:'',goals:[],priorityGoal:'',goalDetails:'',
+  return {format:'fitness-profile',schemaVersion:1,name:'',birthDate:'',sex:'',heightCm:null,goals:[],priorityGoal:'',goalDetails:'',
     trainingLevel:'',experience:'',schedule:'',preferences:'',health:'',legacyEquipment:''};
 }
 
@@ -53,10 +57,12 @@ const textFields=['name','birthDate','priorityGoal','goalDetails','experience','
 export function isFitnessProfile(value: unknown): value is FitnessProfile {
   if(!value||typeof value!=='object'||Array.isArray(value))return false;
   const raw=value as Record<string,unknown>;
-  const keys=['format','schemaVersion','goals','trainingLevel',...textFields];
+  const keys=['format','schemaVersion','goals','trainingLevel','sex','heightCm',...textFields];
   if(Object.keys(raw).length!==keys.length||keys.some(key=>!Object.prototype.hasOwnProperty.call(raw,key)))return false;
   if(raw.format!=='fitness-profile'||raw.schemaVersion!==1||
     textFields.some(key=>typeof raw[key]!=='string')||!TRAINING_LEVELS.some(level=>level===raw.trainingLevel))return false;
+  if(!PROFILE_SEXES.some(sex=>sex===raw.sex)||!(raw.heightCm===null||
+    typeof raw.heightCm==='number'&&Number.isFinite(raw.heightCm)&&raw.heightCm>0))return false;
   const {birthDate,goals,priorityGoal}=raw;
   if(typeof birthDate!=='string'||(birthDate!==''&&!validDate(birthDate))||typeof priorityGoal!=='string')return false;
   if(!Array.isArray(goals)||!goals.every((goal:unknown)=>typeof goal==='string'&&goal.length>0&&goal===goal.trim()))return false;
@@ -64,8 +70,20 @@ export function isFitnessProfile(value: unknown): value is FitnessProfile {
   return priorityGoal===''||goals.includes(priorityGoal);
 }
 
+/** Additive v1 migration: only the exact former schema is accepted. */
+export function normalizeStoredProfile(raw:unknown):FitnessProfile {
+  if(isFitnessProfile(raw))return raw;
+  if(raw&&typeof raw==='object'&&!Array.isArray(raw)&&!('sex' in raw)&&!('heightCm' in raw)){
+    const migrated={...raw,sex:'',heightCm:null};
+    if(isFitnessProfile(migrated))return migrated;
+  }
+  throw new Error('Invalid profile schema');
+}
+
 export interface ProfileForAi {
   age?: number;
+  sex?: Exclude<ProfileSex,''>;
+  heightCm?: number;
   goals?: string[];
   priorityGoal?: string;
   goalDetails?: string;
@@ -84,6 +102,8 @@ export function profileForAi(profile: FitnessProfile, today: string, includeHeal
   const age=ageOn(profile.birthDate,today);
   return {
     ...(age!==undefined?{age}:{}),
+    ...(profile.sex?{sex:profile.sex}:{}),
+    ...(profile.heightCm!==null?{heightCm:profile.heightCm}:{}),
     ...(profile.goals.length?{goals:[...profile.goals]}:{}),
     ...(profile.priorityGoal?{priorityGoal:profile.priorityGoal}:{}),
     ...(profile.goalDetails.trim()?{goalDetails:profile.goalDetails}:{}),

@@ -4,6 +4,7 @@ import type { AiTask } from './response';
 import type { PreparedContext } from './context';
 import type { PackageFile } from './archive';
 import { createZip } from './archive';
+import { renderAiProfile } from './profile-text';
 import { packageText } from './package-text';
 import type { PreparedLibraryMedia } from './media-export';
 import { ZIP_LIMITS } from './archive-reader';
@@ -65,8 +66,7 @@ export function packageDocuments(language:UiLocale,task:AiTask,context:PreparedC
   if(media&&(!context.library||media.sourceLibrary!==context.library))throw new Error('Media export belongs to a different library snapshot');
   const data:PackageFile[]=[];
   if(context.profile){
-    const lines=Object.entries(context.profile).filter(([,v])=>v.trim()).map(([key,v])=>'**'+msg.profileKeys[key as keyof typeof msg.profileKeys]+':** '+v);
-    data.push({name:'ai-context.md',text:'# '+msg.profile+'\n\n'+lines.join('\n\n')+'\n'});
+    data.push({name:'ai-context.md',text:renderAiProfile(language,context.profile)});
   }
   if(context.library)data.push({name:'exercise-library.md',text:'# '+msg.library+'\n\n'+block('yaml',media?.library??context.library)});
   if(context.program)data.push({name:'current-program.md',text:block('json',context.program)});

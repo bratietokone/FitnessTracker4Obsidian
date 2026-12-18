@@ -73,3 +73,18 @@ test('package is a real ZIP with exactly the assembled document bytes',async()=>
   assert.deepEqual(Object.keys(unpacked),[...documents.keys()]);
   for(const [name,text] of documents)assert.equal(Buffer.from(unpacked[name]).toString('utf8'),text);
 });
+
+test('structured profile package includes current training details and requires per-export health consent',()=>{
+  const {emptyProfile}=load('src/domain/profile.ts');
+  const current={...emptyProfile(),name:'LOCAL_NAME',birthDate:'1990-12-19',sex:'female',heightCm:171,
+    goals:['STRUCTURED_GOAL'],priorityGoal:'STRUCTURED_GOAL',goalDetails:'DETAILS',health:'HEALTH_PRIVATE'};
+  for(const language of ['en','es','ru','zh-CN'])for(const health of [false,true]){
+    const context=prepareContext('create',{...taskDefaults('create'),profile:true,health,library:'none'},{today:'2026-12-18',profile:current});
+    const text=fileMap(packageDocuments(language,'create',context,'')).get('ai-context.md');
+    assert.match(text,/STRUCTURED_GOAL/);assert.match(text,/171/);assert.match(text,/35/);
+    assert.doesNotMatch(text,/LOCAL_NAME|1990-12-19|undefined/);
+    assert.equal(text.includes('HEALTH_PRIVATE'),health);
+  }
+  const omitted=prepareContext('create',{...taskDefaults('create'),profile:false,health:true,library:'none'},{today:'2026-12-18',profile:current});
+  assert.equal(omitted.profile,undefined);
+});

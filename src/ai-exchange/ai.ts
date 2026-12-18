@@ -1,6 +1,7 @@
-import type { AiContext } from '../domain/types';
+import { localDateKey, type AiContext } from '../domain/types';
+import { profileForAi, type FitnessProfile } from '../domain/profile';
 import type { UiLocale } from '../locales';
-import { packageText } from './package-text';
+import { renderAiProfile } from './profile-text';
 
 export function downloadBlob(blob:Blob,name:string):void {
   const url=URL.createObjectURL(blob);
@@ -10,12 +11,12 @@ export function downloadBlob(blob:Blob,name:string):void {
 }
 
 /** Standalone profile export never includes the dedicated health field. */
-export function buildAiContext(language:UiLocale,profile:AiContext):Blob {
-  const msg=packageText[language];
-  const keys=['goal','experience','equipment','schedule','preferences'] as const;
-  const text='# '+msg.profile+'\n\n'+keys.filter(key=>profile[key].trim()).map(key=>'**'+msg.profileKeys[key]+':** '+profile[key]).join('\n\n')+'\n';
+export function buildAiContext(language:UiLocale,profile:AiContext|FitnessProfile):Blob {
+  const text=renderAiProfile(language,'format' in profile?profileForAi(profile,localDateKey()):{
+    goal:profile.goal,experience:profile.experience,equipment:profile.equipment,schedule:profile.schedule,preferences:profile.preferences
+  });
   return new Blob([text],{type:'text/markdown;charset=utf-8'});
 }
-export async function exportAiContext(language:UiLocale,profile:AiContext):Promise<void> {
+export async function exportAiContext(language:UiLocale,profile:AiContext|FitnessProfile):Promise<void> {
   downloadBlob(buildAiContext(language,profile),'ai-context.md');
 }

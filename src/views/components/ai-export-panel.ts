@@ -8,6 +8,7 @@ import { mediaSize } from './media-display';
 import { summaryMetric } from './ai-summary';
 import { taskDefaults, type ContextSelection, type HistoryPeriod, type LibraryLevel } from '../../ai-exchange/task-profiles';
 import type { AiTask } from '../../ai-exchange/response';
+import type { FitnessProfile } from '../../domain/profile';
 import { localDateKey, type AiContext } from '../../domain/types';
 import type { FitnessRepository } from '../../domain/repository';
 import type { UiLocale } from '../../locales';
@@ -19,7 +20,7 @@ interface ExportHost {
   repo:FitnessRepository;
   t:ViewText;
   locale:()=>UiLocale;
-  profile:()=>AiContext;
+  profile:()=>Promise<AiContext|FitnessProfile>;
   activeId:()=>string|null;
   redraw:()=>Promise<void>;
 }
@@ -78,7 +79,6 @@ export class AiExportPanel {
       this.exporting=true;
       const task=this.task, selection={...this.selection},request=this.prompt;
       const programId=this.programId,language=this.language==='auto'?this.host.locale():this.language;
-      const profile={...this.host.profile()};
       const today=localDateKey();
       // Consume health consent before any asynchronous operation, including failure.
       this.selection.health=false;
@@ -87,10 +87,11 @@ export class AiExportPanel {
         const folders={programs:selection.program?repo.getFolder('programsFolder'):undefined,
           exercises:selection.library!=='none'?repo.getFolder('exercisesFolder'):undefined,
           results:selection.history?repo.getFolder('resultsFolder'):undefined};
-        const [programEntries,exerciseEntries,resultEntries]=await Promise.all([
+        const [programEntries,exerciseEntries,resultEntries,profile]=await Promise.all([
           selection.program?repo.readPrograms(true):Promise.resolve([]),
           selection.library!=='none'?repo.readExercises():Promise.resolve([]),
-          selection.history?repo.readResults(true):Promise.resolve([])
+          selection.history?repo.readResults(true):Promise.resolve([]),
+          selection.profile?this.host.profile():Promise.resolve(undefined)
         ]);
         if(folders.programs!==undefined&&folders.programs!==repo.getFolder('programsFolder')||
            folders.exercises!==undefined&&folders.exercises!==repo.getFolder('exercisesFolder')||
