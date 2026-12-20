@@ -1251,13 +1251,27 @@
 .is-mobile .fitness-exercise-editor .fitness-exercise-tag-field input { min-height:44px; }
 
 /* Native profile settings page: full-width editor inside the declarative page. */
-.fitness-profile-editor-host { display: block; }
-.fitness-profile-editor-host > .setting-item-info { margin-inline-end: 0; }
-.fitness-profile-editor-host > .setting-item-control { display: block; padding-block-start: var(--size-4-2); }
-.fitness-profile-message { color: var(--text-muted); font-size: var(--font-ui-small); }
-.fitness-profile-message:empty { display: none; }
-.fitness-profile-form .setting-item { gap: var(--size-4-3); flex-wrap: wrap; }
-.fitness-profile-form .setting-item-info { flex: 1 1 13rem; min-width: 0; }
-.fitness-profile-form .setting-item-control { flex: 1 1 15rem; min-width: 0; }
-.fitness-profile-form .setting-item-control :is(input,textarea,select) { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
-.fitness-profile-form textarea { resize: vertical; }
+.fitness-profile-editor-host.setting-item { display:block; text-align:start; }
+.fitness-profile-editor-host > .setting-item-info { margin-inline-end:0; text-align:start; }
+.fitness-profile-editor-host > .setting-item-control { display:block; padding-block-start:var(--size-4-2); text-align:start; }
+.fitness-profile-editor { min-width:0; text-align:start; container-type:inline-size; container-name:fitness-profile; }
+.fitness-profile-message { color:var(--text-muted); font-size:var(--font-ui-small); overflow-wrap:anywhere; }
+.fitness-profile-message:empty { display:none; }
+.fitness-profile-form .fitness-surface { margin:8px 0; }
+.fitness-profile-form .setting-item { display:flex; align-items:center; gap:8px 12px; flex-wrap:wrap; padding:8px 0; text-align:start; }
+.fitness-profile-form .setting-item-info { flex:1 1 11rem; min-width:0; margin:0; text-align:start; }
+.fitness-profile-form .setting-item-name,.fitness-profile-form .setting-item-description { text-align:start; overflow-wrap:anywhere; }
+.fitness-profile-form .setting-item-control { flex:1 1 12rem; min-width:0; }
+.fitness-profile-form .setting-item-control :is(input,textarea,select) { width:100%; min-width:0; max-width:100%; box-sizing:border-box; box-shadow:none; border-radius:8px; }
+.fitness-profile-form .setting-item:has(textarea) { flex-direction:column; align-items:stretch; gap:6px; }
+.fitness-profile-form .setting-item:has(textarea) > :is(.setting-item-info,.setting-item-control) { flex:auto; width:100%; }
+.fitness-profile-form textarea { resize:vertical; min-height:76px; }
+.fitness-profile-form .fitness-profile-actions { position:sticky; bottom:0; z-index:1; background:var(--background-primary); padding:10px 0; border-top:1px solid var(--background-modifier-border); }
+.fitness-profile-actions > .setting-item-info { display:none; }
+.fitness-profile-actions > .setting-item-control { flex:1 1 auto; justify-content:flex-end; flex-wrap:wrap; }
+.fitness-profile-actions .fitness-profile-message { flex:1 1 100%; }
+@container fitness-profile (max-width:440px) {
+  .fitness-profile-form .setting-item:not(.fitness-profile-actions) { flex-direction:column; align-items:stretch; gap:6px; }
+  .fitness-profile-form .setting-item:not(.fitness-profile-actions) > :is(.setting-item-info,.setting-item-control) { flex:auto; width:100%; }
+}
+.is-mobile .fitness-profile-form :is(input,select,textarea,button) { min-height:44px; font-size:max(16px,1rem); }

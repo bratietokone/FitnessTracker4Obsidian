@@ -933,6 +933,8 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         const field=label=>[...document.querySelectorAll('.fitness-profile-form [aria-label="'+label+'"]')].find(visible);
         const action=label=>[...document.querySelectorAll('.fitness-profile-form button')].find(button=>button.textContent.trim()===label&&visible(button));
         await waitUntil({message:'Profile editor missing',predicate:()=>!!field('Name')});
+        const profileForm=field('Name').closest('.fitness-profile-form');
+        const layoutOk=profileForm.querySelectorAll('.fitness-surface').length===6&&field('Goal details').closest('.setting-item').querySelector('.setting-item-info')!==null&&getComputedStyle(field('Goal details').closest('.setting-item')).flexDirection==='column'&&getComputedStyle(profileForm.querySelector('.fitness-profile-actions')).position==='sticky'&&profileForm.scrollWidth<=profileForm.clientWidth+1;
         const migratedDraft=field('Goal details').value==='E2E_LEGACY_GOAL'&&field('Equipment (previous profile)').value==='E2E_EQUIPMENT';
         change(field('Name'),'Discard me');
         action('Cancel').click();
@@ -957,7 +959,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         action('Cancel').click();
         await waitUntil({message:'Saved priority not restored',predicate:()=>field('Priority goal')?.value==='Endurance'});
         await back();
-        const profileOk=migratedDraft&&cancelled&&persisted&&priorityCleared;
+        const profileOk=layoutOk&&migratedDraft&&cancelled&&persisted&&priorityCleared;
         for(const name of ['Equipment','AI settings']){
           await open(name);
           await waitUntil({message:'Page missing: '+name,predicate:()=>!!named('Planned section')});

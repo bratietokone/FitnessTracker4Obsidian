@@ -4,6 +4,7 @@ import { ageOn, PROFILE_SEXES, TRAINING_LEVELS, type FitnessProfile, type Profil
 import { localDateKey } from '../domain/types';
 import type { UiLocale } from '../locales';
 import { profileText, type ProfileText } from '../locales/profile';
+import { surface } from '../views/components/controls';
 
 type TextField = 'name'|'birthDate'|'goalDetails'|'experience'|'schedule'|'preferences'|'legacyEquipment'|'health';
 const copy=(profile:FitnessProfile):FitnessProfile=>({...profile,goals:[...profile.goals]});
@@ -14,19 +15,22 @@ export function profileSettings(tracker:FitnessTrackerPlugin,locale:UiLocale):Se
     name:txt.personal,desc:txt.intro,
     render:setting=>{
       setting.settingEl.addClass('fitness-profile-editor-host');
-      const root=setting.controlEl.createDiv({cls:'fitness-profile-editor'});
+      const root=setting.controlEl.createDiv({cls:'fitness-profile-editor fitness-secondary-page'});
       void mountProfileEditor(root,tracker,txt);
     }
   }];
 }
 
 async function mountProfileEditor(root:HTMLElement,tracker:FitnessTrackerPlugin,txt:ProfileText):Promise<void> {
-  const message=root.createDiv({cls:'fitness-profile-message',attr:{role:'status','aria-live':'polite'}});
   const form=root.createDiv({cls:'fitness-profile-form'});
+  const message=form.createDiv({cls:'fitness-profile-message',attr:{role:'status','aria-live':'polite'}});
+  const fields=form.createDiv({cls:'fitness-profile-fields'});
   let revision=0;
   const load=async(status=txt.loading):Promise<void>=>{
     const current=++revision;
-    form.empty();
+    fields.empty();
+    form.prepend(message);
+    form.querySelector('.fitness-profile-actions')?.remove();
     message.setText(status);
     try {
       const snapshot=await tracker.profileStore.read();
@@ -34,8 +38,9 @@ async function mountProfileEditor(root:HTMLElement,tracker:FitnessTrackerPlugin,
       const draft=copy(snapshot.profile);
       message.setText(status===txt.loading?(snapshot.file?'':txt.legacy):status);
 
-      const row=(name:string,desc:string)=>new Setting(form).setName(name).setDesc(desc);
-      const heading=(name:string)=>new Setting(form).setName(name).setHeading();
+      let group=surface(fields,txt.personal,'user');
+      const row=(name:string,desc:string)=>new Setting(group).setName(name).setDesc(desc);
+      const heading=(name:string,icon:string)=>{group=surface(fields,name,icon);};
       const text=(key:TextField,name:string,desc:string,multiline=false)=>{
         const setting=row(name,desc);
         if(multiline)setting.addTextArea(input=>{
@@ -70,7 +75,7 @@ async function mountProfileEditor(root:HTMLElement,tracker:FitnessTrackerPlugin,
         input.setValue(draft.heightCm===null?'':String(draft.heightCm));
       });
 
-      heading(txt.goalsSection);
+      heading(txt.goalsSection,'target');
       let priority:DropdownComponent|undefined;
       const updatePriority=()=>{
         if(!priority)return;
@@ -96,7 +101,7 @@ async function mountProfileEditor(root:HTMLElement,tracker:FitnessTrackerPlugin,
       });
       text('goalDetails',txt.details,txt.detailsDesc,true);
 
-      heading(txt.training);
+      heading(txt.training,'dumbbell');
       const levelLabels:Record<TrainingLevel,string>={'':txt.none,beginner:txt.beginner,intermediate:txt.intermediate,advanced:txt.advanced};
       row(txt.level,txt.levelDesc).addDropdown(input=>{
         for(const level of TRAINING_LEVELS)input.addOption(level,levelLabels[level]);
@@ -104,12 +109,17 @@ async function mountProfileEditor(root:HTMLElement,tracker:FitnessTrackerPlugin,
         input.selectEl.setAttribute('aria-label',txt.level);
       });
       text('experience',txt.experience,txt.experienceDesc,true);
+      heading(txt.organization,'calendar');
       text('schedule',txt.schedule,txt.scheduleDesc,true);
       text('preferences',txt.preferences,txt.preferencesDesc,true);
+      heading(txt.equipmentSection,'package');
       text('legacyEquipment',txt.equipment,txt.equipmentDesc,true);
+      heading(txt.healthSection,'heart-pulse');
       text('health',txt.health,txt.healthDesc,true);
 
       const controls=new Setting(form);
+      controls.settingEl.addClass('fitness-profile-actions');
+      controls.settingEl.prepend(message);
       let saving=false;
       const setBusy=(busy:boolean)=>{
         form.querySelectorAll<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement|HTMLButtonElement>('input,textarea,select,button').forEach(el=>{el.disabled=busy;});
@@ -140,7 +150,9 @@ async function mountProfileEditor(root:HTMLElement,tracker:FitnessTrackerPlugin,
     }catch{
       if(current===revision){
         message.setText(txt.failed);
-        new Setting(form).addButton(button=>button.setButtonText(txt.cancel).onClick(()=>load()));
+        const retry=new Setting(form);
+        retry.settingEl.addClass('fitness-profile-actions');
+        retry.addButton(button=>button.setButtonText(txt.cancel).onClick(()=>load()));
       }
     }
   };
