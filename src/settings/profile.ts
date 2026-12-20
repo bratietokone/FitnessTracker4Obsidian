@@ -4,7 +4,7 @@ import { ageOn, PROFILE_SEXES, TRAINING_LEVELS, type FitnessProfile, type Profil
 import { localDateKey } from '../domain/types';
 import type { UiLocale } from '../locales';
 import { profileText, type ProfileText } from '../locales/profile';
-import { surface } from '../views/components/controls';
+import { decorativeIcon, surface } from '../views/components/controls';
 
 type TextField = 'name'|'goalDetails'|'experience'|'schedule'|'preferences'|'legacyEquipment'|'health';
 const copy=(profile:FitnessProfile):FitnessProfile=>({...profile,goals:[...profile.goals]});
@@ -28,7 +28,7 @@ async function mountProfileEditor(root:HTMLElement,tracker:FitnessTrackerPlugin,
   const message=footer.createDiv({cls:'fitness-profile-message',attr:{role:'status','aria-live':'polite'}});
   const actions=footer.createDiv({cls:'fitness-profile-buttons'});
   let revision=0;
-  const load=async(status=txt.loading):Promise<void>=>{
+  const load=async(status=txt.loading,scroll=0):Promise<void>=>{
     const current=++revision;
     fields.empty();
     fields.scrollTop=0;
@@ -99,6 +99,7 @@ async function mountProfileEditor(root:HTMLElement,tracker:FitnessTrackerPlugin,
         priority.addOption('',txt.none);
         for(const goal of draft.goals)priority.addOption(goal,goal);
         priority.setValue(draft.priorityGoal);
+        priority.setDisabled(draft.goals.length===0);
       };
       row(txt.goals,txt.goalsDesc).addTextArea(input=>{
         input.inputEl.setAttribute('aria-label',txt.goals);
@@ -132,10 +133,12 @@ async function mountProfileEditor(root:HTMLElement,tracker:FitnessTrackerPlugin,
       text('legacyEquipment',txt.equipment,txt.equipmentDesc,txt.equipmentExample,true);
       heading(txt.healthSection,'heart-pulse');
       text('health',txt.health,txt.healthDesc,txt.healthExample,true);
-      group.createEl('p',{cls:'fitness-profile-privacy',text:txt.healthPrivacy});
+      const privacy=group.createDiv({cls:'fitness-profile-privacy'});
+      decorativeIcon(privacy,'lock');
+      privacy.createSpan({text:txt.healthPrivacy});
 
-      const cancel=actions.createEl('button',{text:txt.cancel,cls:'fitness-action',attr:{type:'button'}});
       const save=actions.createEl('button',{text:txt.save,cls:'fitness-action fitness-primary',attr:{type:'button'}});
+      const cancel=actions.createEl('button',{text:txt.cancel,cls:'fitness-action',attr:{type:'button'}});
       let saving=false;
       const dirty=()=>JSON.stringify(draft)!==original||
         (heightInput?.value??originalHeight)!==originalHeight||
@@ -152,6 +155,7 @@ async function mountProfileEditor(root:HTMLElement,tracker:FitnessTrackerPlugin,
       };
       const setBusy=(busy:boolean)=>{
         fields.querySelectorAll<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>('input,textarea,select').forEach(el=>{el.disabled=busy;});
+        if(!busy)updatePriority();
         updateButtons();
       };
       save.addEventListener('click',async()=>{
@@ -171,7 +175,7 @@ async function mountProfileEditor(root:HTMLElement,tracker:FitnessTrackerPlugin,
         saving=true;setBusy(true);message.setText(txt.saving);
         try{
           await tracker.saveProfile(snapshot,candidate);
-          if(current===revision)await load(txt.saved);
+          if(current===revision)await load(txt.saved,fields.scrollTop);
         }catch{
           if(current===revision){saving=false;message.setText(txt.failed);setBusy(false);}
         }finally{saving=false;}
@@ -180,6 +184,7 @@ async function mountProfileEditor(root:HTMLElement,tracker:FitnessTrackerPlugin,
         if(!saving&&current===revision&&!cancel.disabled)void load(txt.cancelled);
       });
       updateButtons();
+      fields.scrollTop=scroll;
     }catch{
       if(current===revision){
         fields.empty();

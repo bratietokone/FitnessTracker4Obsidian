@@ -934,7 +934,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         const action=label=>[...document.querySelectorAll('.fitness-profile-form button')].find(button=>button.textContent.trim()===label&&visible(button));
         await waitUntil({message:'Empty profile editor missing',predicate:()=>!!field('Name')});
         const emptyForm=field('Name').closest('.fitness-profile-form');
-        const initiallyClean=action('Save').disabled&&action('Cancel').disabled&&!emptyForm.querySelector('.fitness-profile-notice');
+        const initiallyClean=action('Save').disabled&&action('Cancel').disabled&&field('Priority goal').disabled&&!emptyForm.querySelector('.fitness-profile-notice');
         change(field('Height (cm)'),'175');
         const heightDirty=!action('Save').disabled&&!action('Cancel').disabled;
         change(field('Height (cm)'),'');
@@ -973,11 +973,14 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         change(field('Sex'),'female');
         change(field('Height (cm)'),'172.5');
         change(field('Goals'),'Strength\nEndurance');
+        if(field('Priority goal').disabled)throw Error('Priority goal not enabled');
         change(field('Priority goal'),'Endurance');
         change(field('Training level'),'intermediate');
+        body.scrollTop=body.scrollHeight;
+        const beforeSaveScroll=body.scrollTop;
         action('Save').click();
         await waitUntil({message:'Profile save not confirmed',predicate:()=>[...document.querySelectorAll('.fitness-profile-message')].some(el=>visible(el)&&el.textContent==='Profile saved.')});
-        const cleanAfterSave=action('Save').disabled&&action('Cancel').disabled&&!profileForm.querySelector('.fitness-profile-notice');
+        const cleanAfterSave=action('Save').disabled&&action('Cancel').disabled&&!profileForm.querySelector('.fitness-profile-notice')&&beforeSaveScroll>0&&body.scrollTop>0&&profileForm.querySelector('.fitness-profile-buttons button:first-child')===action('Save');
         const storedProfile=(await plugin.profileStore.read()).profile;
         const persisted=plugin.settings.profileMigrated&&storedProfile.name==='E2E_LOCAL_NAME'&&storedProfile.sex==='female'&&storedProfile.heightCm===172.5&&storedProfile.priorityGoal==='Endurance'&&storedProfile.goals.join('|')==='Strength|Endurance'&&storedProfile.goalDetails==='E2E_LEGACY_GOAL'&&storedProfile.health==='E2E_HEALTH';
         await back();
