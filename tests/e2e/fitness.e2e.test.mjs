@@ -861,16 +861,32 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       };
       const back=async()=>{
         // Only the test harness inspects Obsidian's rendered navigation DOM.
-        // Accept its accessible Back control or the native left-arrow icon.
-        const candidates=[...document.querySelectorAll('button,.clickable-icon,[role="button"]')].filter(visible);
-        const button=candidates.find(el=>{
-          const label=(el.getAttribute('aria-label')||el.getAttribute('title')||el.getAttribute('data-tooltip')||'').trim();
-          return /^back\b/i.test(label);
-        })??candidates.find(el=>el.closest('.vertical-tab-content,.settings-content,.setting-page,.setting-page-header')&&
-          el.querySelector('svg.lucide-arrow-left,svg.lucide-chevron-left'));
-        if(!button)throw Error('Native settings Back control missing: '+candidates.map(el=>el.getAttribute('aria-label')||el.getAttribute('title')||el.className).slice(-20).join(', '));
+        // Look in the settings pane first; never click a workspace Back button.
+        const activeRow=()=>rows().find(el=>el.closest('.vertical-tab-content,.settings-content,.setting-page'))??rows().find(el=>el.closest('.modal,.modal-container'));
+        const settingsModal=()=>activeRow()?.closest('.modal')??activeRow()?.closest('.modal-container');
+        const modal=settingsModal();
+        const pane=activeRow()?.closest('.vertical-tab-content,.settings-content,.setting-page');
+        const label=el=>[el.getAttribute('aria-label'),el.getAttribute('title'),el.getAttribute('data-tooltip')].filter(Boolean).join(' ');
+        const controls=root=>root?[...root.querySelectorAll('button,.clickable-icon,[role="button"]')].filter(el=>visible(el)&&!el.disabled&&el.getAttribute('aria-disabled')!=='true'):[];
+        const arrow=el=>!!el.querySelector('svg.lucide-arrow-left,svg.lucide-chevron-left');
+        const isBack=el=>/^(?:back\b|go back\b|navigate back\b)/i.test(label(el).trim());
+        const findBack=list=>list.find(el=>isBack(el)&&arrow(el))??list.find(isBack)??list.find(arrow);
+        const candidates=controls(modal);
+        const button=findBack(controls(pane))??findBack(candidates);
+        const describe=el=>el?{label:label(el),className:el.className,icons:[...el.querySelectorAll('svg')].map(svg=>svg.getAttribute('class'))}:null;
+        const state=()=>JSON.stringify({
+          rows:rows().map(el=>el.querySelector('.setting-item-name')?.textContent.trim()),
+          selected:describe(button),controls:controls(settingsModal()??pane).map(describe)
+        });
+        if(!button)throw Error('Native settings Back control missing: '+state());
+        const beforeBack=state();
         button.click();
-        await waitUntil({message:'Native settings home not restored',predicate:atHome});
+        try{
+          await waitUntil({message:'Native settings home not restored',predicate:atHome});
+        }catch(error){
+          // Capture while the settings modal is still open, before finally closes it.
+          throw Error('Native settings home not restored; before click: '+beforeBack+'; after click: '+state(),{cause:error});
+        }
       };
       const change=(input,value)=>{input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));};
       try{
@@ -885,6 +901,12 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         const nextPolicy=previousPolicy==='create'?'update':'create';
         change(policy,nextPolicy);
         await waitUntil({message:'Declarative dropdown not saved',predicate:()=>plugin.settings.sameDayPolicy===nextPolicy});
+        // Some native settings refreshes can already restore the parent page.
+        // In that case, reopen General so the Back control is still exercised.
+        if(atHome()){
+          await open('General');
+          await waitUntil({message:'General settings missing after dropdown refresh',predicate:()=>!!named('Interface language')});
+        }
         await back();
         const pages=[];
         if(hadProfile)throw Error('Profile test requires a fresh isolated vault');
