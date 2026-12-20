@@ -848,51 +848,74 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       const previousContext=plugin.settings.aiContext,previousMigrated=plugin.settings.profileMigrated;
       const profilePath='Fitness/profile/profile.md';
       const hadProfile=!!app.vault.getAbstractFileByPath(profilePath);
+      // Obsidian keeps outgoing and incoming settings pages in the DOM during
+      // native slide transitions. A nonempty client rect does not mean a page
+      // is ready for interaction (observed in Obsidian 1.13.4).
       const visible=el=>!!el&&el.getClientRects().length>0&&getComputedStyle(el).visibility!=='hidden';
-      const rows=()=>[...document.querySelectorAll('.setting-item')].filter(visible);
-      const named=name=>rows().find(row=>row.querySelector('.setting-item-name')?.textContent.trim()===name);
+      const modal=()=>[...document.querySelectorAll('.modal.mod-settings')].find(visible);
+      const rows=()=>[...(modal()?.querySelectorAll('.setting-item')??[])].filter(visible);
+      const namedRows=name=>rows().filter(row=>row.querySelector('.setting-item-name')?.textContent.trim()===name);
+      const named=name=>namedRows(name)[0];
       const inputRows=()=>rows().filter(row=>row.querySelector('input,select'));
       const homeNames=['General','Profile','Equipment','AI settings','Storage'];
-      const atHome=()=>homeNames.every(name=>!!named(name));
+      const hittable=el=>{
+        if(!visible(el))return false;
+        const rect=el.getBoundingClientRect();
+        const hit=document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2);
+        return !!hit&&el.contains(hit);
+      };
+      const label=el=>[el.getAttribute('aria-label'),el.getAttribute('title'),el.getAttribute('data-tooltip')].filter(Boolean).join(' ');
+      const enabled=el=>visible(el)&&!el.disabled&&el.getAttribute('aria-disabled')!=='true';
+      // Only the test harness inspects Obsidian's rendered navigation DOM.
+      const backs=()=>{
+        const root=modal();
+        if(!root)return [];
+        const native=[...root.querySelectorAll('.setting-page-back-button')].filter(visible);
+        if(native.length)return native;
+        const controls=[...root.querySelectorAll('button,.clickable-icon,[role="button"]')].filter(el=>visible(el)&&el.closest('.vertical-tab-content,.settings-content,.setting-page,.setting-page-header'));
+        return controls.filter(el=>/^(?:back\b|go back\b|navigate back\b)/i.test(label(el).trim())||el.querySelector('svg.lucide-arrow-left,svg.lucide-chevron-left'));
+      };
+      const transitioning=()=>[...(modal()?.querySelectorAll('.setting-page,.vertical-tab-content,.vertical-tab-content-container')??[])]
+        .some(el=>el.getAnimations().some(animation=>animation.pending||animation.playState==='running'));
+      const atHome=()=>homeNames.every(name=>namedRows(name).length===1)&&backs().length===0&&!transitioning()&&homeNames.some(name=>hittable(named(name)));
+      const atSubpage=()=>{
+        const candidates=backs();
+        return homeNames.every(name=>!named(name))&&candidates.length===1&&enabled(candidates[0])&&hittable(candidates[0])&&!transitioning();
+      };
+      const describe=el=>{
+        const rect=el.getBoundingClientRect();
+        return {label:label(el),className:el.className,hit:hittable(el),rect:[rect.left,rect.top,rect.width,rect.height]};
+      };
+      const state=()=>JSON.stringify({
+        rows:rows().map(el=>el.querySelector('.setting-item-name')?.textContent.trim()),
+        backs:backs().map(describe),transitioning:transitioning()
+      });
+      const waitForNavigation=async(message,predicate)=>{
+        try{
+          await waitUntil({message,predicate});
+        }catch(error){
+          throw Error(message+'; settings state: '+state(),{cause:error});
+        }
+      };
       const open=async name=>{
-        await waitUntil({message:'Settings destination missing: '+name,predicate:()=>!!named(name)});
+        await waitForNavigation('Settings home not ready before '+name,atHome);
         const row=named(name);
-        row.click();
+        row.scrollIntoView({block:'nearest'});
+        await waitForNavigation('Settings destination not reachable: '+name,()=>atHome()&&hittable(named(name)));
+        named(name).click();
+        await waitForNavigation('Settings subpage not ready: '+name,atSubpage);
       };
       const back=async()=>{
-        // Only the test harness inspects Obsidian's rendered navigation DOM.
-        // Look in the settings pane first; never click a workspace Back button.
-        const activeRow=()=>rows().find(el=>el.closest('.vertical-tab-content,.settings-content,.setting-page'))??rows().find(el=>el.closest('.modal,.modal-container'));
-        const settingsModal=()=>activeRow()?.closest('.modal')??activeRow()?.closest('.modal-container');
-        const modal=settingsModal();
-        const pane=activeRow()?.closest('.vertical-tab-content,.settings-content,.setting-page');
-        const label=el=>[el.getAttribute('aria-label'),el.getAttribute('title'),el.getAttribute('data-tooltip')].filter(Boolean).join(' ');
-        const controls=root=>root?[...root.querySelectorAll('button,.clickable-icon,[role="button"]')].filter(el=>visible(el)&&!el.disabled&&el.getAttribute('aria-disabled')!=='true'):[];
-        const arrow=el=>!!el.querySelector('svg.lucide-arrow-left,svg.lucide-chevron-left');
-        const isBack=el=>/^(?:back\b|go back\b|navigate back\b)/i.test(label(el).trim());
-        const findBack=list=>list.find(el=>isBack(el)&&arrow(el))??list.find(isBack)??list.find(arrow);
-        const candidates=controls(modal);
-        const button=findBack(controls(pane))??findBack(candidates);
-        const describe=el=>el?{label:label(el),className:el.className,icons:[...el.querySelectorAll('svg')].map(svg=>svg.getAttribute('class'))}:null;
-        const state=()=>JSON.stringify({
-          rows:rows().map(el=>el.querySelector('.setting-item-name')?.textContent.trim()),
-          selected:describe(button),controls:controls(settingsModal()??pane).map(describe)
-        });
-        if(!button)throw Error('Native settings Back control missing: '+state());
+        await waitForNavigation('Native settings Back control not ready',atSubpage);
         const beforeBack=state();
-        button.click();
-        try{
-          await waitUntil({message:'Native settings home not restored',predicate:atHome});
-        }catch(error){
-          // Capture while the settings modal is still open, before finally closes it.
-          throw Error('Native settings home not restored; before click: '+beforeBack+'; after click: '+state(),{cause:error});
-        }
+        backs()[0].click();
+        await waitForNavigation('Native settings home not restored; before click: '+beforeBack,atHome);
       };
       const change=(input,value)=>{input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));};
       try{
         app.setting.open();
         await app.setting.openTabById('fitness-tracker');
-        await waitUntil({message:'Fitness Tracker settings home missing',predicate:atHome});
+        await waitForNavigation('Fitness Tracker settings home missing',atHome);
         const separated=!named('Interface language')&&!named('Results');
         await open('General');
         await waitUntil({message:'General settings missing',predicate:()=>!!named('Interface language')});
@@ -901,12 +924,6 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         const nextPolicy=previousPolicy==='create'?'update':'create';
         change(policy,nextPolicy);
         await waitUntil({message:'Declarative dropdown not saved',predicate:()=>plugin.settings.sameDayPolicy===nextPolicy});
-        // Some native settings refreshes can already restore the parent page.
-        // In that case, reopen General so the Back control is still exercised.
-        if(atHome()){
-          await open('General');
-          await waitUntil({message:'General settings missing after dropdown refresh',predicate:()=>!!named('Interface language')});
-        }
         await back();
         const pages=[];
         if(hadProfile)throw Error('Profile test requires a fresh isolated vault');
