@@ -845,35 +845,77 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       await plugin.saveSettings();
       const before=plugin.settings.resultsFolder;
       const previousPolicy=plugin.settings.sameDayPolicy;
+      const previousContext=plugin.settings.aiContext,previousMigrated=plugin.settings.profileMigrated;
+      const profilePath='Fitness/profile/profile.md';
+      const hadProfile=!!app.vault.getAbstractFileByPath(profilePath);
+      // Obsidian keeps outgoing and incoming settings pages in the DOM during
+      // native slide transitions. A nonempty client rect does not mean a page
+      // is ready for interaction (observed in Obsidian 1.13.4).
       const visible=el=>!!el&&el.getClientRects().length>0&&getComputedStyle(el).visibility!=='hidden';
-      const rows=()=>[...document.querySelectorAll('.setting-item')].filter(visible);
-      const named=name=>rows().find(row=>row.querySelector('.setting-item-name')?.textContent.trim()===name);
+      const modal=()=>[...document.querySelectorAll('.modal.mod-settings')].find(visible);
+      const rows=()=>[...(modal()?.querySelectorAll('.setting-item')??[])].filter(visible);
+      const namedRows=name=>rows().filter(row=>row.querySelector('.setting-item-name')?.textContent.trim()===name);
+      const named=name=>namedRows(name)[0];
       const inputRows=()=>rows().filter(row=>row.querySelector('input,select'));
       const homeNames=['General','Profile','Equipment','AI settings','Storage'];
-      const atHome=()=>homeNames.every(name=>!!named(name));
+      const hittable=el=>{
+        if(!visible(el))return false;
+        const rect=el.getBoundingClientRect();
+        const hit=document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2);
+        return !!hit&&el.contains(hit);
+      };
+      const label=el=>[el.getAttribute('aria-label'),el.getAttribute('title'),el.getAttribute('data-tooltip')].filter(Boolean).join(' ');
+      const enabled=el=>visible(el)&&!el.disabled&&el.getAttribute('aria-disabled')!=='true';
+      // Only the test harness inspects Obsidian's rendered navigation DOM.
+      const backs=()=>{
+        const root=modal();
+        if(!root)return [];
+        const native=[...root.querySelectorAll('.setting-page-back-button')].filter(visible);
+        if(native.length)return native;
+        const controls=[...root.querySelectorAll('button,.clickable-icon,[role="button"]')].filter(el=>visible(el)&&el.closest('.vertical-tab-content,.settings-content,.setting-page,.setting-page-header'));
+        return controls.filter(el=>/^(?:back\b|go back\b|navigate back\b)/i.test(label(el).trim())||el.querySelector('svg.lucide-arrow-left,svg.lucide-chevron-left'));
+      };
+      const transitioning=()=>[...(modal()?.querySelectorAll('.setting-page,.vertical-tab-content,.vertical-tab-content-container')??[])]
+        .some(el=>el.getAnimations().some(animation=>animation.pending||animation.playState==='running'));
+      const atHome=()=>homeNames.every(name=>namedRows(name).length===1)&&backs().length===0&&!transitioning()&&homeNames.some(name=>hittable(named(name)));
+      const atSubpage=()=>{
+        const candidates=backs();
+        return homeNames.every(name=>!named(name))&&candidates.length===1&&enabled(candidates[0])&&hittable(candidates[0])&&!transitioning();
+      };
+      const describe=el=>{
+        const rect=el.getBoundingClientRect();
+        return {label:label(el),className:el.className,hit:hittable(el),rect:[rect.left,rect.top,rect.width,rect.height]};
+      };
+      const state=()=>JSON.stringify({
+        rows:rows().map(el=>el.querySelector('.setting-item-name')?.textContent.trim()),
+        backs:backs().map(describe),transitioning:transitioning()
+      });
+      const waitForNavigation=async(message,predicate)=>{
+        try{
+          await waitUntil({message,predicate});
+        }catch(error){
+          throw Error(message+'; settings state: '+state(),{cause:error});
+        }
+      };
       const open=async name=>{
-        await waitUntil({message:'Settings destination missing: '+name,predicate:()=>!!named(name)});
+        await waitForNavigation('Settings home not ready before '+name,atHome);
         const row=named(name);
-        row.click();
+        row.scrollIntoView({block:'nearest'});
+        await waitForNavigation('Settings destination not reachable: '+name,()=>atHome()&&hittable(named(name)));
+        named(name).click();
+        await waitForNavigation('Settings subpage not ready: '+name,atSubpage);
       };
       const back=async()=>{
-        // Only the test harness inspects Obsidian's rendered navigation DOM.
-        // Accept its accessible Back control or the native left-arrow icon.
-        const candidates=[...document.querySelectorAll('button,.clickable-icon,[role="button"]')].filter(visible);
-        const button=candidates.find(el=>{
-          const label=(el.getAttribute('aria-label')||el.getAttribute('title')||el.getAttribute('data-tooltip')||'').trim();
-          return /^back\b/i.test(label);
-        })??candidates.find(el=>el.closest('.vertical-tab-content,.settings-content,.setting-page,.setting-page-header')&&
-          el.querySelector('svg.lucide-arrow-left,svg.lucide-chevron-left'));
-        if(!button)throw Error('Native settings Back control missing: '+candidates.map(el=>el.getAttribute('aria-label')||el.getAttribute('title')||el.className).slice(-20).join(', '));
-        button.click();
-        await waitUntil({message:'Native settings home not restored',predicate:atHome});
+        await waitForNavigation('Native settings Back control not ready',atSubpage);
+        const beforeBack=state();
+        backs()[0].click();
+        await waitForNavigation('Native settings home not restored; before click: '+beforeBack,atHome);
       };
       const change=(input,value)=>{input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));};
       try{
         app.setting.open();
         await app.setting.openTabById('fitness-tracker');
-        await waitUntil({message:'Fitness Tracker settings home missing',predicate:atHome});
+        await waitForNavigation('Fitness Tracker settings home missing',atHome);
         const separated=!named('Interface language')&&!named('Results');
         await open('General');
         await waitUntil({message:'General settings missing',predicate:()=>!!named('Interface language')});
@@ -884,7 +926,76 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         await waitUntil({message:'Declarative dropdown not saved',predicate:()=>plugin.settings.sameDayPolicy===nextPolicy});
         await back();
         const pages=[];
-        for(const name of ['Profile','Equipment','AI settings']){
+        if(hadProfile)throw Error('Profile test requires a fresh isolated vault');
+        plugin.settings.aiContext={goal:'',experience:'',equipment:'',schedule:'',preferences:'',health:''};
+        plugin.settings.profileMigrated=false;
+        await open('Profile');
+        const field=label=>[...document.querySelectorAll('.fitness-profile-form [aria-label="'+label+'"]')].find(visible);
+        const action=label=>[...document.querySelectorAll('.fitness-profile-form button')].find(button=>button.textContent.trim()===label&&visible(button));
+        await waitUntil({message:'Empty profile editor missing',predicate:()=>!!field('Name')});
+        const emptyForm=field('Name').closest('.fitness-profile-form');
+        const initiallyClean=action('Save').disabled&&action('Cancel').disabled&&field('Priority goal').disabled&&!emptyForm.querySelector('.fitness-profile-notice');
+        change(field('Height (cm)'),'175');
+        const heightDirty=!action('Save').disabled&&!action('Cancel').disabled;
+        change(field('Height (cm)'),'');
+        const revertedHeight=action('Save').disabled&&action('Cancel').disabled&&!app.vault.getAbstractFileByPath(profilePath);
+        await back();
+        plugin.settings.aiContext={goal:'E2E_LEGACY_GOAL',experience:'E2E_EXPERIENCE',equipment:'E2E_EQUIPMENT',schedule:'',preferences:'',health:'E2E_HEALTH'};
+        plugin.settings.profileMigrated=false;
+        await open('Profile');
+        await waitUntil({message:'Profile editor missing',predicate:()=>!!field('Name')});
+        const profileForm=field('Name').closest('.fitness-profile-form');
+        const body=profileForm.querySelector('.fitness-profile-fields');
+        const footer=profileForm.querySelector('.fitness-profile-actions');
+        const initialFooter=footer.getBoundingClientRect();
+        body.scrollTop=body.scrollHeight;
+        const endFooter=footer.getBoundingClientRect();
+        const bodyRect=body.getBoundingClientRect();
+        const lastCard=body.querySelector('.fitness-surface:last-child').getBoundingClientRect();
+        const layoutOk=profileForm.querySelectorAll('.fitness-surface').length===6&&
+          getComputedStyle(field('Additional details').closest('.setting-item')).flexDirection==='column'&&
+          !body.contains(footer)&&body.scrollTop>0&&
+          Math.abs(initialFooter.top-endFooter.top)<=1&&bodyRect.bottom<=endFooter.top+1&&lastCard.bottom<=bodyRect.bottom+1&&
+          profileForm.scrollWidth<=profileForm.clientWidth+1&&body.scrollWidth<=body.clientWidth+1;
+        body.scrollTop=0;
+        const migratedDraft=field('Additional details').value==='E2E_LEGACY_GOAL'&&field('Available equipment').value==='E2E_EQUIPMENT'&&
+          !!body.querySelector('.fitness-profile-notice')&&!action('Save').disabled&&action('Cancel').disabled;
+        const descriptions=field('Name').closest('.setting-item').querySelector('.setting-item-description').textContent.trim().length>0&&
+          field('Goals').placeholder.includes('\n')&&field('Height (cm)').placeholder==='175'&&
+          !!body.querySelector('.fitness-profile-privacy');
+        change(field('Name'),'Discard me');
+        const dirtyActions=!action('Save').disabled&&!action('Cancel').disabled;
+        action('Cancel').click();
+        await waitUntil({message:'Cancel did not restore draft',predicate:()=>field('Name')?.value===''});
+        const cancelled=!app.vault.getAbstractFileByPath(profilePath)&&action('Cancel').disabled;
+        change(field('Name'),'E2E_LOCAL_NAME');
+        change(field('Date of birth'),'1990-12-19');
+        change(field('Sex'),'female');
+        change(field('Height (cm)'),'172.5');
+        change(field('Goals'),'Strength\nEndurance');
+        if(field('Priority goal').disabled)throw Error('Priority goal not enabled');
+        change(field('Priority goal'),'Endurance');
+        change(field('Training level'),'intermediate');
+        body.scrollTop=body.scrollHeight;
+        const beforeSaveScroll=body.scrollTop;
+        action('Save').click();
+        await waitUntil({message:'Profile save not confirmed',predicate:()=>[...document.querySelectorAll('.fitness-profile-message')].some(el=>visible(el)&&el.textContent==='Profile saved.')});
+        const cleanAfterSave=action('Save').disabled&&action('Cancel').disabled&&!profileForm.querySelector('.fitness-profile-notice')&&beforeSaveScroll>0&&body.scrollTop>0&&profileForm.querySelector('.fitness-profile-buttons button:first-child')===action('Save');
+        const storedProfile=(await plugin.profileStore.read()).profile;
+        const persisted=plugin.settings.profileMigrated&&storedProfile.name==='E2E_LOCAL_NAME'&&storedProfile.sex==='female'&&storedProfile.heightCm===172.5&&storedProfile.priorityGoal==='Endurance'&&storedProfile.goals.join('|')==='Strength|Endurance'&&storedProfile.goalDetails==='E2E_LEGACY_GOAL'&&storedProfile.health==='E2E_HEALTH';
+        await back();
+        await open('Profile');
+        await waitUntil({message:'Saved profile not reloaded',predicate:()=>field('Name')?.value==='E2E_LOCAL_NAME'});
+        change(field('Goals'),'Strength');
+        const priorityCleared=field('Priority goal').value===''&&!action('Save').disabled;
+        action('Cancel').click();
+        await waitUntil({message:'Saved priority not restored',predicate:()=>field('Priority goal')?.value==='Endurance'});
+        const cleanAfterCancel=action('Save').disabled&&action('Cancel').disabled;
+        await back();
+        const profileChecks={initiallyClean,heightDirty,revertedHeight,layoutOk,descriptions,migratedDraft,dirtyActions,cancelled,persisted,cleanAfterSave,priorityCleared,cleanAfterCancel};
+        const profileOk=Object.values(profileChecks).every(Boolean);
+        if(!profileOk)throw Error('Profile editor checks: '+JSON.stringify(profileChecks));
+        for(const name of ['Equipment','AI settings']){
           await open(name);
           await waitUntil({message:'Page missing: '+name,predicate:()=>!!named('Planned section')});
           pages.push(named('Planned section').querySelector('.setting-item-description')?.textContent.trim().length>0);
@@ -901,15 +1012,19 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         let data;
         await waitUntil({message:'Settings persistence not yet reflected',predicate:async()=>{data=await plugin.loadData();return data&&data.resultsFolder==='E2E-settings/results'&&data.sameDayPolicy===nextPolicy;}});
         await back();
-        return {separated,pages,rejected,path:data.resultsFolder,policy:data.sameDayPolicy,expectedPolicy:nextPolicy};
+        return {separated,pages,profileOk,rejected,path:data.resultsFolder,policy:data.sameDayPolicy,expectedPolicy:nextPolicy};
       }finally{
         app.setting.close();
         plugin.settings.resultsFolder=before;plugin.settings.sameDayPolicy=previousPolicy;
+        plugin.settings.aiContext=previousContext;plugin.settings.profileMigrated=previousMigrated;
+        const profileFile=app.vault.getAbstractFileByPath(profilePath);
+        if(!hadProfile&&profileFile)await app.vault.delete(profileFile,true);
         await plugin.saveSettings();
       }
     });
     expect(result.separated).toBe(true);
-    expect(result.pages).toEqual([true,true,true]);
+    expect(result.pages).toEqual([true,true]);
+    expect(result.profileOk).toBe(true);
     expect(result.rejected).toBe(true);
     expect(result.path).toBe('E2E-settings/results');
     expect(result.policy).toBe(result.expectedPolicy);

@@ -4,6 +4,7 @@ import { resolveLocale, t, type LanguagePreference } from './locales';
 import type { PageSize } from './domain/pagination';
 import { EMPTY_AI_CONTEXT, type AiContext } from './domain/types';
 import { generalSettings } from './settings/general';
+import { profileSettings } from './settings/profile';
 import { storageSettings } from './settings/storage';
 
 export interface TrackerSettings {
@@ -19,6 +20,7 @@ export interface TrackerSettings {
   journalPageSize: PageSize;
   libraryPageSize: PageSize;
   aiContext: AiContext;
+  profileMigrated: boolean;
 }
 export const DEFAULT_SETTINGS: TrackerSettings = {
   language: 'auto',
@@ -32,7 +34,8 @@ export const DEFAULT_SETTINGS: TrackerSettings = {
   customReasons: [],
   journalPageSize:25,
   libraryPageSize:25,
-  aiContext: {...EMPTY_AI_CONTEXT}
+  aiContext: {...EMPTY_AI_CONTEXT},
+  profileMigrated:false
 };
 export class TrackerSettingTab extends PluginSettingTab {
   constructor(app: App, private readonly tracker: FitnessTrackerPlugin) { super(app,tracker); }
@@ -43,7 +46,7 @@ export class TrackerSettingTab extends PluginSettingTab {
       {type:'page',name:label('sectionGeneral'),desc:label('sectionGeneralDesc'),
         items:generalSettings(this.tracker,label,()=>this.update())},
       {type:'page',name:label('sectionProfile'),desc:label('sectionProfileDesc'),
-        items:[{name:label('sectionPending'),desc:label('sectionProfilePending')}]},
+        items:profileSettings(this.tracker,locale)},
       {type:'page',name:label('sectionEquipment'),desc:label('sectionEquipmentDesc'),
         items:[{name:label('sectionPending'),desc:label('sectionEquipmentPending')}]},
       {type:'page',name:label('sectionAi'),desc:label('sectionAiDesc'),

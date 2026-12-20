@@ -42,7 +42,10 @@ export class FitnessView extends ItemView {
     });
     this.ai = new AiExchangeTab({
       app:this.app,repo:this.repo,t:key=>this.t(key),locale:()=>this.locale,
-      profile:()=>this.plugin.settings.aiContext,activeId:()=>this.plugin.settings.activeProgramId||this.chosenProgramId,
+      profile:async()=>{
+        const snapshot=await this.plugin.profileStore.read();
+        return snapshot.file?snapshot.profile:{...this.plugin.settings.aiContext};
+      },activeId:()=>this.plugin.settings.activeProgramId||this.chosenProgramId,
       redraw:()=>this.draw(),showPrograms:async()=>{this.tab='programs';await this.draw();},
       showLibrary:async()=>{this.tab='exercises';await this.draw();}
     });
@@ -158,6 +161,6 @@ export class FitnessView extends ItemView {
     }
   }
   private async renderProfile(root:HTMLElement):Promise<void> {
-    await renderProfile(root,key=>this.t(key),this.plugin.settings.aiContext,()=>this.locale,()=>this.plugin.saveSettings());
+    await renderProfile(root,key=>this.t(key),this.plugin,()=>this.locale);
   }
 }
