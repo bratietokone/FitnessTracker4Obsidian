@@ -21,6 +21,8 @@ export const EN = {
   folders: 'Storage folders',
   programs: 'Programs', results: 'Results', exercises: 'Exercises',
   reports: 'AI reports',
+  equipmentFolder: 'Equipment and training locations',
+  equipmentFolderHelp: 'Vault-relative folder. Changing the path does not move existing notes.',
   folderHelp: 'Vault-relative folder. No parent traversal allowed.',
   invalidFolder: 'Invalid folder path.',
   sameDayPolicy: 'Saving another workout on the same day',

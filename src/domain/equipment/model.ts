@@ -123,6 +123,8 @@ export interface EquipmentInventory {
   format: 'fitness-equipment-inventory';
   schemaVersion: 1;
   items: EquipmentItem[];
+  /** Exact legacy equipment texts explicitly reviewed by the user; never inferred. */
+  legacyEquipmentMigrations?: string[];
 }
 export interface TrainingLocations {
   format: 'fitness-training-locations';

@@ -4,8 +4,8 @@ import type { TranslationKey } from '../locales';
 import { isValidVaultFolder } from '../storage/paths';
 
 export function storageSettings(tracker:FitnessTrackerPlugin,label:(key:TranslationKey)=>string):SettingDefinitionItem[] {
-  const folder=(key:'programsFolder'|'resultsFolder'|'exercisesFolder'|'reportsFolder',title:TranslationKey)=>({
-    name:label(title),desc:label('folderHelp'),
+  const folder=(key:'programsFolder'|'resultsFolder'|'exercisesFolder'|'reportsFolder'|'equipmentFolder',title:TranslationKey,help:TranslationKey='folderHelp')=>({
+    name:label(title),desc:label(help),
     render:(setting:Setting)=>{
       setting.addText(input=>input.setValue(typeof tracker.settings[key]==='string'?tracker.settings[key]:'')
         .onChange(async value=>{
@@ -17,6 +17,7 @@ export function storageSettings(tracker:FitnessTrackerPlugin,label:(key:Translat
   });
   return [
     {type:'group',heading:label('folders'),
-      items:[folder('programsFolder','programs'),folder('resultsFolder','results'),folder('exercisesFolder','exercises'),folder('reportsFolder','reports')]}
+      items:[folder('programsFolder','programs'),folder('resultsFolder','results'),folder('exercisesFolder','exercises'),folder('reportsFolder','reports'),
+        folder('equipmentFolder','equipmentFolder','equipmentFolderHelp')]}
   ];
 }
