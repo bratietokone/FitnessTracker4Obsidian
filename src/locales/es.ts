@@ -21,6 +21,8 @@ export const ES: Record<TranslationKey, string> = {
   folders: 'Carpetas de almacenamiento',
   programs: 'Programas', results: 'Resultados', exercises: 'Ejercicios',
   reports: 'Informes de IA',
+  equipmentFolder: 'Equipamiento y lugares de entrenamiento',
+  equipmentFolderHelp: 'Carpeta relativa a la bóveda. Cambiar la ruta no mueve las notas existentes.',
   folderHelp: 'Carpeta relativa a la bóveda, sin rutas ascendentes.',
   invalidFolder: 'Ruta de carpeta no válida.',
   sameDayPolicy: 'Guardar otra sesión el mismo día',

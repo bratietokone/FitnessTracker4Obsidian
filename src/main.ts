@@ -4,11 +4,17 @@ import { resolveLocale, t } from './locales';
 import { DEFAULT_SETTINGS, TrackerSettingTab, type TrackerSettings } from './settings';
 import { ProfileStore, DEFAULT_PROFILE_FOLDER, type ProfileSnapshot } from './storage/profile';
 import type { FitnessProfile } from './domain/profile';
+import { EquipmentStore } from './storage/equipment';
 import { localDateKey } from './domain/types';
 import { FitnessView, FITNESS_VIEW_TYPE } from './views/fitness-view';
 
 export default class FitnessTrackerPlugin extends Plugin {
   settings: TrackerSettings = { ...DEFAULT_SETTINGS };
+  private equipmentStorage?:EquipmentStore;
+  get equipmentStore():EquipmentStore {
+    return this.equipmentStorage??=new EquipmentStore(this.app.vault,()=>this.settings.equipmentFolder,async()=>
+      (await this.profileStore.read()).profile.legacyEquipment);
+  }
   get profileStore():ProfileStore {
     return new ProfileStore(this.app.vault,()=>DEFAULT_PROFILE_FOLDER,()=>{
       if(this.settings.profileMigrated)throw new Error('Saved profile note is missing; restore it before continuing');

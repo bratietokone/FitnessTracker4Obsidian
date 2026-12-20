@@ -21,6 +21,8 @@ export const ZH_CN: Record<TranslationKey, string> = {
   folders: '存储文件夹',
   programs: '训练计划', results: '训练结果', exercises: '动作',
   reports: 'AI 报告',
+  equipmentFolder: '设备与训练地点',
+  equipmentFolderHelp: '相对于仓库根目录的文件夹。更改路径不会移动现有笔记。',
   folderHelp: '相对于仓库根目录的文件夹，不允许向上遍历。',
   invalidFolder: '文件夹路径无效。',
   sameDayPolicy: '同一天重复保存训练',

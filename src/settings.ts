@@ -6,6 +6,7 @@ import { EMPTY_AI_CONTEXT, type AiContext } from './domain/types';
 import { generalSettings } from './settings/general';
 import { profileSettings } from './settings/profile';
 import { storageSettings } from './settings/storage';
+import { DEFAULT_EQUIPMENT_FOLDER } from './storage/equipment';
 
 export interface TrackerSettings {
   language: LanguagePreference;
@@ -13,6 +14,7 @@ export interface TrackerSettings {
   resultsFolder: string;
   exercisesFolder: string;
   reportsFolder: string;
+  equipmentFolder: string;
   activeProgramId: string;
   programCycleStartDates: Record<string, string>;
   sameDayPolicy: 'ask' | 'update' | 'create';
@@ -28,6 +30,7 @@ export const DEFAULT_SETTINGS: TrackerSettings = {
   resultsFolder: 'Fitness/results',
   exercisesFolder: 'Fitness/exercises',
   reportsFolder: 'Fitness/reports',
+  equipmentFolder: DEFAULT_EQUIPMENT_FOLDER,
   activeProgramId: '',
   programCycleStartDates: {},
   sameDayPolicy: 'ask',

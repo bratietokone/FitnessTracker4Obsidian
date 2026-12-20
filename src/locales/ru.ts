@@ -21,6 +21,8 @@ export const RU: Record<TranslationKey, string> = {
   folders: 'Папки хранения',
   programs: 'Программы', results: 'Результаты', exercises: 'Упражнения',
   reports: 'Отчёты ИИ',
+  equipmentFolder: 'Оборудование и места тренировок',
+  equipmentFolderHelp: 'Путь относительно корня хранилища. При изменении пути существующие заметки не перемещаются.',
   folderHelp: 'Путь относительно корня хранилища, без перехода к родительской папке.',
   invalidFolder: 'Недопустимый путь к папке.',
   sameDayPolicy: 'Повторное сохранение тренировки за день',
