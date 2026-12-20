@@ -927,39 +927,71 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         await back();
         const pages=[];
         if(hadProfile)throw Error('Profile test requires a fresh isolated vault');
-        plugin.settings.aiContext={goal:'E2E_LEGACY_GOAL',experience:'E2E_EXPERIENCE',equipment:'E2E_EQUIPMENT',schedule:'',preferences:'',health:'E2E_HEALTH'};
+        plugin.settings.aiContext={goal:'',experience:'',equipment:'',schedule:'',preferences:'',health:''};
         plugin.settings.profileMigrated=false;
         await open('Profile');
         const field=label=>[...document.querySelectorAll('.fitness-profile-form [aria-label="'+label+'"]')].find(visible);
         const action=label=>[...document.querySelectorAll('.fitness-profile-form button')].find(button=>button.textContent.trim()===label&&visible(button));
+        await waitUntil({message:'Empty profile editor missing',predicate:()=>!!field('Name')});
+        const emptyForm=field('Name').closest('.fitness-profile-form');
+        const initiallyClean=action('Save').disabled&&action('Cancel').disabled&&!emptyForm.querySelector('.fitness-profile-notice');
+        change(field('Height (cm)'),'175');
+        const heightDirty=!action('Save').disabled&&!action('Cancel').disabled;
+        change(field('Height (cm)'),'');
+        const revertedHeight=action('Save').disabled&&action('Cancel').disabled&&!app.vault.getAbstractFileByPath(profilePath);
+        await back();
+        plugin.settings.aiContext={goal:'E2E_LEGACY_GOAL',experience:'E2E_EXPERIENCE',equipment:'E2E_EQUIPMENT',schedule:'',preferences:'',health:'E2E_HEALTH'};
+        plugin.settings.profileMigrated=false;
+        await open('Profile');
         await waitUntil({message:'Profile editor missing',predicate:()=>!!field('Name')});
         const profileForm=field('Name').closest('.fitness-profile-form');
-        const layoutOk=profileForm.querySelectorAll('.fitness-surface').length===6&&field('Goal details').closest('.setting-item').querySelector('.setting-item-info')!==null&&getComputedStyle(field('Goal details').closest('.setting-item')).flexDirection==='column'&&getComputedStyle(profileForm.querySelector('.fitness-profile-actions')).position==='sticky'&&profileForm.scrollWidth<=profileForm.clientWidth+1;
-        const migratedDraft=field('Goal details').value==='E2E_LEGACY_GOAL'&&field('Equipment (previous profile)').value==='E2E_EQUIPMENT';
+        const body=profileForm.querySelector('.fitness-profile-fields');
+        const footer=profileForm.querySelector('.fitness-profile-actions');
+        const initialFooter=footer.getBoundingClientRect();
+        body.scrollTop=body.scrollHeight;
+        const endFooter=footer.getBoundingClientRect();
+        const bodyRect=body.getBoundingClientRect();
+        const lastCard=body.querySelector('.fitness-surface:last-child').getBoundingClientRect();
+        const layoutOk=profileForm.querySelectorAll('.fitness-surface').length===6&&
+          getComputedStyle(field('Additional details').closest('.setting-item')).flexDirection==='column'&&
+          !body.contains(footer)&&body.scrollTop>0&&
+          Math.abs(initialFooter.top-endFooter.top)<=1&&bodyRect.bottom<=endFooter.top+1&&lastCard.bottom<=bodyRect.bottom+1&&
+          profileForm.scrollWidth<=profileForm.clientWidth+1&&body.scrollWidth<=body.clientWidth+1;
+        body.scrollTop=0;
+        const migratedDraft=field('Additional details').value==='E2E_LEGACY_GOAL'&&field('Available equipment').value==='E2E_EQUIPMENT'&&
+          !!body.querySelector('.fitness-profile-notice')&&!action('Save').disabled&&action('Cancel').disabled;
+        const descriptions=field('Name').closest('.setting-item').querySelector('.setting-item-description').textContent.trim().length>0&&
+          field('Goals').placeholder.includes('\n')&&field('Height (cm)').placeholder==='175'&&
+          !!body.querySelector('.fitness-profile-privacy');
         change(field('Name'),'Discard me');
+        const dirtyActions=!action('Save').disabled&&!action('Cancel').disabled;
         action('Cancel').click();
         await waitUntil({message:'Cancel did not restore draft',predicate:()=>field('Name')?.value===''});
-        const cancelled=!app.vault.getAbstractFileByPath(profilePath);
+        const cancelled=!app.vault.getAbstractFileByPath(profilePath)&&action('Cancel').disabled;
         change(field('Name'),'E2E_LOCAL_NAME');
         change(field('Date of birth'),'1990-12-19');
         change(field('Sex'),'female');
         change(field('Height (cm)'),'172.5');
-        change(field('Training goals'),'Strength\nEndurance');
+        change(field('Goals'),'Strength\nEndurance');
         change(field('Priority goal'),'Endurance');
         change(field('Training level'),'intermediate');
         action('Save').click();
         await waitUntil({message:'Profile save not confirmed',predicate:()=>[...document.querySelectorAll('.fitness-profile-message')].some(el=>visible(el)&&el.textContent==='Profile saved.')});
+        const cleanAfterSave=action('Save').disabled&&action('Cancel').disabled&&!profileForm.querySelector('.fitness-profile-notice');
         const storedProfile=(await plugin.profileStore.read()).profile;
         const persisted=plugin.settings.profileMigrated&&storedProfile.name==='E2E_LOCAL_NAME'&&storedProfile.sex==='female'&&storedProfile.heightCm===172.5&&storedProfile.priorityGoal==='Endurance'&&storedProfile.goals.join('|')==='Strength|Endurance'&&storedProfile.goalDetails==='E2E_LEGACY_GOAL'&&storedProfile.health==='E2E_HEALTH';
         await back();
         await open('Profile');
         await waitUntil({message:'Saved profile not reloaded',predicate:()=>field('Name')?.value==='E2E_LOCAL_NAME'});
-        change(field('Training goals'),'Strength');
-        const priorityCleared=field('Priority goal').value==='';
+        change(field('Goals'),'Strength');
+        const priorityCleared=field('Priority goal').value===''&&!action('Save').disabled;
         action('Cancel').click();
         await waitUntil({message:'Saved priority not restored',predicate:()=>field('Priority goal')?.value==='Endurance'});
+        const cleanAfterCancel=action('Save').disabled&&action('Cancel').disabled;
         await back();
-        const profileOk=layoutOk&&migratedDraft&&cancelled&&persisted&&priorityCleared;
+        const profileChecks={initiallyClean,heightDirty,revertedHeight,layoutOk,descriptions,migratedDraft,dirtyActions,cancelled,persisted,cleanAfterSave,priorityCleared,cleanAfterCancel};
+        const profileOk=Object.values(profileChecks).every(Boolean);
+        if(!profileOk)throw Error('Profile editor checks: '+JSON.stringify(profileChecks));
         for(const name of ['Equipment','AI settings']){
           await open(name);
           await waitUntil({message:'Page missing: '+name,predicate:()=>!!named('Planned section')});

@@ -177,3 +177,17 @@ test('structured profile text and standalone export exclude local identity and d
     assert.doesNotMatch(await buildAiContext(language,profile).text(),/LOCAL_NAME|1990-12-19|Private field/);
   }
 });
+
+test('profile labels, examples, privacy and action messages are complete in all supported languages',()=>{
+  const {profileText}=loadTypescript('src/locales/profile.ts');
+  const expected=Object.keys(profileText('en')).sort();
+  for(const locale of ['en','es','ru','zh-CN']){
+    const txt=profileText(locale);
+    assert.deepEqual(Object.keys(txt).sort(),expected);
+    assert.ok(Object.values(txt).every(value=>typeof value==='string'&&value.trim()));
+    assert.equal(txt.goalsExample.split('\n').length,3);
+    assert.equal(txt.heightExample,'175');
+    assert.notEqual(txt.goals,txt.goalsSection);
+    assert.ok(txt.healthPrivacy.length>0&&txt.unsaved.length>0&&txt.saving.length>0);
+  }
+});

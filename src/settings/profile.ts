@@ -6,13 +6,13 @@ import type { UiLocale } from '../locales';
 import { profileText, type ProfileText } from '../locales/profile';
 import { surface } from '../views/components/controls';
 
-type TextField = 'name'|'birthDate'|'goalDetails'|'experience'|'schedule'|'preferences'|'legacyEquipment'|'health';
+type TextField = 'name'|'goalDetails'|'experience'|'schedule'|'preferences'|'legacyEquipment'|'health';
 const copy=(profile:FitnessProfile):FitnessProfile=>({...profile,goals:[...profile.goals]});
 
 export function profileSettings(tracker:FitnessTrackerPlugin,locale:UiLocale):SettingDefinitionItem[] {
   const txt=profileText(locale);
   return [{
-    name:txt.personal,desc:txt.intro,
+    name:txt.intro,
     render:setting=>{
       setting.settingEl.addClass('fitness-profile-editor-host');
       const root=setting.controlEl.createDiv({cls:'fitness-profile-editor fitness-secondary-page'});
@@ -23,56 +23,71 @@ export function profileSettings(tracker:FitnessTrackerPlugin,locale:UiLocale):Se
 
 async function mountProfileEditor(root:HTMLElement,tracker:FitnessTrackerPlugin,txt:ProfileText):Promise<void> {
   const form=root.createDiv({cls:'fitness-profile-form'});
-  const message=form.createDiv({cls:'fitness-profile-message',attr:{role:'status','aria-live':'polite'}});
   const fields=form.createDiv({cls:'fitness-profile-fields'});
+  const footer=form.createDiv({cls:'fitness-profile-actions'});
+  const message=footer.createDiv({cls:'fitness-profile-message',attr:{role:'status','aria-live':'polite'}});
+  const actions=footer.createDiv({cls:'fitness-profile-buttons'});
   let revision=0;
   const load=async(status=txt.loading):Promise<void>=>{
     const current=++revision;
     fields.empty();
-    form.prepend(message);
-    form.querySelector('.fitness-profile-actions')?.remove();
+    fields.scrollTop=0;
+    actions.empty();
     message.setText(status);
     try {
       const snapshot=await tracker.profileStore.read();
       if(current!==revision)return;
       const draft=copy(snapshot.profile);
-      message.setText(status===txt.loading?(snapshot.file?'':txt.legacy):status);
+      const original=JSON.stringify(draft);
+      const needsMigration=!snapshot.file&&[draft.goalDetails,draft.experience,draft.schedule,draft.preferences,draft.legacyEquipment,draft.health].some(value=>value.trim()!=='');
+      message.setText(status===txt.loading?'':status);
+      if(needsMigration)fields.createDiv({cls:'fitness-profile-notice',text:txt.legacy});
+      let refreshActions=()=>{};
 
       let group=surface(fields,txt.personal,'user');
-      const row=(name:string,desc:string)=>new Setting(group).setName(name).setDesc(desc);
+      group.addClass('fitness-profile-personal');
+      const row=(name:string,desc="")=>{
+        const setting=new Setting(group).setName(name);
+        if(desc)setting.setDesc(desc);
+        return setting;
+      };
       const heading=(name:string,icon:string)=>{group=surface(fields,name,icon);};
-      const text=(key:TextField,name:string,desc:string,multiline=false)=>{
+      const text=(key:TextField,name:string,desc:string,example:string,multiline=false)=>{
         const setting=row(name,desc);
         if(multiline)setting.addTextArea(input=>{
-          input.setValue(draft[key]).onChange(v=>{draft[key]=v;});
+          input.setValue(draft[key]).setPlaceholder(example).onChange(v=>{draft[key]=v;refreshActions();});
           input.inputEl.rows=3;
           input.inputEl.setAttribute('aria-label',name);
         });
         else setting.addText(input=>{
-          input.setValue(draft[key]).onChange(v=>{draft[key]=v;});
+          input.setValue(draft[key]).setPlaceholder(example).onChange(v=>{draft[key]=v;refreshActions();});
           input.inputEl.setAttribute('aria-label',name);
         });
       };
-      text('name',txt.name,txt.nameDesc);
+      text('name',txt.name,txt.nameDesc,txt.nameExample);
       let dateInput:HTMLInputElement|undefined;
       row(txt.birth,txt.birthDesc).addText(input=>{
         dateInput=input.inputEl;
         dateInput.type='date';dateInput.max=localDateKey();
         dateInput.setAttribute('aria-label',txt.birth);
-        input.setValue(draft.birthDate).onChange(v=>{draft.birthDate=v;});
+        input.setValue(draft.birthDate).onChange(v=>{draft.birthDate=v;refreshActions();});
+        dateInput.addEventListener('input',()=>refreshActions());
       });
       const sexLabels:Record<ProfileSex,string>={'':txt.none,female:txt.female,male:txt.male,other:txt.other};
       row(txt.sex,txt.sexDesc).addDropdown(input=>{
         for(const value of PROFILE_SEXES)input.addOption(value,sexLabels[value]);
-        input.setValue(draft.sex).onChange(v=>{draft.sex=v as ProfileSex;});
+        input.setValue(draft.sex).onChange(v=>{draft.sex=v as ProfileSex;refreshActions();});
         input.selectEl.setAttribute('aria-label',txt.sex);
       });
       let heightInput:HTMLInputElement|undefined;
-      row(txt.height,txt.heightDesc).addText(input=>{
+      const originalHeight=draft.heightCm===null?'':String(draft.heightCm);
+      row(txt.height).addText(input=>{
         heightInput=input.inputEl;
         heightInput.type='number';heightInput.min='0';heightInput.step='any';
         heightInput.setAttribute('aria-label',txt.height);
-        input.setValue(draft.heightCm===null?'':String(draft.heightCm));
+        input.setValue(originalHeight).setPlaceholder(txt.heightExample);
+        heightInput.addEventListener('input',()=>refreshActions());
+        heightInput.addEventListener('change',()=>refreshActions());
       });
 
       heading(txt.goalsSection,'target');
@@ -88,44 +103,59 @@ async function mountProfileEditor(root:HTMLElement,tracker:FitnessTrackerPlugin,
       row(txt.goals,txt.goalsDesc).addTextArea(input=>{
         input.inputEl.setAttribute('aria-label',txt.goals);
         input.inputEl.rows=4;
-        input.setValue(draft.goals.join('\n')).onChange(value=>{
+        input.setValue(draft.goals.join('\n')).setPlaceholder(txt.goalsExample).onChange(value=>{
           draft.goals=[...new Set(value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean))];
           updatePriority();
+          refreshActions();
         });
       });
       row(txt.priority,txt.priorityDesc).addDropdown(input=>{
         priority=input;
         input.selectEl.setAttribute('aria-label',txt.priority);
-        input.onChange(value=>{draft.priorityGoal=value;});
+        input.onChange(value=>{draft.priorityGoal=value;refreshActions();});
         updatePriority();
       });
-      text('goalDetails',txt.details,txt.detailsDesc,true);
+      text('goalDetails',txt.details,txt.detailsDesc,txt.detailsExample,true);
 
       heading(txt.training,'dumbbell');
       const levelLabels:Record<TrainingLevel,string>={'':txt.none,beginner:txt.beginner,intermediate:txt.intermediate,advanced:txt.advanced};
       row(txt.level,txt.levelDesc).addDropdown(input=>{
         for(const level of TRAINING_LEVELS)input.addOption(level,levelLabels[level]);
-        input.setValue(draft.trainingLevel).onChange(v=>{draft.trainingLevel=v as TrainingLevel;});
+        input.setValue(draft.trainingLevel).onChange(v=>{draft.trainingLevel=v as TrainingLevel;refreshActions();});
         input.selectEl.setAttribute('aria-label',txt.level);
       });
-      text('experience',txt.experience,txt.experienceDesc,true);
+      text('experience',txt.experience,txt.experienceDesc,txt.experienceExample,true);
       heading(txt.organization,'calendar');
-      text('schedule',txt.schedule,txt.scheduleDesc,true);
-      text('preferences',txt.preferences,txt.preferencesDesc,true);
+      text('schedule',txt.schedule,txt.scheduleDesc,txt.scheduleExample,true);
+      text('preferences',txt.preferences,txt.preferencesDesc,txt.preferencesExample,true);
       heading(txt.equipmentSection,'package');
-      text('legacyEquipment',txt.equipment,txt.equipmentDesc,true);
+      text('legacyEquipment',txt.equipment,txt.equipmentDesc,txt.equipmentExample,true);
       heading(txt.healthSection,'heart-pulse');
-      text('health',txt.health,txt.healthDesc,true);
+      text('health',txt.health,txt.healthDesc,txt.healthExample,true);
+      group.createEl('p',{cls:'fitness-profile-privacy',text:txt.healthPrivacy});
 
-      const controls=new Setting(form);
-      controls.settingEl.addClass('fitness-profile-actions');
-      controls.settingEl.prepend(message);
+      const cancel=actions.createEl('button',{text:txt.cancel,cls:'fitness-action',attr:{type:'button'}});
+      const save=actions.createEl('button',{text:txt.save,cls:'fitness-action fitness-primary',attr:{type:'button'}});
       let saving=false;
-      const setBusy=(busy:boolean)=>{
-        form.querySelectorAll<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement|HTMLButtonElement>('input,textarea,select,button').forEach(el=>{el.disabled=busy;});
+      const dirty=()=>JSON.stringify(draft)!==original||
+        (heightInput?.value??originalHeight)!==originalHeight||
+        !!heightInput?.validity.badInput||!!dateInput?.validity.badInput;
+      const updateButtons=()=>{
+        const changed=dirty();
+        save.disabled=saving||(!changed&&!needsMigration);
+        cancel.disabled=saving||!changed;
       };
-      controls.addButton(button=>button.setButtonText(txt.save).setCta().onClick(async()=>{
+      refreshActions=()=>{
         if(saving||current!==revision)return;
+        updateButtons();
+        message.setText(dirty()?txt.unsaved:'');
+      };
+      const setBusy=(busy:boolean)=>{
+        fields.querySelectorAll<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>('input,textarea,select').forEach(el=>{el.disabled=busy;});
+        updateButtons();
+      };
+      save.addEventListener('click',async()=>{
+        if(saving||current!==revision||save.disabled)return;
         try{
           if(dateInput?.validity.badInput)throw new Error('Invalid date');
           draft.birthDate=dateInput?.value??draft.birthDate;
@@ -135,24 +165,28 @@ async function mountProfileEditor(root:HTMLElement,tracker:FitnessTrackerPlugin,
         if(heightInput?.validity.badInput||(height!==''&&(!Number.isFinite(Number(height))||Number(height)<=0))){
           message.setText(txt.invalidHeight);return;
         }
-        draft.heightCm=height===''?null:Number(height);
-        saving=true;setBusy(true);
+        // Keep the draft's original height until save succeeds, so reverting the field
+        // after a failed save restores the correct dirty state.
+        const candidate={...copy(draft),heightCm:height===''?null:Number(height)};
+        saving=true;setBusy(true);message.setText(txt.saving);
         try{
-          await tracker.saveProfile(snapshot,copy(draft));
+          await tracker.saveProfile(snapshot,candidate);
           if(current===revision)await load(txt.saved);
         }catch{
-          if(current===revision){message.setText(txt.failed);setBusy(false);}
+          if(current===revision){saving=false;message.setText(txt.failed);setBusy(false);}
         }finally{saving=false;}
-      }));
-      controls.addButton(button=>button.setButtonText(txt.cancel).onClick(async()=>{
-        if(!saving&&current===revision)await load(txt.cancelled);
-      }));
+      });
+      cancel.addEventListener('click',()=>{
+        if(!saving&&current===revision&&!cancel.disabled)void load(txt.cancelled);
+      });
+      updateButtons();
     }catch{
       if(current===revision){
+        fields.empty();
+        actions.empty();
         message.setText(txt.failed);
-        const retry=new Setting(form);
-        retry.settingEl.addClass('fitness-profile-actions');
-        retry.addButton(button=>button.setButtonText(txt.cancel).onClick(()=>load()));
+        const retry=actions.createEl('button',{text:txt.retry,cls:'fitness-action',attr:{type:'button'}});
+        retry.addEventListener('click',()=>{void load();});
       }
     }
   };
