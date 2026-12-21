@@ -1,3 +1,4 @@
+import { styleSelect } from '../../views/components/styled-select';
 import type { SettingDefinitionItem } from 'obsidian';
 import type FitnessTrackerPlugin from '../../main';
 import type { UiLocale } from '../../locales';
@@ -75,8 +76,8 @@ async function mountPage(root:HTMLElement,tracker:FitnessTrackerPlugin,locale:Ui
   function chooseType(snapshot:EquipmentSnapshot,catalog:Catalog):void {
     revision++;reset();
     const card=surface(fields,txt.add,'dumbbell');
-    const category=field(card,txt.category).createEl('select',{cls:'fitness-select',attr:{'aria-label':txt.category}});
-    const typeInput=field(card,txt.type).createEl('select',{cls:'fitness-select',attr:{'aria-label':txt.type}});
+    const category=styleSelect(field(card,txt.category).createEl('select',{cls:'fitness-select',attr:{'aria-label':txt.category}}));
+    const typeInput=styleSelect(field(card,txt.type).createEl('select',{cls:'fitness-select',attr:{'aria-label':txt.type}}));
     let categoryId='',typeId='';
     category.createEl('option',{value:'',text:txt.choose});
     for(const entry of catalog.categories)category.createEl('option',{value:entry.id,text:displayLabel(entry.label,locale)});

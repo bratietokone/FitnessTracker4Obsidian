@@ -1,3 +1,4 @@
+import { styleSelect } from '../views/components/styled-select';
 import { Setting, type SettingDefinitionItem, type DropdownComponent } from 'obsidian';
 import type FitnessTrackerPlugin from '../main';
 import { ageOn, PROFILE_SEXES, TRAINING_LEVELS, type FitnessProfile, type ProfileSex, type TrainingLevel } from '../domain/profile';
@@ -77,7 +78,7 @@ async function mountProfileEditor(root:HTMLElement,tracker:FitnessTrackerPlugin,
       row(txt.sex,txt.sexDesc).addDropdown(input=>{
         for(const value of PROFILE_SEXES)input.addOption(value,sexLabels[value]);
         input.setValue(draft.sex).onChange(v=>{draft.sex=v as ProfileSex;refreshActions();});
-        input.selectEl.setAttribute('aria-label',txt.sex);
+        input.selectEl.setAttribute('aria-label',txt.sex);styleSelect(input.selectEl);
       });
       let heightInput:HTMLInputElement|undefined;
       const originalHeight=draft.heightCm===null?'':String(draft.heightCm);
@@ -112,7 +113,7 @@ async function mountProfileEditor(root:HTMLElement,tracker:FitnessTrackerPlugin,
       });
       row(txt.priority,txt.priorityDesc).addDropdown(input=>{
         priority=input;
-        input.selectEl.setAttribute('aria-label',txt.priority);
+        input.selectEl.setAttribute('aria-label',txt.priority);styleSelect(input.selectEl);
         input.onChange(value=>{draft.priorityGoal=value;refreshActions();});
         updatePriority();
       });
@@ -123,7 +124,7 @@ async function mountProfileEditor(root:HTMLElement,tracker:FitnessTrackerPlugin,
       row(txt.level,txt.levelDesc).addDropdown(input=>{
         for(const level of TRAINING_LEVELS)input.addOption(level,levelLabels[level]);
         input.setValue(draft.trainingLevel).onChange(v=>{draft.trainingLevel=v as TrainingLevel;refreshActions();});
-        input.selectEl.setAttribute('aria-label',txt.level);
+        input.selectEl.setAttribute('aria-label',txt.level);styleSelect(input.selectEl);
       });
       text('experience',txt.experience,txt.experienceDesc,txt.experienceExample,true);
       heading(txt.organization,'calendar');

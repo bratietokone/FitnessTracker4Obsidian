@@ -55,7 +55,12 @@ describe('Fitness Tracker in real Obsidian (isolated test data)', () => {
       const dayIcons=tiles().every(b=>Boolean(b.querySelector('.fitness-day-icon svg')));
       const programSelect=root().querySelector('.fitness-training-selector > select');
       const programSelectorStyle=getComputedStyle(programSelect);
-      const integratedSelector=programSelectorStyle.borderTopWidth==='0px'&&programSelectorStyle.boxShadow==='none'&&Boolean(programSelect.getAttribute('aria-label'))&&Boolean(root().querySelector('.fitness-cycle-length')?.textContent.includes('2'));
+      const oldProgram=programSelect.value;
+      programSelect.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));
+      const programPopup=document.querySelector('.fitness-select-popup');
+      const programPopupOpened=programSelect.classList.contains('fitness-styled-select')&&!!programPopup&&programPopup.getAttribute('role')==='listbox';
+      programPopup?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+      const integratedSelector=programPopupOpened&&!document.querySelector('.fitness-select-popup')&&programSelect.value===oldProgram&&programSelectorStyle.borderTopWidth==='0px'&&programSelectorStyle.boxShadow==='none'&&Boolean(programSelect.getAttribute('aria-label'))&&Boolean(root().querySelector('.fitness-cycle-length')?.textContent.includes('2'));
       const unrecorded=root().querySelector('.fitness-result-status')?.textContent.trim()==='Not recorded';
       const requiredOpen=root().querySelector('.fitness-required')?.open===true;
       const exerciseRows=Boolean(root().querySelector('.fitness-exercise-link .fitness-exercise-name'))&&Boolean(root().querySelector('.fitness-exercise-link .fitness-muted'))&&Boolean(root().querySelector('.fitness-exercise-link .fitness-exercise-info svg'))&&!root().querySelector('.fitness-exercise-link-icon')&&!root().querySelector('.fitness-block-inner .fitness-hint');
@@ -926,8 +931,14 @@ describe('Fitness Tracker in real Obsidian (isolated test data)', () => {
         const policy=inputRows().map(row=>row.querySelector('select')).find(select=>select&&[...select.options].some(option=>option.value==='update')&&[...select.options].some(option=>option.value==='create'));
         if(!policy)throw Error('General controls not rendered');
         const nextPolicy=previousPolicy==='create'?'update':'create';
-        change(policy,nextPolicy);
-        await waitUntil({message:'Declarative dropdown not saved',predicate:()=>plugin.settings.sameDayPolicy===nextPolicy});
+        if(!policy.classList.contains('fitness-styled-select'))throw Error('General dropdown not enhanced');
+        policy.dispatchEvent(new PointerEvent('pointerdown',{button:0,bubbles:true,cancelable:true}));
+        const policyPopup=document.querySelector('.fitness-select-popup');
+        const policyOption=[...policy.options].findIndex(option=>option.value===nextPolicy);
+        const policyRow=policyPopup?.querySelectorAll('[role="option"]')[policyOption];
+        if(!policyRow)throw Error('Styled general dropdown did not open');
+        policyRow.click();
+        await waitUntil({message:'Dropdown not saved',predicate:()=>plugin.settings.sameDayPolicy===nextPolicy&&!document.querySelector('.fitness-select-popup')});
         await back();
         const pages=[];
         if(hadProfile)throw Error('Profile test requires a fresh isolated vault');
@@ -938,7 +949,8 @@ describe('Fitness Tracker in real Obsidian (isolated test data)', () => {
         const action=label=>[...document.querySelectorAll('.fitness-profile-form button')].find(button=>button.textContent.trim()===label&&visible(button));
         await waitUntil({message:'Empty profile editor missing',predicate:()=>!!field('Name')});
         const emptyForm=field('Name').closest('.fitness-profile-form');
-        const initiallyClean=action('Save').disabled&&action('Cancel').disabled&&field('Priority goal').disabled&&!emptyForm.querySelector('.fitness-profile-notice');
+        const profileDropdowns=[...emptyForm.querySelectorAll('select')];
+        const initiallyClean=profileDropdowns.length>=3&&profileDropdowns.every(select=>select.classList.contains('fitness-styled-select'))&&action('Save').disabled&&action('Cancel').disabled&&field('Priority goal').disabled&&!emptyForm.querySelector('.fitness-profile-notice');
         change(field('Height (cm)'),'175');
         const heightDirty=!action('Save').disabled&&!action('Cancel').disabled;
         change(field('Height (cm)'),'');
@@ -1158,7 +1170,7 @@ describe('Fitness Tracker in real Obsidian (isolated test data)', () => {
         catalogClick('Remove: test unit');
         const restoredGroup=!!catalogControl('Unit dimension').querySelector('option[value="custom"]');
         catalogChange('Unit dimension','custom');catalogChange('Unit',customUnit.id);catalogClick('Add — Units');
-        const unitsGrouped=unitInitial&&massOnly&&resetUnit&&excludedAssigned&&restoredGroup;
+        const unitsGrouped=[...catalogRoot().querySelectorAll('select')].every(select=>select.classList.contains('fitness-styled-select'))&&unitInitial&&massOnly&&resetUnit&&excludedAssigned&&restoredGroup;
         // Exercise the real native settings viewport, not only an artificial form size.
         await waitUntil({message:'Catalog form did not fit the native settings viewport',predicate:()=>{
           const root=catalogRoot();
@@ -1191,7 +1203,19 @@ describe('Fitness Tracker in real Obsidian (isolated test data)', () => {
         catalogChange('Characteristic',customField.id);catalogChange('Equals','25');
         catalogClick('Save');await catalogSaved();
         const dependent=(await readCatalog()).fields.find(f=>f.label==='Dependent characteristic');
-        catalogClick('Back');catalogClick('Assign characteristics');catalogChange('Apply to','type:'+customType.id);
+        catalogClick('Back');catalogClick('Assign characteristics');
+        const target=catalogControl('Apply to');
+        target.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));
+        const targetPopup=document.querySelector('.fitness-select-popup');
+        if(!targetPopup)throw Error('Long catalog dropdown not opened');
+        const bounds=targetPopup.getBoundingClientRect();
+        const popupFits=bounds.left>=0&&bounds.top>=0&&bounds.right<=window.innerWidth+1&&bounds.bottom<=window.innerHeight+1&&
+          bounds.height<=301&&targetPopup.scrollHeight>targetPopup.clientHeight;
+        targetPopup.dispatchEvent(new KeyboardEvent('keydown',{key:'End',bubbles:true,cancelable:true}));
+        const popupScroll=targetPopup.scrollTop>0&&!!targetPopup.querySelector('.is-active');
+        targetPopup.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+        const popupEscape=target.value===''&&!document.querySelector('.fitness-select-popup')&&target.getAttribute('aria-expanded')==='false';
+        catalogChange('Apply to','type:'+customType.id);
         catalogClick('Edit');catalogChange('Characteristics',dependent.id);
         const dependencyPreview=catalogRoot().querySelector('.fitness-catalog-add-preview').textContent.includes('Custom measurement');
         catalogClick('Add — Characteristics');catalogClick('Save');await catalogSaved();
@@ -1244,7 +1268,7 @@ describe('Fitness Tracker in real Obsidian (isolated test data)', () => {
           !catalogRoot().querySelector('.fitness-catalog-issue details')?.open&&
           (await readCatalog()).fields.find(f=>f.id===customField.id).minimum===undefined;
         catalogClick('Cancel');catalogClick('Back');
-        const catalogChecks={menuInfo,sectionsInfo,catalogCancel,unitsGrouped,catalogScroll,additionalPicker,additionalSaved,assigned,dependencyPreview,dependencyBlocked,groupChoice,beltGroupSaved,beltFieldsVisible,unchangedDisabled,deletionBlocked,customVisible,customStored,incompatibleBlocked,stableId:stableField.id===customField.id};
+        const catalogChecks={menuInfo,sectionsInfo,popupFits,popupScroll,popupEscape,catalogCancel,unitsGrouped,catalogScroll,additionalPicker,additionalSaved,assigned,dependencyPreview,dependencyBlocked,groupChoice,beltGroupSaved,beltFieldsVisible,unchangedDisabled,deletionBlocked,customVisible,customStored,incompatibleBlocked,stableId:stableField.id===customField.id};
         if(!Object.values(catalogChecks).every(Boolean))throw Error('Catalog editor checks: '+JSON.stringify(catalogChecks));
         pages.push(true);
         await back();

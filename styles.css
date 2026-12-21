@@ -1484,3 +1484,30 @@
 .fitness-catalog-editor .fitness-catalog-nav-copy > span:first-child {
   font-size:var(--font-ui-small); font-weight:500; line-height:1.35;
 }
+
+/* One themed opened list for every Fitness Tracker single-select. */
+.fitness-styled-select.is-fitness-select-open {
+  outline:2px solid var(--interactive-accent); outline-offset:1px;
+}
+.fitness-select-popup {
+  position:fixed; z-index:var(--layer-menu, 1000);
+  inset:auto; margin:0; left:var(--fitness-popup-left,8px); top:var(--fitness-popup-top,8px);
+  width:var(--fitness-popup-width,180px); max-width:calc(100vw - 16px);
+  max-height:var(--fitness-popup-height,300px); overflow:auto; overscroll-behavior:contain;
+  box-sizing:border-box; padding:4px; border:1px solid var(--background-modifier-border);
+  border-radius:9px; background:var(--background-primary); color:var(--text-normal);
+  font-family:var(--font-interface); font-size:var(--font-ui-small); line-height:1.35;
+  box-shadow:0 6px 20px rgb(0 0 0 / 22%); outline:none;
+}
+.fitness-select-popup:not(.is-positioned) { visibility:hidden; }
+.fitness-select-option {
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+  min-height:32px; padding:7px 9px; border-radius:6px; cursor:pointer;
+}
+.fitness-select-option-label { min-width:0; flex:1; overflow-wrap:anywhere; }
+.fitness-select-option-mark { flex:none; width:15px; color:var(--text-accent); text-align:center; }
+.fitness-select-option.is-active { background:var(--background-modifier-hover); }
+.fitness-select-option[aria-selected="true"] { color:var(--text-accent); font-weight:500; }
+.fitness-select-option[aria-disabled="true"] { color:var(--text-faint); cursor:default; }
+.fitness-select-group { color:var(--text-muted); font-size:var(--font-ui-smaller); padding:7px 9px 3px; }
+.is-mobile .fitness-select-option { min-height:44px; font-size:max(16px,1rem); }

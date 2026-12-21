@@ -1,4 +1,5 @@
 import { Notice, setIcon } from 'obsidian';
+import { styleSelect } from './styled-select';
 
 export function button(parent: HTMLElement, label: string, onClick: () => void | Promise<void>, className = ''): HTMLButtonElement {
   const b = parent.createEl('button',{text:label,cls:'fitness-btn '+className});
@@ -24,7 +25,7 @@ export function choose(parent: HTMLElement, items: {value:string;label:string}[]
   for(const item of items) select.createEl('option',{value:item.value,text:item.label});
   select.value=value;
   select.addEventListener('change',()=>changed(select.value));
-  return select;
+  return styleSelect(select);
 }
 export function section(parent: HTMLElement,title:string): HTMLElement {
   const section=parent.createDiv({cls:'fitness-panel'});

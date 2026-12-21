@@ -1,4 +1,5 @@
 import type { CatalogText } from '../../../locales/equipment-catalog';
+import { styleSelect } from '../../../views/components/styled-select';
 import { decorativeIcon } from '../../../views/components/controls';
 export interface Choice {id:string;name:string;group?:string}
 interface PickerChoice extends Choice {ids:readonly string[];detail?:string}
@@ -20,7 +21,7 @@ export function catalogInput(parent:HTMLElement,label:string,value:string,change
 export function catalogSelect(parent:HTMLElement,label:string,choices:readonly Choice[],value:string,changed:(value:string)=>void):HTMLSelectElement {
   const field=holder(parent,label),input=field.createEl('select',{cls:'fitness-select',attr:{'aria-label':label}});
   setOptions(input,choices,value);
-  input.addEventListener('change',()=>changed(input.value));return input;
+  input.addEventListener('change',()=>changed(input.value));return styleSelect(input);
 }
 function setOptions(input:HTMLSelectElement,choices:readonly Choice[],value:string):void {
   input.empty();
@@ -54,7 +55,7 @@ export function mountPicker(parent:HTMLElement,label:string,names:ReadonlyMap<st
   const controls=root.createDiv({cls:'fitness-catalog-inline'+(groups?' fitness-catalog-unit-controls':'')});
   const groupSelect=groups?catalogSelect(controls,txt.dimension,[],'',()=>filterChoices()):undefined;
   const select=groups?catalogSelect(controls,txt.unit,[],'',()=>updatePreview()):
-    controls.createEl('select',{cls:'fitness-select',attr:{'aria-label':label}});
+    styleSelect(controls.createEl('select',{cls:'fitness-select',attr:{'aria-label':label}}));
   let available:PickerChoice[]=[];
   const add=catalogButton(controls,txt.add+' — '+label,()=>{
     const choice=available.find(choice=>choice.id===select.value);
