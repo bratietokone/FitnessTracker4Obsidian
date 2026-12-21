@@ -1,11 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, inject } from 'vitest';
 import { evalInObsidian } from 'obsidian-integration-testing';
 import { getTemporaryVault } from 'obsidian-integration-testing/vitest-global-setup-plugin';
 import { withOwnedDownloads, readExportedZip } from './owned-downloads.mjs';
 
-describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
+describe('Fitness Tracker in real Obsidian (isolated test data)', () => {
   const vault = getTemporaryVault();
-  const run = (callback, input = {}) => evalInObsidian({vaultPath: vault.path, callback, input});
+  const fixtureRoot = process.env.FITNESS_E2E_VAULT ? inject('fitnessFixturePrefix') : '';
+  if (process.env.FITNESS_E2E_VAULT && !/^Fitness-E2E-[a-zA-Z0-9]+\/$/.test(fixtureRoot))
+    throw Error('Permanent fixture directory missing');
+  const run = (callback, input = {}) => evalInObsidian({vaultPath: vault.path, callback, input:{...input,fixtureRoot}});
 
   it('loads the plugin and registers its command', async () => {
     const {version,...status} = await run(({app,obsidianModule}) => ({
@@ -21,13 +24,13 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
   });
 
   it('creates a sample program, selects the scheduled day and records a workout', async () => {
-    const result = await run(async ({app, lib:{waitUntil}}) => {
+    const result = await run(async ({app, lib:{waitUntil},fixtureRoot}) => {
       const plugin=app.plugins.plugins['fitness-tracker'];
       if(!plugin) throw new Error('Fitness Tracker is not enabled');
-      // These paths are synthetic and belong only to the harness-owned temporary vault.
+      // These paths are synthetic and belong only to the isolated fixture namespace.
       Object.assign(plugin.settings, {
-        language:'en', programsFolder:'E2E/programs', resultsFolder:'E2E/results',
-        exercisesFolder:'E2E/exercises', activeProgramId:'', programCycleStartDates:{},
+        language:'en', programsFolder:fixtureRoot+'E2E/programs', resultsFolder:fixtureRoot+'E2E/results',
+        exercisesFolder:fixtureRoot+'E2E/exercises', activeProgramId:'', programCycleStartDates:{},
         sameDayPolicy:'update'
       });
       await plugin.saveSettings();
@@ -77,7 +80,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       await waitUntil({message:'Manual choice not applied',predicate:()=>selected()?.querySelector('.fitness-day-index')?.textContent==='1' && Boolean(byText('All done'))});
       const manual=selected().querySelector('.fitness-day-index').textContent;
       byText('All done').click();
-      const results=()=>app.vault.getMarkdownFiles().filter(f=>f.path.startsWith('E2E/results/'));
+      const results=()=>app.vault.getMarkdownFiles().filter(f=>f.path.startsWith(fixtureRoot+'E2E/results/'));
       await waitUntil({message:'Result not saved',predicate:()=>results().length===1 && Boolean(root().querySelector('.fitness-result-button.fitness-done'))});
       const completeButton=root().querySelector('.fitness-result-button.fitness-done');
       const otherButton=root().querySelectorAll('.fitness-result-button')[1];
@@ -131,10 +134,10 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
   });
 
   it('preserves a recorded plan and notes after program edits and creates a separate new session', async () => {
-    const result=await run(async ({app,lib:{waitUntil}})=>{
+    const result=await run(async ({app,lib:{waitUntil},fixtureRoot})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];
-      const dirs={programsFolder:'E2E-history/programs',resultsFolder:'E2E-history/results',exercisesFolder:'E2E-history/exercises'};
-      for(const path of ['E2E-history',dirs.programsFolder,dirs.resultsFolder]) await app.vault.createFolder(path);
+      const dirs={programsFolder:fixtureRoot+'E2E-history/programs',resultsFolder:fixtureRoot+'E2E-history/results',exercisesFolder:fixtureRoot+'E2E-history/exercises'};
+      for(const path of [fixtureRoot+'E2E-history',dirs.programsFolder,dirs.resultsFolder]) await app.vault.createFolder(path);
       const oldWorkout={id:'day-1',title:'Original workout',blocks:[{id:'main',title:'Main',required:true,exercises:[{id:'push',name:'Push-ups',sets:2,reps:'5'}]}]};
       const newWorkout=JSON.parse(JSON.stringify(oldWorkout));
       newWorkout.title='Revised workout';
@@ -185,7 +188,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
   });
 
   it('blocks invalid persisted storage paths and rejects files moved outside their configured folder', async () => {
-    const result=await run(async ({app,lib:{waitUntil}})=>{
+    const result=await run(async ({app,lib:{waitUntil},fixtureRoot})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];
       const saved={programsFolder:plugin.settings.programsFolder,resultsFolder:plugin.settings.resultsFolder,exercisesFolder:plugin.settings.exercisesFolder};
       await plugin.openFitnessView();
@@ -206,7 +209,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         Object.assign(plugin.settings,saved);
         await plugin.saveSettings();
         await view.refresh();
-        const fixture=await app.vault.create('E2E-unrelated-note.md','Unrelated fixture');
+        const fixture=await app.vault.create(fixtureRoot+'E2E-unrelated-note.md','Unrelated fixture');
         const blockedFile=await rejected(()=>view.repo.assertFileInFolder(fixture,'resultsFolder'));
         const blockedWrite=await rejected(()=>view.repo.saveResult({id:'fixture'},fixture));
         const intact=await app.vault.read(fixture)==='Unrelated fixture';
@@ -221,10 +224,10 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
   });
 
   it('edits and archives a program without changing saved results, and protects the active program from deletion', async () => {
-    const result=await run(async ({app,lib:{waitUntil}})=>{
+    const result=await run(async ({app,lib:{waitUntil},fixtureRoot})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];
-      const dirs={programsFolder:'E2E-editor/programs',resultsFolder:'E2E-editor/results',exercisesFolder:'E2E-editor/exercises'};
-      for(const path of ['E2E-editor',dirs.programsFolder,dirs.resultsFolder]) await app.vault.createFolder(path);
+      const dirs={programsFolder:fixtureRoot+'E2E-editor/programs',resultsFolder:fixtureRoot+'E2E-editor/results',exercisesFolder:fixtureRoot+'E2E-editor/exercises'};
+      for(const path of [fixtureRoot+'E2E-editor',dirs.programsFolder,dirs.resultsFolder]) await app.vault.createFolder(path);
       const workout={id:'day-1',title:'Original day',kind:'recovery',blocks:[]};
       const make=(id,title)=>({format:'fitness-plan',schemaVersion:1,id,version:1,title,days:[workout]});
       const original=make('editor-original','Editor original');
@@ -296,9 +299,9 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
   });
 
   it('reviews AI Markdown before importing and never writes an unconfirmed draft', async () => {
-    const result=await run(async ({app,lib:{waitUntil}})=>{
+    const result=await run(async ({app,lib:{waitUntil},fixtureRoot})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];
-      const dirs={programsFolder:'E2E-import/programs',resultsFolder:'E2E-import/results',exercisesFolder:'E2E-import/exercises',reportsFolder:'E2E-import/reports'};
+      const dirs={programsFolder:fixtureRoot+'E2E-import/programs',resultsFolder:fixtureRoot+'E2E-import/results',exercisesFolder:fixtureRoot+'E2E-import/exercises',reportsFolder:fixtureRoot+'E2E-import/reports'};
       Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:'',programCycleStartDates:{}});
       await plugin.saveSettings();
       await plugin.openFitnessView();
@@ -366,9 +369,9 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
 
 
   it('saves an explicitly confirmed AI report and opens the resulting Markdown note', async () => {
-    const result=await run(async ({app,lib:{waitUntil}})=>{
+    const result=await run(async ({app,lib:{waitUntil},fixtureRoot})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];
-      const dirs={programsFolder:'E2E-reports/programs',resultsFolder:'E2E-reports/results',exercisesFolder:'E2E-reports/exercises',reportsFolder:'E2E-reports/reports'};
+      const dirs={programsFolder:fixtureRoot+'E2E-reports/programs',resultsFolder:fixtureRoot+'E2E-reports/results',exercisesFolder:fixtureRoot+'E2E-reports/exercises',reportsFolder:fixtureRoot+'E2E-reports/reports'};
       Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:'',programCycleStartDates:{}});
       await plugin.saveSettings();
       await plugin.openFitnessView();
@@ -428,9 +431,9 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
 
 
   it('reviews a real PNG and animated GIF from ZIP, cancels and imports deduplicated local images',async()=>{
-    const result=await run(async ({app,lib:{waitUntil}})=>{
+    const result=await run(async ({app,lib:{waitUntil},fixtureRoot})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];
-      const dirs={programsFolder:'E2E-media/programs',resultsFolder:'E2E-media/results',exercisesFolder:'E2E-media/exercises',reportsFolder:'E2E-media/reports'};
+      const dirs={programsFolder:fixtureRoot+'E2E-media/programs',resultsFolder:fixtureRoot+'E2E-media/results',exercisesFolder:fixtureRoot+'E2E-media/exercises',reportsFolder:fixtureRoot+'E2E-media/reports'};
       Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:'',programCycleStartDates:{}});
       await plugin.saveSettings();await plugin.openFitnessView();
       const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0].view;await view.refresh();
@@ -589,11 +592,11 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
 
   it('downloads actual AI ZIPs locally and consumes health consent once', async () => {
     await withOwnedDownloads(async download=>{
-      await run(async ({app,lib:{waitUntil}})=>{
+      await run(async ({app,lib:{waitUntil},fixtureRoot})=>{
         const plugin=app.plugins.plugins['fitness-tracker'];
         Object.assign(plugin.settings,{
-          language:'en',programsFolder:'E2E-export/programs',resultsFolder:'E2E-export/results',
-          exercisesFolder:'E2E-export/exercises',activeProgramId:'',programCycleStartDates:{},
+          language:'en',programsFolder:fixtureRoot+'E2E-export/programs',resultsFolder:fixtureRoot+'E2E-export/results',
+          exercisesFolder:fixtureRoot+'E2E-export/exercises',activeProgramId:'',programCycleStartDates:{},
           aiContext:{goal:'SYNTHETIC_E2E_GOAL',experience:'',equipment:'',schedule:'',preferences:'',health:'SYNTHETIC_E2E_HEALTH'}
         });
         await plugin.saveSettings();
@@ -715,7 +718,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
   it('exports opted-in exercise images in actual downloaded ZIPs without modifying the vault',async()=>{
     const png64='iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAEElEQVR4nGP8zwAFTDAGAwATKQED8NgHhAAAAABJRU5ErkJggg==';
     const gif64='R0lGODlhAwACAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAAwACAAAIBgABCBwYEAAh+QQBCgABACwAAAAAAwACAIEAAP8AAAAAAAAAAAAIBgABCBwYEAA7';
-    const base='E2E-media-export';
+    const base=fixtureRoot+'E2E-media-export';
     const markdown=[
       '---','type: fitness-exercise','schema_version: 1','exercise_id: export-media',
       'title: Export fixture','image: "[['+base+'/exercises/attachments/cover.png]]"','---','',
@@ -839,7 +842,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
   },90000);
 
   it('navigates native settings pages and preserves validation and persistence', async () => {
-    const result=await run(async ({app,lib:{waitUntil}})=>{
+    const result=await run(async ({app,lib:{waitUntil},fixtureRoot})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];
       plugin.settings.language='en';
       await plugin.saveSettings();
@@ -996,7 +999,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         const profileChecks={initiallyClean,heightDirty,revertedHeight,layoutOk,descriptions,migratedDraft,dirtyActions,cancelled,persisted,cleanAfterSave,priorityCleared,cleanAfterCancel};
         const profileOk=Object.values(profileChecks).every(Boolean);
         if(!profileOk)throw Error('Profile editor checks: '+JSON.stringify(profileChecks));
-        plugin.settings.equipmentFolder='E2E-settings/equipment';
+        plugin.settings.equipmentFolder=fixtureRoot+'E2E-settings/equipment';
         const equipmentPath=plugin.settings.equipmentFolder+'/inventory.md';
         await open('Equipment');
         const equipmentRoot=()=>[...document.querySelectorAll('.fitness-equipment-editor')].find(visible);
@@ -1169,10 +1172,10 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         if(!folder)throw Error('Storage folder input not rendered');
         change(folder,'../outside');
         const rejected=plugin.settings.resultsFolder===before;
-        change(folder,'E2E-settings/results');
-        await waitUntil({message:'Valid path not saved',predicate:()=>plugin.settings.resultsFolder==='E2E-settings/results'});
+        change(folder,fixtureRoot+'E2E-settings/results');
+        await waitUntil({message:'Valid path not saved',predicate:()=>plugin.settings.resultsFolder===(fixtureRoot+'E2E-settings/results')});
         let data;
-        await waitUntil({message:'Settings persistence not yet reflected',predicate:async()=>{data=await plugin.loadData();return data&&data.resultsFolder==='E2E-settings/results'&&data.sameDayPolicy===nextPolicy;}});
+        await waitUntil({message:'Settings persistence not yet reflected',predicate:async()=>{data=await plugin.loadData();return data&&data.resultsFolder===(fixtureRoot+'E2E-settings/results')&&data.sameDayPolicy===nextPolicy;}});
         await back();
         return {separated,pages,profileOk,rejected,path:data.resultsFolder,policy:data.sameDayPolicy,expectedPolicy:nextPolicy};
       }finally{
@@ -1189,15 +1192,15 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
     expect(result.pages).toEqual([true,true,true]);
     expect(result.profileOk).toBe(true);
     expect(result.rejected).toBe(true);
-    expect(result.path).toBe('E2E-settings/results');
+    expect(result.path).toBe(fixtureRoot+'E2E-settings/results');
     expect(result.policy).toBe(result.expectedPolicy);
   },120000);
 
   it('renders the secondary pages without horizontal overflow and preserves recorded outcome counts', async () => {
-    const result=await run(async ({app,lib:{waitUntil}})=>{
+    const result=await run(async ({app,lib:{waitUntil},fixtureRoot})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];
-      const dirs={programsFolder:'E2E-layout/programs',resultsFolder:'E2E-layout/results',exercisesFolder:'E2E-layout/exercises'};
-      for(const path of ['E2E-layout',dirs.programsFolder,dirs.resultsFolder])await app.vault.createFolder(path);
+      const dirs={programsFolder:fixtureRoot+'E2E-layout/programs',resultsFolder:fixtureRoot+'E2E-layout/results',exercisesFolder:fixtureRoot+'E2E-layout/exercises'};
+      for(const path of [fixtureRoot+'E2E-layout',dirs.programsFolder,dirs.resultsFolder])await app.vault.createFolder(path);
       const workout={id:'day-1',title:'Long workout title for the narrow pane',blocks:[{id:'main',title:'Main',required:true,exercises:[{id:'push',name:'Push-ups',sets:2,reps:'5'}]}]};
       const program={format:'fitness-plan',schemaVersion:1,id:'layout-program',version:1,title:'Long program title for narrow pane verification',days:[workout]};
       const fence=String.fromCharCode(96).repeat(3);
@@ -1440,10 +1443,10 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
   });
 
   it('filters the entire journal and mounts at most the selected page of records', async () => {
-    const result=await run(async ({app,lib:{waitUntil}})=>{
+    const result=await run(async ({app,lib:{waitUntil},fixtureRoot})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];
-      const dirs={programsFolder:'E2E-journal/programs',resultsFolder:'E2E-journal/results',exercisesFolder:'E2E-journal/exercises'};
-      for(const path of ['E2E-journal',dirs.programsFolder,dirs.resultsFolder])await app.vault.createFolder(path);
+      const dirs={programsFolder:fixtureRoot+'E2E-journal/programs',resultsFolder:fixtureRoot+'E2E-journal/results',exercisesFolder:fixtureRoot+'E2E-journal/exercises'};
+      for(const path of [fixtureRoot+'E2E-journal',dirs.programsFolder,dirs.resultsFolder])await app.vault.createFolder(path);
       const workout={id:'day-1',title:'Regular workout',blocks:[{id:'main',title:'Main',required:true,exercises:[{id:'push',name:'Push-ups',sets:2,reps:'5'}]}]};
       const rare={...workout,id:'day-2',title:'Rare older workout'};
       const program={format:'fitness-plan',schemaVersion:1,id:'journal-program',version:1,title:'Journal program',days:[workout,rare]};
@@ -1538,10 +1541,10 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
   });
 
   it('browses the exercise library and shares the renamed card with training', async () => {
-    const result=await run(async ({app,lib:{waitUntil}})=>{
+    const result=await run(async ({app,lib:{waitUntil},fixtureRoot})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];
-      const dirs={programsFolder:'E2E-library/programs',resultsFolder:'E2E-library/results',exercisesFolder:'E2E-library/exercises'};
-      for(const path of ['E2E-library',dirs.programsFolder,dirs.resultsFolder,dirs.exercisesFolder,dirs.exercisesFolder+'/nested'])await app.vault.createFolder(path);
+      const dirs={programsFolder:fixtureRoot+'E2E-library/programs',resultsFolder:fixtureRoot+'E2E-library/results',exercisesFolder:fixtureRoot+'E2E-library/exercises'};
+      for(const path of [fixtureRoot+'E2E-library',dirs.programsFolder,dirs.resultsFolder,dirs.exercisesFolder,dirs.exercisesFolder+'/nested'])await app.vault.createFolder(path);
       const imagePath=dirs.exercisesFolder+'/demo.png';
       await app.vault.createBinary(imagePath,Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0U8AAAAASUVORK5CYII='),c=>c.charCodeAt(0)).buffer);
       const cardPath=dirs.exercisesFolder+'/nested/renamed.md';
@@ -1622,10 +1625,10 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
   });
 
   it('creates, edits and removes an unused exercise without losing user properties',async()=>{
-    const result=await run(async ({app,lib:{waitUntil}})=>{
+    const result=await run(async ({app,lib:{waitUntil},fixtureRoot})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];
-      const dirs={programsFolder:'E2E-exercise-edit/programs',resultsFolder:'E2E-exercise-edit/results',exercisesFolder:'E2E-exercise-edit/exercises'};
-      for(const path of ['E2E-exercise-edit',dirs.programsFolder,dirs.resultsFolder,dirs.exercisesFolder])await app.vault.createFolder(path);
+      const dirs={programsFolder:fixtureRoot+'E2E-exercise-edit/programs',resultsFolder:fixtureRoot+'E2E-exercise-edit/results',exercisesFolder:fixtureRoot+'E2E-exercise-edit/exercises'};
+      for(const path of [fixtureRoot+'E2E-exercise-edit',dirs.programsFolder,dirs.resultsFolder,dirs.exercisesFolder])await app.vault.createFolder(path);
       Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:'',libraryPageSize:25});
       await plugin.saveSettings();await plugin.openFitnessView();
       const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0].view;
@@ -1734,14 +1737,14 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
   });
 
   it('inserts existing and staged images into exercise descriptions and writes only on save',async()=>{
-    const result=await run(async ({app,lib:{waitUntil}})=>{
+    const result=await run(async ({app,lib:{waitUntil},fixtureRoot})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];
-      const dirs={programsFolder:'E2E-inline/programs',resultsFolder:'E2E-inline/results',exercisesFolder:'E2E-inline/exercises'};
-      for(const path of ['E2E-inline',dirs.programsFolder,dirs.resultsFolder,dirs.exercisesFolder,'E2E-inline/shared'])await app.vault.createFolder(path);
+      const dirs={programsFolder:fixtureRoot+'E2E-inline/programs',resultsFolder:fixtureRoot+'E2E-inline/results',exercisesFolder:fixtureRoot+'E2E-inline/exercises'};
+      for(const path of [fixtureRoot+'E2E-inline',dirs.programsFolder,dirs.resultsFolder,dirs.exercisesFolder,fixtureRoot+'E2E-inline/shared'])await app.vault.createFolder(path);
       const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
       const png=bytes('iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAEElEQVR4nGP8zwAFTDAGAwATKQED8NgHhAAAAABJRU5ErkJggg==');
       const gif=bytes('R0lGODlhAwACAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAAwACAAAIBgABCBwYEAAh+QQBCgABACwAAAAAAwACAIEAAP8AAAAAAAAAAAAIBgABCBwYEAA7');
-      const shared=await app.vault.createBinary('E2E-inline/shared/local.png',png.buffer);
+      const shared=await app.vault.createBinary(fixtureRoot+'E2E-inline/shared/local.png',png.buffer);
       Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:'',libraryPageSize:25});
       await plugin.saveSettings();await plugin.openFitnessView();
       const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0].view;
@@ -1889,10 +1892,10 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
   },60000);
 
   it('links shared library exercises to programs and snapshots current titles without rewriting history',async()=>{
-    const result=await run(async ({app,lib:{waitUntil}})=>{
+    const result=await run(async ({app,lib:{waitUntil},fixtureRoot})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];
-      const dirs={programsFolder:'E2E-linked/programs',resultsFolder:'E2E-linked/results',exercisesFolder:'E2E-linked/exercises'};
-      for(const path of ['E2E-linked',dirs.programsFolder,dirs.resultsFolder,dirs.exercisesFolder])await app.vault.createFolder(path);
+      const dirs={programsFolder:fixtureRoot+'E2E-linked/programs',resultsFolder:fixtureRoot+'E2E-linked/results',exercisesFolder:fixtureRoot+'E2E-linked/exercises'};
+      for(const path of [fixtureRoot+'E2E-linked',dirs.programsFolder,dirs.resultsFolder,dirs.exercisesFolder])await app.vault.createFolder(path);
       const card=await app.vault.create(dirs.exercisesFolder+'/renamed.md','---\ntype: fitness-exercise\nexercise_id: shared-link\ntitle: Shared exercise\naliases: [Rare shared]\n---\n\nTechnique.\n');
       const workout={id:'day-1',title:'Day',blocks:[{id:'main',title:'Main',required:true,exercises:[{id:'legacy',name:'Legacy exercise',sets:2,reps:'5'}]}]};
       const p={format:'fitness-plan',schemaVersion:1,id:'linked-program',version:1,title:'Linked program',days:[workout,{id:'day-2',title:'Rest',kind:'recovery',blocks:[]}]};
@@ -2078,10 +2081,10 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
   });
 
   it('reorders days, blocks and exercises through native menus without changing identities or history',async()=>{
-    const result=await run(async ({app,lib:{waitUntil}})=>{
+    const result=await run(async ({app,lib:{waitUntil},fixtureRoot})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];
-      const dirs={programsFolder:'E2E-order/programs',resultsFolder:'E2E-order/results',exercisesFolder:'E2E-order/exercises'};
-      for(const path of ['E2E-order',dirs.programsFolder,dirs.resultsFolder,dirs.exercisesFolder])await app.vault.createFolder(path);
+      const dirs={programsFolder:fixtureRoot+'E2E-order/programs',resultsFolder:fixtureRoot+'E2E-order/results',exercisesFolder:fixtureRoot+'E2E-order/exercises'};
+      for(const path of [fixtureRoot+'E2E-order',dirs.programsFolder,dirs.resultsFolder,dirs.exercisesFolder])await app.vault.createFolder(path);
       const main={id:'main',title:'Strength',required:true,exercises:[{id:'one',name:'First',sets:2,reps:'8'},{id:'two',name:'Second',durationMinutes:5}]};
       const optional={id:'optional',title:'Mobility',required:false,exercises:[{id:'three',name:'Third'}]};
       const day={id:'day-a',title:'Alpha',blocks:[main,optional]};

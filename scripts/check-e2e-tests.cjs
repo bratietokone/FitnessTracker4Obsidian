@@ -28,4 +28,8 @@ for (const name of names) {
 
   execFileSync(process.execPath, ['--check', fullPath], { stdio: 'inherit' });
 }
+for (const name of ['permanent-workspace.mjs','verify-target.mjs'])
+  execFileSync(process.execPath,['--check',path.join(dir,name)],{stdio:'inherit'});
+for (const name of ['test-workspace.cjs','workspace/files.cjs','workspace/session.cjs'])
+  execFileSync(process.execPath,['--check',path.join(root,'scripts',name)],{stdio:'inherit'});
 console.log('E2E clipboard safety check and syntax verified for ' + names.length + ' ordinary suites.');
