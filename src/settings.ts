@@ -6,6 +6,7 @@ import { EMPTY_AI_CONTEXT, type AiContext } from './domain/types';
 import { generalSettings } from './settings/general';
 import { profileSettings } from './settings/profile';
 import { storageSettings } from './settings/storage';
+import { equipmentSettings } from './settings/equipment/page';
 import { DEFAULT_EQUIPMENT_FOLDER } from './storage/equipment';
 
 export interface TrackerSettings {
@@ -51,7 +52,7 @@ export class TrackerSettingTab extends PluginSettingTab {
       {type:'page',name:label('sectionProfile'),desc:label('sectionProfileDesc'),
         items:profileSettings(this.tracker,locale)},
       {type:'page',name:label('sectionEquipment'),desc:label('sectionEquipmentDesc'),
-        items:[{name:label('sectionPending'),desc:label('sectionEquipmentPending')}]},
+        items:equipmentSettings(this.tracker,locale)},
       {type:'page',name:label('sectionAi'),desc:label('sectionAiDesc'),
         items:[{name:label('sectionPending'),desc:label('sectionAiPending')}]},
       {type:'page',name:label('sectionStorage'),desc:label('sectionStorageDesc'),

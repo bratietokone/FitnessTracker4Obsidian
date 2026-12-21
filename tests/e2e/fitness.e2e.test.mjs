@@ -845,6 +845,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       await plugin.saveSettings();
       const before=plugin.settings.resultsFolder;
       const previousPolicy=plugin.settings.sameDayPolicy;
+      const previousEquipmentFolder=plugin.settings.equipmentFolder;
       const previousContext=plugin.settings.aiContext,previousMigrated=plugin.settings.profileMigrated;
       const profilePath='Fitness/profile/profile.md';
       const hadProfile=!!app.vault.getAbstractFileByPath(profilePath);
@@ -995,12 +996,116 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         const profileChecks={initiallyClean,heightDirty,revertedHeight,layoutOk,descriptions,migratedDraft,dirtyActions,cancelled,persisted,cleanAfterSave,priorityCleared,cleanAfterCancel};
         const profileOk=Object.values(profileChecks).every(Boolean);
         if(!profileOk)throw Error('Profile editor checks: '+JSON.stringify(profileChecks));
-        for(const name of ['Equipment','AI settings']){
-          await open(name);
-          await waitUntil({message:'Page missing: '+name,predicate:()=>!!named('Planned section')});
-          pages.push(named('Planned section').querySelector('.setting-item-description')?.textContent.trim().length>0);
-          await back();
-        }
+        plugin.settings.equipmentFolder='E2E-settings/equipment';
+        const equipmentPath=plugin.settings.equipmentFolder+'/inventory.md';
+        await open('Equipment');
+        const equipmentRoot=()=>[...document.querySelectorAll('.fitness-equipment-editor')].find(visible);
+        const equipmentAction=text=>[...(equipmentRoot()?.querySelectorAll('button')??[])].find(b=>b.textContent.trim()===text&&visible(b));
+        const equipmentField=id=>equipmentRoot().querySelector('[data-field-id="'+id+'"]');
+        const chooseEquipment=async(category,type)=>{
+          equipmentAction('Add equipment').click();
+          change(equipmentRoot().querySelector('select[aria-label="Category"]'),category);
+          change(equipmentRoot().querySelector('select[aria-label="Equipment type"]'),type);
+          equipmentAction('Continue').click();
+          await waitUntil({message:'Equipment characteristics missing',predicate:()=>!!equipmentField('quantity')});
+        };
+        await waitUntil({message:'Equipment page missing',predicate:()=>!!equipmentAction('Add equipment')});
+        await chooseEquipment('free-weights','dumbbell');
+        const cleanEquipment=equipmentRoot().querySelector('input[aria-label="Name"]').value==='Dumbbells'&&
+          equipmentField('quantity').querySelector('input').value===''&&equipmentField('unit-weight').hidden;
+        change(equipmentField('quantity').querySelector('input'),'2');
+        equipmentAction('Cancel').click();
+        const equipmentCancelled=!app.vault.getAbstractFileByPath(equipmentPath);
+        await chooseEquipment('free-weights','dumbbell');
+        change(equipmentField('quantity').querySelector('input'),'2');
+        change(equipmentField('weight-mode').querySelector('select'),'set');
+        const stock=equipmentField('weight-stock');
+        const stockInputs=stock.querySelectorAll('input');
+        change(stockInputs[0],'5,5');change(stockInputs[1],'2');
+        const unitRequired=equipmentAction('Save').disabled;
+        change(stock.querySelector('select'),'kg');
+        const stockReady=!equipmentAction('Save').disabled&&!stock.hidden;
+        change(stockInputs[1],'1');
+        const stockMismatch=equipmentAction('Save').disabled;
+        change(stockInputs[1],'2');
+        change(equipmentField('weight-mode').querySelector('select'),'fixed');
+        const stockHidden=stock.hidden;
+        const fixed=equipmentField('unit-weight');
+        change(fixed.querySelector('input'),'7.5');change(fixed.querySelector('select'),'kg');
+        change(equipmentField('weight-mode').querySelector('select'),'set');
+        const preserved=stockInputs[0].value==='5,5'&&stockInputs[1].value==='2'&&fixed.hidden;
+        equipmentAction('Save').click();
+        await waitUntil({message:'Equipment was not saved',predicate:()=>!!equipmentAction('Add equipment')&&!!app.vault.getAbstractFileByPath(equipmentPath)});
+        const savedEquipment=(await plugin.equipmentStore.read()).data.inventory.items[0];
+        const persistedEquipment=savedEquipment.name==='Dumbbells'&&savedEquipment.properties.quantity.value===2&&
+          savedEquipment.properties['weight-stock'].values[0].value===5.5&&savedEquipment.properties['unit-weight'].value===7.5;
+        equipmentRoot().querySelector('button[aria-label="Edit equipment: Dumbbells"]').click();
+        const reopenedEquipment=equipmentField('weight-stock').querySelector('input').value==='5.5'&&equipmentAction('Save').disabled;
+        const editorRoot=equipmentRoot(),oldWidth=editorRoot.style.width,oldMax=editorRoot.style.maxWidth;
+        const equipmentBody=editorRoot.querySelector('.fitness-profile-fields');
+        const equipmentFooter=editorRoot.querySelector('.fitness-profile-actions');
+        const equipmentButtons=[...equipmentFooter.querySelectorAll('button')];
+        const equipmentActionOrder=equipmentButtons.map(button=>button.textContent.trim()).join('|')==='Save|Cancel';
+        const equipmentSeparateScroll=getComputedStyle(equipmentBody).overflowY==='auto'&&getComputedStyle(equipmentFooter).position==='static';
+        const equipmentUnitAlignment=getComputedStyle(equipmentField('weight-stock').querySelector('.fitness-characteristic-unit')).textAlign;
+        const equipmentLabelsAligned=['start','left'].includes(equipmentUnitAlignment);
+        const equipmentFits=()=>equipmentBody.scrollWidth<=equipmentBody.clientWidth+1&&editorRoot.scrollWidth<=editorRoot.clientWidth+1&&
+          [...equipmentBody.querySelectorAll('input,select,textarea,button')].filter(el=>el.getClientRects().length).every(el=>{
+            const control=el.getBoundingClientRect(),area=equipmentBody.getBoundingClientRect();
+            return control.left>=area.left-1&&control.right<=area.right+1;
+          });
+        let narrow=true,rangeLayout=true;
+        try{
+          for(const width of [240,300,390]){
+            editorRoot.style.width=width+'px';editorRoot.style.maxWidth='100%';
+            await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+            narrow=narrow&&equipmentFits();
+          }
+          change(equipmentField('weight-mode').querySelector('select'),'stepped');
+          const range=equipmentField('weight-steps');
+          for(const width of [240,300,390,540]){
+            editorRoot.style.width=width+'px';editorRoot.style.maxWidth='100%';
+            await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+            rangeLayout=rangeLayout&&!range.hidden&&equipmentFits()&&[...range.querySelectorAll('.fitness-characteristic-subfield')].every(el=>
+              ['start','left'].includes(getComputedStyle(el).textAlign));
+          }
+        }finally{editorRoot.style.width=oldWidth;editorRoot.style.maxWidth=oldMax;}
+        equipmentAction('Cancel').click();
+        await chooseEquipment('bodyweight','pullup-bar');
+        const pullupFields=!equipmentField('brand')&&!equipmentField('model')&&!!equipmentField('load-limit');
+        const pullupBody=equipmentRoot().querySelector('.fitness-profile-fields');
+        const pullupFooter=equipmentRoot().querySelector('.fitness-profile-actions');
+        const pullupForm=equipmentRoot().querySelector('.fitness-profile-form');
+        const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        const separate=()=>pullupBody.getBoundingClientRect().bottom<=pullupFooter.getBoundingClientRect().top+1;
+        const initialSeparate=separate();
+        const oldHeight=pullupForm.style.maxHeight;
+        let footerAnchored=false,notesReachable=false,pullupLayout=false;
+        try{
+          pullupForm.style.maxHeight='250px';
+          pullupBody.scrollTop=0;await frame();
+          const beforeScroll=pullupFooter.getBoundingClientRect();
+          const scrollable=pullupBody.scrollHeight>pullupBody.clientHeight+1;
+          pullupBody.scrollTop=pullupBody.scrollHeight;await frame();
+          const afterScroll=pullupFooter.getBoundingClientRect();
+          const notes=equipmentField('notes').querySelector('textarea').getBoundingClientRect();
+          const area=pullupBody.getBoundingClientRect();
+          footerAnchored=scrollable&&pullupBody.scrollTop>0&&Math.abs(beforeScroll.top-afterScroll.top)<=1&&
+            Math.abs(beforeScroll.bottom-afterScroll.bottom)<=1&&initialSeparate&&separate();
+          notesReachable=notes.bottom<=area.bottom+1&&notes.top>=area.top-1;
+          const scalar=equipmentField('length');
+          pullupLayout=!scalar.classList.contains('setting-item')&&
+            scalar.querySelector('.fitness-characteristic-unit').children.length===1;
+        }finally{pullupForm.style.maxHeight=oldHeight;pullupBody.scrollTop=0;}
+        equipmentAction('Cancel').click();
+        const equipmentChecks={cleanEquipment,equipmentCancelled,unitRequired,stockReady,stockMismatch,stockHidden,preserved,persistedEquipment,reopenedEquipment,narrow,rangeLayout,equipmentActionOrder,equipmentSeparateScroll,equipmentLabelsAligned,pullupFields,footerAnchored,notesReachable,pullupLayout};
+        if(!Object.values(equipmentChecks).every(Boolean))throw Error('Equipment editor checks: '+JSON.stringify(equipmentChecks));
+        pages.push(true);
+        await back();
+        await open('AI settings');
+        await waitUntil({message:'AI settings page missing',predicate:()=>!!named('Planned section')});
+        pages.push(named('Planned section').querySelector('.setting-item-description')?.textContent.trim().length>0);
+        await back();
         await open('Storage');
         await waitUntil({message:'Storage controls missing',predicate:()=>inputRows().some(row=>row.querySelector('input')?.value===before)});
         const folder=inputRows().find(row=>row.querySelector('input')?.value===before)?.querySelector('input');
@@ -1016,6 +1121,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       }finally{
         app.setting.close();
         plugin.settings.resultsFolder=before;plugin.settings.sameDayPolicy=previousPolicy;
+        plugin.settings.equipmentFolder=previousEquipmentFolder;
         plugin.settings.aiContext=previousContext;plugin.settings.profileMigrated=previousMigrated;
         const profileFile=app.vault.getAbstractFileByPath(profilePath);
         if(!hadProfile&&profileFile)await app.vault.delete(profileFile,true);
@@ -1028,7 +1134,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
     expect(result.rejected).toBe(true);
     expect(result.path).toBe('E2E-settings/results');
     expect(result.policy).toBe(result.expectedPolicy);
-  });
+  },90000);
 
   it('renders the secondary pages without horizontal overflow and preserves recorded outcome counts', async () => {
     const result=await run(async ({app,lib:{waitUntil}})=>{

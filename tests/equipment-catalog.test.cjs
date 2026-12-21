@@ -111,6 +111,23 @@ test('treadmill has independent speed and incline, including irregular discrete 
   assert.equal(values['incline-list'].values[5],13);
 });
 
+test('identification is type-specific and existing values remain editable',()=>{
+  const pullup={id:'bar',categoryId:'bodyweight',typeId:'pullup-bar',name:'Pull-up bar'};
+  const ids=item=>equipmentFields(catalog,item).map(field=>field.id);
+  for(const item of [pullup,{id:'db',categoryId:'free-weights',typeId:'dumbbell',name:'Dumbbells'}]){
+    assert.ok(!ids(item).includes('brand'));
+    assert.ok(!ids(item).includes('model'));
+    assert.ok(ids(item).includes('quantity'));
+    assert.ok(ids(item).includes('notes'));
+  }
+  assert.ok(ids(pullup).includes('load-limit'));
+  for(const id of ['brand','model']){
+    assert.ok(ids({id:'tm',categoryId:'cardio',typeId:'treadmill',name:'Treadmill'}).includes(id));
+    assert.ok(ids({...pullup,fieldIds:[id]}).includes(id));
+    assert.ok(ids({...pullup,properties:{[id]:{kind:'text',value:'Existing'}}}).includes(id));
+  }
+});
+
 test('custom definitions extend global, type and individual fields without changing the built-ins',()=>{
   const custom=emptyCustomCatalog();
   custom.categories.push({id:'custom-category',label:'Custom category'});

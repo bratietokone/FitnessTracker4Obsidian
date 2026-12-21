@@ -1,5 +1,5 @@
 import { label as l, type Catalog, type EquipmentCategory, type EquipmentType, type LocalizedLabel } from './model';
-import { EQUIPMENT_FIELDS, GLOBAL_FIELD_IDS, WEIGHT_FIELDS, RESISTANCE_FIELDS, SPEED_FIELDS, INCLINE_FIELDS, LOCATION_FIELD_IDS } from './fields';
+import { EQUIPMENT_FIELDS, GLOBAL_FIELD_IDS, IDENTIFICATION_FIELD_IDS, WEIGHT_FIELDS, RESISTANCE_FIELDS, SPEED_FIELDS, INCLINE_FIELDS, LOCATION_FIELD_IDS } from './fields';
 import { EQUIPMENT_UNITS } from './units';
 
 type TypeRow = readonly [id:string, en:string, es:string, ru:string, zh:string, fieldIds?:readonly string[]];
@@ -163,7 +163,8 @@ const groups: readonly Group[] = [
 export const BUILTIN_EQUIPMENT_CATALOG: Catalog = {
   categories:groups.map(({id,label})=>({id,label})),
   types:groups.flatMap(group=>group.types.map(([id,en,es,ru,zh,fieldIds]):EquipmentType=>({
-    id,categoryId:group.id,label:l(en,es,ru,zh),fieldIds:fieldIds??group.defaults
+    id,categoryId:group.id,label:l(en,es,ru,zh),fieldIds:[...((group.id==='cardio'||(group.id==='strength-machines'&&id!=='hyperextension')||
+      ['smith-machine','reformer','stretch-machine','massage-gun'].includes(id))?IDENTIFICATION_FIELD_IDS:[]),...(fieldIds??group.defaults)]
   }))),
   fields:EQUIPMENT_FIELDS,
   globalFieldIds:GLOBAL_FIELD_IDS,
