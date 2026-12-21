@@ -1046,7 +1046,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         const equipmentFooter=editorRoot.querySelector('.fitness-profile-actions');
         const equipmentButtons=[...equipmentFooter.querySelectorAll('button')];
         const equipmentActionOrder=equipmentButtons.map(button=>button.textContent.trim()).join('|')==='Save|Cancel';
-        const equipmentNativeScroll=getComputedStyle(equipmentBody).overflowY==='visible'&&getComputedStyle(equipmentFooter).position==='sticky';
+        const equipmentSeparateScroll=getComputedStyle(equipmentBody).overflowY==='auto'&&getComputedStyle(equipmentFooter).position==='static';
         const equipmentUnitAlignment=getComputedStyle(equipmentField('weight-stock').querySelector('.fitness-characteristic-unit')).textAlign;
         const equipmentLabelsAligned=['start','left'].includes(equipmentUnitAlignment);
         const equipmentFits=()=>equipmentBody.scrollWidth<=equipmentBody.clientWidth+1&&editorRoot.scrollWidth<=editorRoot.clientWidth+1&&
@@ -1071,7 +1071,34 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
           }
         }finally{editorRoot.style.width=oldWidth;editorRoot.style.maxWidth=oldMax;}
         equipmentAction('Cancel').click();
-        const equipmentChecks={cleanEquipment,equipmentCancelled,unitRequired,stockReady,stockMismatch,stockHidden,preserved,persistedEquipment,reopenedEquipment,narrow,rangeLayout,equipmentActionOrder,equipmentNativeScroll,equipmentLabelsAligned};
+        await chooseEquipment('bodyweight','pullup-bar');
+        const pullupFields=!equipmentField('brand')&&!equipmentField('model')&&!!equipmentField('load-limit');
+        const pullupBody=equipmentRoot().querySelector('.fitness-profile-fields');
+        const pullupFooter=equipmentRoot().querySelector('.fitness-profile-actions');
+        const pullupForm=equipmentRoot().querySelector('.fitness-profile-form');
+        const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        const separate=()=>pullupBody.getBoundingClientRect().bottom<=pullupFooter.getBoundingClientRect().top+1;
+        const initialSeparate=separate();
+        const oldHeight=pullupForm.style.maxHeight;
+        let footerAnchored=false,notesReachable=false,pullupLayout=false;
+        try{
+          pullupForm.style.maxHeight='250px';
+          pullupBody.scrollTop=0;await frame();
+          const beforeScroll=pullupFooter.getBoundingClientRect();
+          const scrollable=pullupBody.scrollHeight>pullupBody.clientHeight+1;
+          pullupBody.scrollTop=pullupBody.scrollHeight;await frame();
+          const afterScroll=pullupFooter.getBoundingClientRect();
+          const notes=equipmentField('notes').querySelector('textarea').getBoundingClientRect();
+          const area=pullupBody.getBoundingClientRect();
+          footerAnchored=scrollable&&pullupBody.scrollTop>0&&Math.abs(beforeScroll.top-afterScroll.top)<=1&&
+            Math.abs(beforeScroll.bottom-afterScroll.bottom)<=1&&initialSeparate&&separate();
+          notesReachable=notes.bottom<=area.bottom+1&&notes.top>=area.top-1;
+          const scalar=equipmentField('length');
+          pullupLayout=!scalar.classList.contains('setting-item')&&
+            scalar.querySelector('.fitness-characteristic-unit').children.length===1;
+        }finally{pullupForm.style.maxHeight=oldHeight;pullupBody.scrollTop=0;}
+        equipmentAction('Cancel').click();
+        const equipmentChecks={cleanEquipment,equipmentCancelled,unitRequired,stockReady,stockMismatch,stockHidden,preserved,persistedEquipment,reopenedEquipment,narrow,rangeLayout,equipmentActionOrder,equipmentSeparateScroll,equipmentLabelsAligned,pullupFields,footerAnchored,notesReachable,pullupLayout};
         if(!Object.values(equipmentChecks).every(Boolean))throw Error('Equipment editor checks: '+JSON.stringify(equipmentChecks));
         pages.push(true);
         await back();

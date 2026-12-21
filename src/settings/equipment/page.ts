@@ -1,4 +1,4 @@
-import { Setting, type SettingDefinitionItem } from 'obsidian';
+import type { SettingDefinitionItem } from 'obsidian';
 import type FitnessTrackerPlugin from '../../main';
 import type { UiLocale } from '../../locales';
 import { equipmentText } from '../../locales/equipment';
@@ -29,16 +29,17 @@ async function mountPage(root:HTMLElement,tracker:FitnessTrackerPlugin,locale:Ui
   let saving=false;
   function reset(status=''):void {
     fields.empty();actions.empty();message.setText(status);
-    // The native settings page owns scrolling, not an inner editor viewport.
-    root.scrollIntoView({block:'nearest',inline:'nearest'});
+    fields.scrollTop=0;
   }
   function action(label:string,callback:()=>void,primary=false):HTMLButtonElement {
     const button=actions.createEl('button',{text:label,cls:'fitness-action'+(primary?' fitness-primary':''),attr:{type:'button'}});
     button.addEventListener('click',callback);return button;
   }
-  function row(parent:HTMLElement,name:string,desc?:string):Setting {
-    const setting=new Setting(parent).setName(name);
-    if(desc)setting.setDesc(desc);return setting;
+  function field(parent:HTMLElement,name:string,desc?:string):HTMLLabelElement {
+    const field=parent.createEl('label',{cls:'fitness-field fitness-equipment-field'});
+    field.createSpan({cls:'fitness-field-caption',text:name});
+    if(desc)field.createSpan({cls:'fitness-characteristic-help',text:desc});
+    return field;
   }
   function itemType(catalog:Catalog,item:EquipmentItem):string {
     const category=catalog.categories.find(c=>c.id===item.categoryId);
@@ -74,26 +75,20 @@ async function mountPage(root:HTMLElement,tracker:FitnessTrackerPlugin,locale:Ui
   function chooseType(snapshot:EquipmentSnapshot,catalog:Catalog):void {
     revision++;reset();
     const card=surface(fields,txt.add,'dumbbell');
+    const category=field(card,txt.category).createEl('select',{cls:'fitness-select',attr:{'aria-label':txt.category}});
+    const typeInput=field(card,txt.type).createEl('select',{cls:'fitness-select',attr:{'aria-label':txt.type}});
     let categoryId='',typeId='';
-    const category=row(card,txt.category),type=row(card,txt.type);
-    let typeInput:HTMLSelectElement|undefined;
+    category.createEl('option',{value:'',text:txt.choose});
+    for(const entry of catalog.categories)category.createEl('option',{value:entry.id,text:displayLabel(entry.label,locale)});
     const updateTypes=()=>{
-      if(!typeInput)return;
       typeInput.empty();typeInput.createEl('option',{value:'',text:txt.choose});
       for(const entry of catalog.types.filter(t=>t.categoryId===categoryId))
         typeInput.createEl('option',{value:entry.id,text:displayLabel(entry.label,locale)});
       typeInput.value=typeId;typeInput.disabled=!categoryId;
     };
-    category.addDropdown(input=>{
-      input.addOption('',txt.choose);
-      for(const entry of catalog.categories)input.addOption(entry.id,displayLabel(entry.label,locale));
-      input.setValue('').onChange(value=>{categoryId=value;typeId='';updateTypes();next.disabled=true;});
-      input.selectEl.setAttribute('aria-label',txt.category);
-    });
-    type.addDropdown(input=>{
-      typeInput=input.selectEl;input.selectEl.setAttribute('aria-label',txt.type);
-      input.onChange(value=>{typeId=value;next.disabled=!categoryId||!typeId;});updateTypes();
-    });
+    category.addEventListener('change',()=>{categoryId=category.value;typeId='';updateTypes();next.disabled=true;});
+    typeInput.addEventListener('change',()=>{typeId=typeInput.value;next.disabled=!categoryId||!typeId;});
+    updateTypes();
     const next=action(txt.next,()=>{
       if(!categoryId||!typeId)return;
       editItem(snapshot,catalog,{id:identifier('equipment'),categoryId,typeId,name:suggestedEquipmentName(catalog,typeId,locale)},true);
@@ -104,13 +99,11 @@ async function mountPage(root:HTMLElement,tracker:FitnessTrackerPlugin,locale:Ui
   function editItem(snapshot:EquipmentSnapshot,catalog:Catalog,item:EquipmentItem,isNew:boolean):void {
     const current=++revision;reset();
     const details=surface(fields,isNew?txt.add:txt.edit,'dumbbell');
-    details.createDiv({cls:'fitness-characteristic-help',text:itemType(catalog,item)});
+    details.createDiv({cls:'fitness-characteristic-help fitness-equipment-type',text:itemType(catalog,item)});
     let name=item.name;
-    const nameSetting=row(details,txt.name,txt.nameDesc);
-    nameSetting.addText(input=>{
-      input.setValue(name);input.inputEl.setAttribute('aria-label',txt.name);
-      input.onChange(value=>{name=value;refresh();});
-    });
+    const nameInput=field(details,txt.name,txt.nameDesc).createEl('input',{attr:{type:'text','aria-label':txt.name}});
+    nameInput.value=name;
+    nameInput.addEventListener('input',()=>{name=nameInput.value;refresh();});
     const characteristics=surface(fields,txt.characteristics,'sliders-horizontal');
     const definitions=equipmentFields(catalog,item);
     // Keep the optional general notes at the end of the editor, after the
@@ -140,7 +133,7 @@ async function mountPage(root:HTMLElement,tracker:FitnessTrackerPlugin,locale:Ui
       const existing=snapshot.data.inventory.items;
       const items=isNew?[...existing,updated]:existing.map(entry=>entry.id===item.id?updated:entry);
       saving=true;editor.setDisabled(true);
-      nameSetting.controlEl.querySelectorAll('input').forEach(el=>{el.disabled=true;});
+      nameInput.disabled=true;
       save.disabled=true;cancel.disabled=true;message.setText(txt.saving);
       try{
         await tracker.equipmentStore.save(snapshot,'inventory',{...snapshot.data.inventory,items});
@@ -148,7 +141,7 @@ async function mountPage(root:HTMLElement,tracker:FitnessTrackerPlugin,locale:Ui
       }catch{
         if(current===revision){
           saving=false;reloadOnCancel=true;editor.setDisabled(false);
-          nameSetting.controlEl.querySelectorAll('input').forEach(el=>{el.disabled=false;});
+          nameInput.disabled=false;
           refresh();message.setText(txt.failed);
           // Keep the draft intact. Cancel and reopen to obtain a fresh snapshot.
         }

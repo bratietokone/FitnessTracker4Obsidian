@@ -18,6 +18,7 @@ const messages={
   yes:label('Yes','Sí','Да','是'),
   no:label('No','No','Нет','否'),
   unit:label('Unit','Unidad','Единица измерения','单位'),
+  unitShort:label('Unit','Unidad','Ед.','单位'),
   unitHint:label('Changing the unit does not convert the entered numbers.','Cambiar la unidad no convierte los números introducidos.','При смене единицы введённые значения не пересчитываются.','更改单位不会换算已输入的数值。'),
   min:label('Minimum','Mínimo','Минимум','最小值'),
   max:label('Maximum','Máximo','Максимум','最大值'),

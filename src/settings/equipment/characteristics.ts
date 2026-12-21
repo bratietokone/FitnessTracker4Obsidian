@@ -1,4 +1,3 @@
-import { Setting } from 'obsidian';
 import { displayLabel, isFieldVisible, type FieldDefinition, type FieldValues, type UnitDefinition } from '../../domain/equipment/model';
 import type { UiLocale } from '../../locales';
 import { equipmentText, type EquipmentText } from '../../locales/equipment';
@@ -17,7 +16,7 @@ function button(parent:HTMLElement,label:string,callback:()=>void,icon?:string):
   button.title=label;button.addEventListener('click',callback);return button;
 }
 function select(parent:HTMLElement,aria:string,options:readonly {id:string;name:string}[],value:string,changed:(v:string)=>void):HTMLSelectElement {
-  const el=parent.createEl('select',{attr:{'aria-label':aria}});
+  const el=parent.createEl('select',{cls:'fitness-select',attr:{'aria-label':aria}});
   for(const opt of options)el.createEl('option',{value:opt.id,text:opt.name});
   el.value=value;el.addEventListener('change',()=>changed(el.value));return el;
 }
@@ -73,16 +72,14 @@ export function mountCharacteristics(parent:HTMLElement,definitions:readonly Fie
   for(const field of definitions){
     const draft=makeDraft(field,initial[field.id]);drafts.set(field.id,draft);
     const name=displayLabel(field.label,locale);
-    const setting=new Setting(root).setName(name);
-    setting.settingEl.addClass('fitness-characteristic-row');
-    setting.settingEl.dataset.fieldId=field.id;
-    // Keep compound fields full width. Simple fields can use native inline
-    // setting rows on wider screens without changing their order or draft.
-    const scalar=field.kind==='number'||field.kind==='integer';
-    if(field.kind==='text'||field.kind==='boolean'||field.kind==='select'||
-      (scalar&&(field.unitIds?.length??0)<=1))setting.settingEl.addClass('is-compact');
-    if(field.description)setting.setDesc(displayLabel(field.description,locale));
-    const controls=setting.controlEl.createDiv({cls:'fitness-characteristic-controls'});
+    const row=root.createDiv({cls:'fitness-field fitness-characteristic-row'});
+    row.dataset.fieldId=field.id;
+    // The same label-above-control layout as the exercise and profile editors.
+    // Compound fields span both columns.
+    if(!['number','integer','text','boolean','select'].includes(field.kind))row.addClass('is-wide');
+    row.createDiv({cls:'fitness-field-caption',text:name});
+    const controls=row.createDiv({cls:'fitness-characteristic-controls'});
+    if(field.description)row.createDiv({cls:'fitness-characteristic-help',text:displayLabel(field.description,locale)});
     const content=controls.createDiv({cls:'fitness-characteristic-content'});
     const error=controls.createDiv({cls:'fitness-characteristic-error',attr:{role:'status','aria-live':'polite'}});
     const render=()=>{
@@ -93,7 +90,7 @@ export function mountCharacteristics(parent:HTMLElement,definitions:readonly Fie
       Object.assign(draft,makeDraft(field));render();refresh();
     });
     clear.hidden=true;
-    mounted.set(field.id,{row:setting.settingEl,error,controls,clear,draft});
+    mounted.set(field.id,{row,error,controls,clear,draft});
     render();
   }
   const hiddenNotice=root.createDiv({cls:'fitness-characteristic-help',text:txt.hidden});
@@ -152,10 +149,11 @@ function renderField(parent:HTMLElement,field:FieldDefinition,draft:Characterist
       main.createDiv({text:scalar?unit:txt.unit+': '+unit,cls:'fitness-characteristic-fixed-unit',attr:{title:txt.unit+': '+unit}});
     }
     else {
-      const holder=main.createEl('label',{cls:'fitness-characteristic-subfield fitness-characteristic-unit'});
-      holder.createSpan({text:txt.unit});
-      select(holder,name+' — '+txt.unit,[{id:'',name:txt.choose},...unitIds.map(id=>({id,name:unitName(id)}))],
+      const holder=main.createDiv({cls:'fitness-characteristic-unit'+(scalar?'':' fitness-characteristic-subfield')});
+      if(!scalar)holder.createSpan({text:txt.unit});
+      const control=select(holder,name+' — '+txt.unit,[{id:'',name:scalar?txt.unitShort:txt.choose},...unitIds.map(id=>({id,name:unitName(id)}))],
         draft.unitId,value=>{draft.unitId=value;changed();});
+      control.title=txt.unit;
     }
   }
 }

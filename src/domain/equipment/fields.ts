@@ -9,7 +9,8 @@ const option = (id: string, en: string, es: string, ru: string, zh: string): Opt
   ({ id, label: l(en,es,ru,zh) });
 const when = (fieldId: string, equals: string) => [{fieldId,equals}];
 
-export const GLOBAL_FIELD_IDS = ['quantity','brand','model','notes'] as const;
+export const GLOBAL_FIELD_IDS = ['quantity','notes'] as const;
+export const IDENTIFICATION_FIELD_IDS = ['brand','model'] as const;
 export const WEIGHT_FIELDS = ['weight-mode','unit-weight','weight-stock','weight-range','weight-steps','weight-list'] as const;
 export const RESISTANCE_FIELDS = ['resistance-mechanism','resistance-mode','resistance-value','resistance-stock','resistance-range','resistance-steps','resistance-list','limb-use','adjustments'] as const;
 export const SPEED_FIELDS = ['speed-mode','speed-range','speed-steps','speed-list'] as const;
@@ -23,7 +24,7 @@ const valueModes = [
 
 export const EQUIPMENT_FIELDS: readonly FieldDefinition[] = [
   { id:'quantity', kind:'integer', minimum:1, unitIds:['piece'], label:l('Quantity','Cantidad','Количество','数量'),
-    description:l('Number of individual units; leave blank if unknown.','Número de unidades individuales; deja vacío si no lo sabes.','Количество отдельных единиц. Оставь пустым, если неизвестно.','单件数量；未知时留空。') },
+    description:l('Count individual units.','Cuenta unidades individuales.','Количество отдельных единиц.','按单件计算。') },
   { id:'brand', kind:'text', label:l('Brand','Marca','Бренд','品牌') },
   { id:'model', kind:'text', label:l('Model','Modelo','Модель','型号') },
   { id:'notes', kind:'multiline', label:l('Notes','Notas','Примечания','备注') },

@@ -48,6 +48,17 @@ test('empty dataset and optional values are valid without introducing defaults',
   assert.throws(()=>validateEquipmentData(withItem(dumbbell({unknown:5}))),/unknown property/);
   assert.throws(()=>validateEquipmentData({...data,inventory:{...data.inventory,schemaVersion:2}}),/schema version/);
 });
+test('legacy identification values on simple equipment survive validation and persistence',async()=>{
+  const item={id:'bar',categoryId:'bodyweight',typeId:'pullup-bar',name:'Pull-up bar',
+    properties:{brand:{kind:'text',value:'Existing brand'},model:{kind:'text',value:'Existing model'}}};
+  const data=withItem(item);
+  assert.deepEqual(validateEquipmentData(data),data);
+  const fixture=setup(),snapshot=await fixture.store.read();
+  await fixture.store.save(snapshot,'inventory',data.inventory);
+  assert.deepEqual((await fixture.store.read()).data.inventory.items,[item]);
+  assert.throws(()=>validateEquipmentData(withItem({...item,properties:{brand:{kind:'number',value:1}}})));
+  assert.throws(()=>validateEquipmentData(withItem({...item,properties:{'speed-list':{kind:'number-list',unitId:'km-h',values:[1]}}})));
+});
 test('all numeric kinds validate units, limits, quantity, grid and hidden values',()=>{
   const custom=emptyCustomCatalog();
   custom.fields.push({id:'number',label:'Number',kind:'number',minimum:-2,maximum:5},

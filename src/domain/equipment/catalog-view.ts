@@ -1,5 +1,6 @@
 import { BUILTIN_EQUIPMENT_CATALOG, LOCATION_CATEGORIES, BUILTIN_LOCATION_FIELD_IDS } from './catalog';
 import { displayLabel, type Catalog, type CustomCatalog, type EquipmentItem, type EquipmentCategory, type FieldDefinition, type NumericField, type TrainingLocation } from './model';
+import { IDENTIFICATION_FIELD_IDS } from './fields';
 import type { UiLocale } from '../../locales';
 
 /** Reject definition collisions rather than silently replacing built-in IDs.
@@ -67,7 +68,10 @@ export function equipmentFields(catalog: Catalog, item: EquipmentItem): FieldDef
     if (!capability) throw new Error('Unknown equipment capability: '+id);
     return capability.fieldIds;
   });
-  return resolveFields(catalog,[...catalog.globalFieldIds,...type.fieldIds,...capabilities,...(item.fieldIds??[])]);
+  // Identification was previously global. Keep previously entered values editable
+  // and valid, but do not offer irrelevant empty fields on new simple items.
+  const legacyIdentification=IDENTIFICATION_FIELD_IDS.filter(id=>item.properties && Object.prototype.hasOwnProperty.call(item.properties,id));
+  return resolveFields(catalog,[...catalog.globalFieldIds,...type.fieldIds,...capabilities,...(item.fieldIds??[]),...legacyIdentification]);
 }
 export function locationFields(custom: CustomCatalog, location: TrainingLocation): FieldDefinition[] {
   if (!locationCategories(custom).some(category=>category.id===location.categoryId))
