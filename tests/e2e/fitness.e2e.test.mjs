@@ -1118,13 +1118,20 @@ describe('Fitness Tracker in real Obsidian (isolated test data)', () => {
         const catalogSaved=async()=>await waitUntil({message:'Catalog save did not finish',predicate:()=>catalogRoot()?.querySelector('.fitness-profile-message').textContent==='Catalog saved.'});
         const readCatalog=async()=>(await plugin.equipmentStore.read()).data.customCatalog;
         await waitUntil({message:'Catalog page missing',predicate:()=>!!catalogControl('Equipment categories')});
-        const menuInfo=!!catalogRoot().querySelector('.fitness-catalog-info')&&
+        const bottomNote=()=>{
+          const body=catalogRoot().querySelector('.fitness-profile-fields');
+          const info=body.querySelector('.fitness-catalog-info'),note=body.querySelector('.fitness-catalog-note');
+          return !!info?.textContent.trim()&&!!note?.textContent.trim()&&
+            body.firstElementChild===info&&body.lastElementChild===note&&!info.textContent.includes(note.textContent);
+        };
+        const menuInfo=bottomNote()&&
           [...catalogRoot().querySelectorAll('.fitness-catalog-nav-copy')].length===7&&
           [...catalogRoot().querySelectorAll('.fitness-catalog-nav-copy')].every(row=>row.children[1]?.textContent.trim());
         let sectionsInfo=true;
         for(const label of ['Equipment categories','Equipment types','Characteristics','Units','Training location categories','Assign characteristics','Additional units']){
           catalogClick(label);
-          sectionsInfo=sectionsInfo&&!!catalogRoot().querySelector('.fitness-catalog-info .fitness-catalog-info-copy')?.textContent.trim();
+          sectionsInfo=sectionsInfo&&!!catalogRoot().querySelector('.fitness-catalog-info .fitness-catalog-info-copy')?.textContent.trim()&&
+            (['Assign characteristics','Additional units'].includes(label)?!catalogRoot().querySelector('.fitness-catalog-note'):bottomNote());
           catalogClick('Back');
         }
         catalogClick('Equipment categories');catalogClick('Add');catalogChange('Name','Discarded category');catalogClick('Cancel');

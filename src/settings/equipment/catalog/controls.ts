@@ -27,12 +27,10 @@ function setOptions(input:HTMLSelectElement,choices:readonly Choice[],value:stri
   for(const entry of choices)input.createEl('option',{value:entry.id,text:entry.name});
   input.value=value;
 }
-export function catalogInfo(parent:HTMLElement,text:string,note?:string):void {
+export function catalogInfo(parent:HTMLElement,text:string):void {
   const box=parent.createDiv({cls:'fitness-profile-notice fitness-catalog-info'});
   decorativeIcon(box,'info','fitness-action-icon');
-  const content=box.createDiv({cls:'fitness-catalog-info-copy'});
-  content.createDiv({text});
-  if(note)content.createDiv({text:note});
+  box.createDiv({cls:'fitness-catalog-info-copy',text});
 }
 /** Picker keeps order/IDs in the draft and only presents non-assigned choices. */
 export function catalogPicker(parent:HTMLElement,label:string,choices:readonly Choice[],selected:string[],fixed:readonly string[],txt:CatalogText,changed:()=>void,groups?:readonly Choice[]):void {

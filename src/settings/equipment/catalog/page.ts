@@ -68,12 +68,15 @@ class CatalogPage {
     return entries.map(entry=>({id:entry.id,name:displayLabel(entry.label,this.locale)})).sort((a,b)=>a.name.localeCompare(b.name,this.locale));
   }
   private card(title:string,icon:string):HTMLElement{return surface(this.body,title,icon);}
-  private sectionInfo(section:Section,customOnly=false):void{
-    catalogInfo(this.body,this.txt[`${section}Help` as const],customOnly?this.txt.customOnly:undefined);
+  private sectionInfo(section:Section):void{
+    catalogInfo(this.body,this.txt[`${section}Help` as const]);
+  }
+  private note(text:string):void{
+    this.body.createDiv({cls:'fitness-characteristic-help fitness-catalog-note',text});
   }
   private menu():void{
     this.reset();
-    catalogInfo(this.body,this.txt.catalogHelp,this.txt.countHint);
+    catalogInfo(this.body,this.txt.catalogHelp);
     for(const section of sections){
       const row=this.body.createEl('button',{cls:'fitness-catalog-nav fitness-action',attr:{type:'button','aria-label':this.txt[section]}});
       decorativeIcon(row,icons[section],'fitness-action-icon');
@@ -84,6 +87,7 @@ class CatalogPage {
       decorativeIcon(row,'chevron-right','fitness-action-icon');
       row.addEventListener('click',()=>this.open(section));
     }
+    this.note(this.txt.countHint);
   }
   private open(section:Section,status=''):void{
     if(section==='assignments'){this.chooseFieldTarget();return;}
@@ -93,7 +97,7 @@ class CatalogPage {
   private list(key:CatalogCollection,status=''):void{
     const txt=this.txt;
     this.reset(status);
-    this.sectionInfo(key,true);
+    this.sectionInfo(key);
     const card=this.card(txt[key],icons[key]);
     const entries=this.choices(definitions(this.custom,key));
     if(!entries.length)card.createDiv({cls:'fitness-characteristic-help',text:txt[`${key}Empty` as const]});
@@ -114,6 +118,7 @@ class CatalogPage {
       }
       catalogButton(row,txt.edit+': '+entry.name,()=>this.edit(key,entry.id),'pencil');
     }
+    this.note(txt.customOnly);
     this.action(txt.add,()=>this.edit(key),true);
     this.action(txt.back,()=>this.menu());
   }

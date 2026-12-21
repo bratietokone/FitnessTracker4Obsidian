@@ -1468,7 +1468,8 @@
   margin:0 0 10px; padding:10px 12px;
 }
 .fitness-catalog-info > .fitness-action-icon { flex:none; color:var(--text-accent); margin-top:2px; }
-.fitness-catalog-info-copy { min-width:0; flex:1; display:grid; gap:5px; }
+.fitness-catalog-info-copy { min-width:0; flex:1; }
+.fitness-catalog-note { margin:10px 0 2px; padding-inline:10px; }
 .fitness-catalog-nav-copy { display:grid; gap:3px; flex:1; min-width:0; }
 .fitness-catalog-editor .fitness-catalog-nav { height:auto; min-height:44px; align-items:center; white-space:normal; }
 .fitness-catalog-editor .fitness-catalog-nav .fitness-catalog-nav-copy > span { white-space:normal; overflow-wrap:anywhere; }
