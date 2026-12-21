@@ -1042,15 +1042,36 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         equipmentRoot().querySelector('button[aria-label="Edit equipment: Dumbbells"]').click();
         const reopenedEquipment=equipmentField('weight-stock').querySelector('input').value==='5.5'&&equipmentAction('Save').disabled;
         const editorRoot=equipmentRoot(),oldWidth=editorRoot.style.width,oldMax=editorRoot.style.maxWidth;
-        let narrow=false;
+        const equipmentBody=editorRoot.querySelector('.fitness-profile-fields');
+        const equipmentFooter=editorRoot.querySelector('.fitness-profile-actions');
+        const equipmentButtons=[...equipmentFooter.querySelectorAll('button')];
+        const equipmentActionOrder=equipmentButtons.map(button=>button.textContent.trim()).join('|')==='Save|Cancel';
+        const equipmentNativeScroll=getComputedStyle(equipmentBody).overflowY==='visible'&&getComputedStyle(equipmentFooter).position==='sticky';
+        const equipmentUnitAlignment=getComputedStyle(equipmentField('weight-stock').querySelector('.fitness-characteristic-unit')).textAlign;
+        const equipmentLabelsAligned=['start','left'].includes(equipmentUnitAlignment);
+        const equipmentFits=()=>equipmentBody.scrollWidth<=equipmentBody.clientWidth+1&&editorRoot.scrollWidth<=editorRoot.clientWidth+1&&
+          [...equipmentBody.querySelectorAll('input,select,textarea,button')].filter(el=>el.getClientRects().length).every(el=>{
+            const control=el.getBoundingClientRect(),area=equipmentBody.getBoundingClientRect();
+            return control.left>=area.left-1&&control.right<=area.right+1;
+          });
+        let narrow=true,rangeLayout=true;
         try{
-          editorRoot.style.width='300px';editorRoot.style.maxWidth='100%';
-          await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-          const body=editorRoot.querySelector('.fitness-profile-fields');
-          narrow=body.scrollWidth<=body.clientWidth+1&&editorRoot.scrollWidth<=editorRoot.clientWidth+1;
+          for(const width of [240,300,390]){
+            editorRoot.style.width=width+'px';editorRoot.style.maxWidth='100%';
+            await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+            narrow=narrow&&equipmentFits();
+          }
+          change(equipmentField('weight-mode').querySelector('select'),'stepped');
+          const range=equipmentField('weight-steps');
+          for(const width of [240,300,390,540]){
+            editorRoot.style.width=width+'px';editorRoot.style.maxWidth='100%';
+            await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+            rangeLayout=rangeLayout&&!range.hidden&&equipmentFits()&&[...range.querySelectorAll('.fitness-characteristic-subfield')].every(el=>
+              ['start','left'].includes(getComputedStyle(el).textAlign));
+          }
         }finally{editorRoot.style.width=oldWidth;editorRoot.style.maxWidth=oldMax;}
         equipmentAction('Cancel').click();
-        const equipmentChecks={cleanEquipment,equipmentCancelled,unitRequired,stockReady,stockMismatch,stockHidden,preserved,persistedEquipment,reopenedEquipment,narrow};
+        const equipmentChecks={cleanEquipment,equipmentCancelled,unitRequired,stockReady,stockMismatch,stockHidden,preserved,persistedEquipment,reopenedEquipment,narrow,rangeLayout,equipmentActionOrder,equipmentNativeScroll,equipmentLabelsAligned};
         if(!Object.values(equipmentChecks).every(Boolean))throw Error('Equipment editor checks: '+JSON.stringify(equipmentChecks));
         pages.push(true);
         await back();

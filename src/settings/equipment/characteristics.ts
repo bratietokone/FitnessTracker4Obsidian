@@ -11,7 +11,7 @@ export interface CharacteristicsEditor {
 }
 type Control=HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement|HTMLButtonElement;
 function button(parent:HTMLElement,label:string,callback:()=>void,icon?:string):HTMLButtonElement {
-  const button=parent.createEl('button',{cls:'fitness-action',attr:{type:'button','aria-label':label}});
+  const button=parent.createEl('button',{cls:'fitness-action'+(icon?' fitness-icon-action':''),attr:{type:'button','aria-label':label}});
   if(icon)decorativeIcon(button,icon,'fitness-action-icon');
   else button.setText(label);
   button.title=label;button.addEventListener('click',callback);return button;
@@ -43,9 +43,10 @@ interface MountedField {
 export function mountCharacteristics(parent:HTMLElement,definitions:readonly FieldDefinition[],
   units:readonly UnitDefinition[],initial:FieldValues,locale:UiLocale,changed:()=>void):CharacteristicsEditor {
   const txt=equipmentText(locale),root=parent.createDiv({cls:'fitness-characteristics'});
-  root.createDiv({cls:'fitness-characteristic-help',text:txt.optional});
+  const guidance=root.createDiv({cls:'fitness-characteristic-guidance'});
+  guidance.createDiv({cls:'fitness-characteristic-help',text:txt.optional});
   if(definitions.some(field=>numericField(field)&&(field.unitIds?.length??0)>1))
-    root.createDiv({cls:'fitness-characteristic-help',text:txt.unitHint});
+    guidance.createDiv({cls:'fitness-characteristic-help',text:txt.unitHint});
   const mounted=new Map<string,MountedField>();
   const drafts=new Map<string,CharacteristicDraft>();
   const state=()=>collectDrafts(definitions,initial,drafts);
@@ -75,6 +76,11 @@ export function mountCharacteristics(parent:HTMLElement,definitions:readonly Fie
     const setting=new Setting(root).setName(name);
     setting.settingEl.addClass('fitness-characteristic-row');
     setting.settingEl.dataset.fieldId=field.id;
+    // Keep compound fields full width. Simple fields can use native inline
+    // setting rows on wider screens without changing their order or draft.
+    const scalar=field.kind==='number'||field.kind==='integer';
+    if(field.kind==='text'||field.kind==='boolean'||field.kind==='select'||
+      (scalar&&(field.unitIds?.length??0)<=1))setting.settingEl.addClass('is-compact');
     if(field.description)setting.setDesc(displayLabel(field.description,locale));
     const controls=setting.controlEl.createDiv({cls:'fitness-characteristic-controls'});
     const content=controls.createDiv({cls:'fitness-characteristic-content'});
@@ -125,19 +131,28 @@ function renderField(parent:HTMLElement,field:FieldDefinition,draft:Characterist
     return;
   }
   if(!numericField(field))return;
+  const scalar=field.kind==='number'||field.kind==='integer';
+  const range=field.kind==='range'||field.kind==='range-step';
+  const unitIds=field.unitIds??[];
+  const unitName=(id:string)=>{const unit=units.find(u=>u.id===id);return unit?displayLabel(unit.label,locale):id;};
   const main=parent.createDiv({cls:'fitness-characteristic-numeric'});
-  if(field.kind==='number'||field.kind==='integer')input(main,name,draft.text,saveText,true);
+  if(scalar)main.addClass('is-scalar');
+  if(range)main.addClass('is-range');
+  if(unitIds.length===1)main.addClass('has-fixed-unit');
+  else if(unitIds.length>1)main.addClass('has-unit-select');
+  if(scalar)input(main,unitIds.length===1?name+' — '+unitName(unitIds[0]):name,draft.text,saveText,true);
   else if(field.kind==='range'||field.kind==='range-step'){
     const grid=main.createDiv({cls:'fitness-characteristic-range'});
     const labels=field.kind==='range'?[txt.min,txt.max]:[txt.min,txt.max,txt.step];
     labels.forEach((label,i)=>input(grid,label,draft.numbers[i]??'',value=>{draft.numbers[i]=value;changed();},true,true));
   }else renderRows(main,field.kind==='value-quantity',draft,txt,changed);
-  const unitIds=field.unitIds??[];
   if(unitIds.length){
-    const unitName=(id:string)=>{const unit=units.find(u=>u.id===id);return unit?displayLabel(unit.label,locale):id;};
-    if(unitIds.length===1)main.createDiv({text:txt.unit+': '+unitName(unitIds[0]),cls:'fitness-characteristic-help'});
+    if(unitIds.length===1) {
+      const unit=unitName(unitIds[0]);
+      main.createDiv({text:scalar?unit:txt.unit+': '+unit,cls:'fitness-characteristic-fixed-unit',attr:{title:txt.unit+': '+unit}});
+    }
     else {
-      const holder=main.createEl('label',{cls:'fitness-characteristic-subfield'});
+      const holder=main.createEl('label',{cls:'fitness-characteristic-subfield fitness-characteristic-unit'});
       holder.createSpan({text:txt.unit});
       select(holder,name+' — '+txt.unit,[{id:'',name:txt.choose},...unitIds.map(id=>({id,name:unitName(id)}))],
         draft.unitId,value=>{draft.unitId=value;changed();});

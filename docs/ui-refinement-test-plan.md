@@ -101,3 +101,11 @@ At d2e3d91, CI 49405068976 and installed Obsidian 1.15.1 E2E (11/11, 5.26 s) pas
 - Disabled buttons use neutral theme colors, including primary and danger actions. Verify both themes.
 - Report-only review: direct Save report, destination visible, disabled for invalid folder; no checkbox. Mixed review: optional unchecked report choice, file count includes selected report.
 - Source disclosure closes after successful review; reopening allows edits, which invalidate review; Cancel reopens the original source without losing input. Formatted report preview never loads external resources or executes active syntax. Check desktop, narrow panes, and both themes.
+
+## Equipment settings (characteristic editor)
+
+- [ ] In Settings → Equipment, add Dumbbells. The form uses the native settings scroll area, with no second scrolling panel or additional nested card backgrounds. The add/edit heading, category/type, name and characteristics remain clearly separated.
+- [ ] On desktop, simple characteristics use compact native rows when the editor is at least 460 px wide. Notes, range/step, stock and list controls have the full available width; general notes appear after the item-specific characteristics. Unit and subfield captions align left; a fixed unit appears beside its scalar value.
+- [ ] Choose range with step, fill 0.5 / 6 / 0.5 and select kg. Verify all numeric fields, units and labels remain visible. Switch configurations, verify hidden values are retained and invalid drafts block saving.
+- [ ] Save/Continue is followed by Cancel, aligned on the right, with a persistent status and action bar. Cancel does not write any data; Save persists the validated draft. Scroll to the last field and verify the footer does not cover it.
+- [ ] Check desktop light and dark themes, all four interface languages and native settings widths of 240, 300, 390 and 540 px. Stock/range rows reflow, touch controls remain usable, and there is no horizontal clipping or overflow. Actual mobile touch/keyboard/scrolling still requires real mobile acceptance.

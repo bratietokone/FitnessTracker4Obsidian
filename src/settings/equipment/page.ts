@@ -28,7 +28,9 @@ async function mountPage(root:HTMLElement,tracker:FitnessTrackerPlugin,locale:Ui
   let revision=0;
   let saving=false;
   function reset(status=''):void {
-    fields.empty();fields.scrollTop=0;actions.empty();message.setText(status);
+    fields.empty();actions.empty();message.setText(status);
+    // The native settings page owns scrolling, not an inner editor viewport.
+    root.scrollIntoView({block:'nearest',inline:'nearest'});
   }
   function action(label:string,callback:()=>void,primary=false):HTMLButtonElement {
     const button=actions.createEl('button',{text:label,cls:'fitness-action'+(primary?' fitness-primary':''),attr:{type:'button'}});
@@ -92,12 +94,12 @@ async function mountPage(root:HTMLElement,tracker:FitnessTrackerPlugin,locale:Ui
       typeInput=input.selectEl;input.selectEl.setAttribute('aria-label',txt.type);
       input.onChange(value=>{typeId=value;next.disabled=!categoryId||!typeId;});updateTypes();
     });
-    action(txt.cancel,()=>list(snapshot,catalog));
     const next=action(txt.next,()=>{
       if(!categoryId||!typeId)return;
       editItem(snapshot,catalog,{id:identifier('equipment'),categoryId,typeId,name:suggestedEquipmentName(catalog,typeId,locale)},true);
     },true);
     next.disabled=true;
+    action(txt.cancel,()=>list(snapshot,catalog));
   }
   function editItem(snapshot:EquipmentSnapshot,catalog:Catalog,item:EquipmentItem,isNew:boolean):void {
     const current=++revision;reset();
@@ -110,13 +112,17 @@ async function mountPage(root:HTMLElement,tracker:FitnessTrackerPlugin,locale:Ui
       input.onChange(value=>{name=value;refresh();});
     });
     const characteristics=surface(fields,txt.characteristics,'sliders-horizontal');
-    const editor=mountCharacteristics(characteristics,equipmentFields(catalog,item),catalog.units,item.properties??{},locale,()=>refresh());
+    const definitions=equipmentFields(catalog,item);
+    // Keep the optional general notes at the end of the editor, after the
+    // item's concrete configuration, without changing catalog or stored order.
+    const ordered=[...definitions.filter(field=>field.id!=='notes'),...definitions.filter(field=>field.id==='notes')];
+    const editor=mountCharacteristics(characteristics,ordered,catalog.units,item.properties??{},locale,()=>refresh());
     let reloadOnCancel=false;
+    const save=action(txt.save,()=>{void persist();},true);
     const cancel=action(txt.cancel,()=>{
       if(saving||current!==revision)return;
       if(reloadOnCancel)void load();else list(snapshot,catalog);
     });
-    const save=action(txt.save,()=>{void persist();},true);
     const refresh=()=>{
       const state=editor.read(),dirty=isNew||name!==item.name||state.dirty;
       save.disabled=saving||!dirty||!name.trim()||!state.valid;

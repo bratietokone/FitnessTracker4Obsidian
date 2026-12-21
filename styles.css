@@ -1327,32 +1327,72 @@
 .is-mobile .fitness-profile-form { max-height:calc(100dvh - 190px); }
 .is-mobile .fitness-profile-form :is(input,select,textarea,button) { min-height:44px; font-size:max(16px,1rem); }
 
-/* Characteristics share the native profile surfaces, controls and action bar. */
-.fitness-equipment-editor-host.setting-item { display:block; text-align:start; }
+/* Equipment: native settings already provide a containing surface and scroll
+   area. Keep one scroll owner and use the shared profile action treatment. */
+.fitness-equipment-editor-host.setting-item { display:block; min-width:0; padding:0; border:0; text-align:start; }
 .fitness-equipment-editor-host > .setting-item-info { display:none; }
-.fitness-equipment-editor-host > .setting-item-control { display:block; text-align:start; min-width:0; }
+.fitness-equipment-editor-host > .setting-item-control {
+  display:block; width:100%; min-width:0; margin:0; padding:0; text-align:start;
+}
 .fitness-equipment-editor { min-width:0; container-name:fitness-equipment; }
+.fitness-equipment-editor .fitness-equipment-form { max-height:none; }
+.fitness-equipment-form .fitness-profile-fields {
+  overflow:visible; padding:0; scrollbar-gutter:auto;
+}
+.fitness-equipment-form .fitness-surface {
+  background:transparent; padding:0; margin:0 0 16px; border-radius:0;
+}
+.fitness-equipment-form .fitness-surface-heading { margin:0 0 8px; }
+.fitness-equipment-form .fitness-profile-actions {
+  position:sticky; bottom:0; z-index:1; padding:8px 0;
+  background:var(--background-primary);
+}
+.fitness-equipment-form :is(input,textarea,select,button) { scroll-margin-block:12px 96px; }
 .fitness-equipment-list-item {
-  display:flex; align-items:center; justify-content:space-between; gap:10px; min-width:0; margin:0 0 8px; padding:10px;
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+  min-width:0; margin:0 0 8px; padding:10px;
 }
 .fitness-equipment-list-info { min-width:0; flex:1; overflow-wrap:anywhere; }
 .fitness-equipment-list-name { font-weight:600; color:var(--text-normal); }
-.fitness-characteristics { display:grid; gap:10px; min-width:0; }
-.fitness-equipment-form .fitness-characteristics > .setting-item { margin:0; }
+.fitness-characteristics { display:grid; gap:12px; min-width:0; }
+.fitness-characteristic-guidance { display:grid; gap:2px; margin-bottom:2px; }
+.fitness-equipment-editor .fitness-equipment-form .fitness-characteristics > .setting-item {
+  display:flex; flex-direction:column; align-items:stretch; justify-content:flex-start;
+  min-width:0; gap:4px; margin:0; padding:0; border:0; text-align:start;
+}
+.fitness-equipment-form .setting-item > .setting-item-control {
+  display:block; min-width:0; width:100%; margin:0; padding:0; text-align:start;
+}
+.fitness-equipment-form .setting-item > .setting-item-info { padding:0; text-align:start; }
+.fitness-equipment-form .fitness-characteristic-row .setting-item-description { margin-top:2px; }
 .fitness-characteristic-controls,.fitness-characteristic-content,.fitness-characteristic-numeric,.fitness-characteristic-rows {
-  display:grid; gap:6px; width:100%; min-width:0;
+  display:grid; gap:6px; width:100%; min-width:0; text-align:start;
 }
 .fitness-characteristic-controls button { justify-self:start; }
-.fitness-characteristic-help,.fitness-characteristic-error {
-  font-size:var(--font-ui-smaller); line-height:1.45; color:var(--text-muted); overflow-wrap:anywhere;
+.fitness-characteristic-help,.fitness-characteristic-error,.fitness-characteristic-fixed-unit {
+  font-size:var(--font-ui-smaller); line-height:1.45; color:var(--text-muted);
+  overflow-wrap:anywhere; text-align:start;
 }
 .fitness-characteristic-error { color:var(--text-error); }
 .fitness-characteristic-error:empty { display:none; }
 .fitness-characteristic-row.has-error .fitness-characteristic-content :is(input,textarea,select)[aria-invalid=true] {
   border-color:var(--text-error);
 }
-.fitness-characteristic-subfield { display:grid; gap:4px; min-width:0; color:var(--text-muted); font-size:var(--font-ui-smaller); }
-.fitness-characteristic-range { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(88px,100%),1fr)); gap:6px; min-width:0; }
+.fitness-characteristic-subfield {
+  display:grid; gap:4px; min-width:0; color:var(--text-muted);
+  font-size:var(--font-ui-smaller); text-align:start;
+}
+.fitness-characteristic-subfield > span { overflow-wrap:anywhere; }
+.fitness-characteristic-range {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(88px,100%),1fr)); gap:6px; min-width:0;
+}
+.fitness-characteristic-numeric.is-scalar.has-fixed-unit {
+  grid-template-columns:minmax(0,1fr) minmax(0,max-content); align-items:center;
+}
+.fitness-characteristic-numeric.is-scalar.has-fixed-unit .fitness-characteristic-fixed-unit { max-width:9rem; }
+.fitness-characteristic-numeric.is-scalar.has-unit-select {
+  grid-template-columns:repeat(2,minmax(0,1fr)); align-items:end;
+}
 .fitness-characteristic-value-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:6px; }
 .fitness-characteristic-value-row.is-stock { grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; }
 .fitness-characteristic-value-row button { align-self:end; min-height:34px; }
@@ -1360,9 +1400,19 @@
 .fitness-characteristic-choices label { display:flex; align-items:center; gap:6px; min-width:0; overflow-wrap:anywhere; }
 .fitness-equipment-form .fitness-characteristic-choices input[type=checkbox] { width:auto; min-width:18px; min-height:18px; margin:0; }
 .fitness-equipment-editor [hidden] { display:none!important; }
+@container fitness-equipment (min-width:460px) {
+  .fitness-equipment-editor .fitness-equipment-form .fitness-characteristics > .setting-item.is-compact {
+    display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); align-items:center; gap:8px 14px;
+  }
+  .fitness-characteristic-numeric.is-range.has-unit-select {
+    grid-template-columns:minmax(0,3fr) minmax(116px,1fr); align-items:end;
+  }
+}
 @container fitness-equipment (max-width:320px) {
+  .fitness-profile-form .fitness-characteristic-numeric.is-scalar.has-unit-select { grid-template-columns:minmax(0,1fr); }
   .fitness-characteristic-value-row.is-stock { grid-template-columns:minmax(0,1fr) auto; }
   .fitness-characteristic-value-row.is-stock > :first-child { grid-column:1/-1; }
   .fitness-equipment-form .fitness-profile-message { flex-basis:100%; }
 }
 .is-mobile .fitness-characteristic-choices label { min-height:44px; }
+.is-mobile .fitness-characteristic-value-row button { min-width:44px; min-height:44px; }
