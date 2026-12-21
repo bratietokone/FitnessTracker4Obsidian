@@ -1,10 +1,24 @@
+import { Scope, type Keymap } from 'obsidian';
 import { selectPopupPlacement, selectPopupWidth, type PopupRect } from './select-placement';
 
 interface OpenSelect {select:HTMLSelectElement;close:(restoreFocus:boolean)=>void}
 interface OptionRow {index:number;option:HTMLOptionElement;row:HTMLElement;enabled:boolean}
-const openByDocument=new WeakMap<Document,OpenSelect>();
+// Only open menus are retained, so plugin unload can also release every
+// temporary scope in popout windows.
+const openByDocument=new Map<Document,OpenSelect>();
 const enhanced=new WeakSet<HTMLSelectElement>();
 let nextId=0;
+let hostKeymap:Keymap|undefined;
+
+/** The plugin supplies its public Obsidian keymap; no global app lookup. */
+export function installStyledSelectKeymap(keymap:Keymap):()=>void {
+  hostKeymap=keymap;
+  return ()=>{
+    if(hostKeymap!==keymap)return;
+    for(const entry of openByDocument.values())entry.close(false);
+    hostKeymap=undefined;
+  };
+}
 
 function viewportRect(view:Window):PopupRect {
   const viewport=view.visualViewport;
@@ -65,7 +79,7 @@ function openSelect(select:HTMLSelectElement,initialKey=''):boolean {
   if(!view||!doc.body||!available(select))return false;
   const anchor=select.getBoundingClientRect(),viewport=viewportRect(view);
   if(anchor.bottom<=viewport.top||anchor.top>=viewport.bottom)return false;
-  openByDocument.get(doc)?.close(false);
+  for(const entry of openByDocument.values())entry.close(false);
 
   const popup=doc.body.createDiv({cls:'fitness-select-popup',attr:{role:'listbox',tabindex:'-1'}});
   popup.id='fitness-select-popup-'+(++nextId);
@@ -107,10 +121,11 @@ function openSelect(select:HTMLSelectElement,initialKey=''):boolean {
   const enabledRows=rows.filter(row=>row.enabled);
   let active:OptionRow|undefined;
   let closed=false;
+  let releaseScope=()=>{};
   let buffer='',lastTyped=0;
   const close=(restoreFocus:boolean)=>{
     if(closed)return;
-    closed=true;controller.abort();observer.disconnect();anchorObserver.disconnect();
+    closed=true;releaseScope();controller.abort();observer.disconnect();anchorObserver.disconnect();
     if(openByDocument.get(doc)?.select===select)openByDocument.delete(doc);
     select.classList.remove('is-fitness-select-open');
     select.setAttribute('aria-expanded','false');select.removeAttribute('aria-controls');
@@ -173,9 +188,16 @@ function openSelect(select:HTMLSelectElement,initialKey=''):boolean {
     entry.row.addEventListener('pointermove',event=>{if(event.pointerType==='mouse')highlight(entry,false);},{signal});
     entry.row.addEventListener('click',()=>commit(entry),{signal});
   }
-  popup.addEventListener('keydown',event=>{
+  const menuKeys=['Escape','Enter',' ','ArrowDown','ArrowUp','Home','End','PageDown','PageUp'];
+  function handleMenuKey(event:KeyboardEvent):boolean {
+    if(closed||event.defaultPrevented||event.isComposing)return false;
+    // Restore the anchor for ordinary Tab / Shift+Tab navigation.
+    if(event.key==='Tab'){close(true);return false;}
+    const printable=event.key.length===1&&!event.ctrlKey&&!event.metaKey&&!event.altKey;
+    if(!menuKeys.includes(event.key)&&!printable)return false;
+    // Prevent the parent handler before closing and releasing the scope.
+    event.preventDefault();event.stopPropagation();
     const index=active?enabledRows.indexOf(active):-1;
-    if(event.key==='Tab'){close(true);return;}
     switch(event.key){
       case 'Escape':close(true);break;
       case 'Enter':case ' ':commit(active);break;
@@ -185,12 +207,33 @@ function openSelect(select:HTMLSelectElement,initialKey=''):boolean {
       case 'End':highlight(enabledRows[enabledRows.length-1]);break;
       case 'PageDown':highlight(enabledRows[Math.min(enabledRows.length-1,index+7)]);break;
       case 'PageUp':highlight(enabledRows[Math.max(0,index-7)]);break;
-      default:
-        if(event.key.length!==1||event.ctrlKey||event.metaKey||event.altKey||event.isComposing)return;
-        typeahead(event.key);
+      default:typeahead(event.key);
     }
-    event.preventDefault();event.stopPropagation();
-  },{signal});
+    return true;
+  }
+  // DOM bubbling alone is too late: the native settings page and modal
+  // handle Escape in Obsidian's keymap. An isolated scope owns navigation
+  // while the list is open, and every close path restores the prior scope.
+  const keymap=hostKeymap;
+  if(keymap){
+    const scope=new Scope();
+    const onKey=(event:KeyboardEvent)=>{
+      if(handleMenuKey(event))return false;
+    };
+    for(const key of menuKeys)scope.register(null,key,onKey);
+    // Also cover printable typeahead and Tab; unhandled keys keep their
+    // normal DOM behavior without triggering the underlying modal hotkeys.
+    scope.register(null,null,onKey);
+    keymap.pushScope(scope);
+    releaseScope=()=>keymap.popScope(scope);
+  }
+  // Catch document-level capture listeners too. On builds where the host
+  // keymap handles the event at window level first, the scope above owns it.
+  view.addEventListener('keydown',event=>{
+    if(event.key!=='Tab'&&event.target&&(event.target===select||popup.contains(event.target as Node)))
+      handleMenuKey(event);
+  },{capture:true,signal});
+  popup.addEventListener('keydown',handleMenuKey,{signal});
   doc.addEventListener('pointerdown',event=>{
     if(!event.target||popup.contains(event.target as Node)||select.contains(event.target as Node))return;
     close(false);
@@ -205,6 +248,8 @@ function openSelect(select:HTMLSelectElement,initialKey=''):boolean {
     if(anchorMoved())close(false);
   },{capture:true,signal});
   view.addEventListener('resize',()=>close(true),{signal});
+  view.addEventListener('blur',()=>close(false),{signal});
+  view.addEventListener('pagehide',()=>close(false),{signal});
   view.visualViewport?.addEventListener('resize',()=>close(true),{signal});
   select.addEventListener('change',()=>close(false),{signal});
   popup.focus({preventScroll:true});
