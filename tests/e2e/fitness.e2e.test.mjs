@@ -1118,6 +1118,15 @@ describe('Fitness Tracker in real Obsidian (isolated test data)', () => {
         const catalogSaved=async()=>await waitUntil({message:'Catalog save did not finish',predicate:()=>catalogRoot()?.querySelector('.fitness-profile-message').textContent==='Catalog saved.'});
         const readCatalog=async()=>(await plugin.equipmentStore.read()).data.customCatalog;
         await waitUntil({message:'Catalog page missing',predicate:()=>!!catalogControl('Equipment categories')});
+        const menuInfo=!!catalogRoot().querySelector('.fitness-catalog-info')&&
+          [...catalogRoot().querySelectorAll('.fitness-catalog-nav-copy')].length===7&&
+          [...catalogRoot().querySelectorAll('.fitness-catalog-nav-copy')].every(row=>row.children[1]?.textContent.trim());
+        let sectionsInfo=true;
+        for(const label of ['Equipment categories','Equipment types','Characteristics','Units','Training location categories','Assign characteristics','Additional units']){
+          catalogClick(label);
+          sectionsInfo=sectionsInfo&&!!catalogRoot().querySelector('.fitness-catalog-info .fitness-catalog-info-copy')?.textContent.trim();
+          catalogClick('Back');
+        }
         catalogClick('Equipment categories');catalogClick('Add');catalogChange('Name','Discarded category');catalogClick('Cancel');
         const catalogCancel=!app.vault.getAbstractFileByPath(catalogPath);
         catalogClick('Add');catalogChange('Name','Custom equipment category');catalogClick('Save');await catalogSaved();
@@ -1129,9 +1138,32 @@ describe('Fitness Tracker in real Obsidian (isolated test data)', () => {
         const customUnit=(await readCatalog()).units.find(u=>u.label==='test unit');
         catalogClick('Back');catalogClick('Characteristics');catalogClick('Add');catalogChange('Name','Custom measurement');
         catalogChange('Value format','number');
-        const unitsGrouped=catalogControl('Units').querySelector('optgroup[label="Mass"] option[value="kg"]')!==null&&
-          catalogControl('Units').querySelector('optgroup[label="Custom"] option[value="'+customUnit.id+'"]')!==null;
-        catalogChange('Units',customUnit.id);catalogClick('Add — Units');
+        const unitControl=()=>catalogControl('Unit');
+        const unitInitial=unitControl().disabled&&catalogControl('Add — Units').disabled;
+        catalogChange('Unit dimension','mass');
+        const massOnly=!!unitControl().querySelector('option[value="kg"]')&&!unitControl().querySelector('option[value="cm"]')&&!unitControl().querySelector('optgroup');
+        catalogChange('Unit','kg');
+        catalogChange('Unit dimension','length');
+        const resetUnit=unitControl().value===''&&catalogControl('Add — Units').disabled&&
+          !!unitControl().querySelector('option[value="cm"]')&&!unitControl().querySelector('option[value="kg"]');
+        catalogChange('Unit dimension','custom');catalogChange('Unit',customUnit.id);catalogClick('Add — Units');
+        const excludedAssigned=!catalogControl('Unit dimension').querySelector('option[value="custom"]')&&unitControl().disabled;
+        catalogClick('Remove: test unit');
+        const restoredGroup=!!catalogControl('Unit dimension').querySelector('option[value="custom"]');
+        catalogChange('Unit dimension','custom');catalogChange('Unit',customUnit.id);catalogClick('Add — Units');
+        const unitsGrouped=unitInitial&&massOnly&&resetUnit&&excludedAssigned&&restoredGroup;
+        // Exercise the real native settings viewport, not only an artificial form size.
+        await waitUntil({message:'Catalog form did not fit the native settings viewport',predicate:()=>{
+          const root=catalogRoot();
+          if(!root?.style.getPropertyValue('--fitness-catalog-form-height'))return false;
+          const footer=root.querySelector('.fitness-profile-actions');
+          for(let node=root.parentElement;node;node=node.parentElement){
+            if(!['auto','scroll'].includes(getComputedStyle(node).overflowY)||node.clientHeight<240)continue;
+            if(footer.getBoundingClientRect().bottom>node.getBoundingClientRect().top+node.clientTop+node.clientHeight+2)return false;
+            if(node.scrollHeight>node.clientHeight+3)return false;
+          }
+          return true;
+        }});
         const catalogForm=catalogRoot().querySelector('.fitness-profile-form');
         const catalogBody=catalogForm.querySelector('.fitness-profile-fields');
         const catalogFooter=catalogForm.querySelector('.fitness-profile-actions');
@@ -1177,6 +1209,12 @@ describe('Fitness Tracker in real Obsidian (isolated test data)', () => {
         catalogClick('Edit: Renamed measurement');catalogClick('Delete');
         const deletionBlocked=catalogControl('Delete').disabled&&!!catalogRoot().querySelector('.fitness-catalog-issue');
         catalogClick('Cancel');catalogClick('Cancel');catalogClick('Back');
+        catalogClick('Additional units');catalogChange('Characteristic','unit-weight');catalogClick('Edit');
+        const additionalPicker=!!catalogRoot().querySelector('.fitness-catalog-unit-controls')&&
+          !catalogControl('Unit dimension').querySelector('option[value="mass"]');
+        catalogChange('Unit dimension','custom');catalogChange('Unit',customUnit.id);catalogClick('Add — Units');catalogClick('Save');await catalogSaved();
+        const additionalSaved=(await readCatalog()).fieldUnits['unit-weight']?.includes(customUnit.id);
+        catalogClick('Back');
         await back();
         await open('Equipment');
         await waitUntil({message:'Equipment page not reopened',predicate:()=>!!equipmentAction('Add equipment')});
@@ -1199,7 +1237,7 @@ describe('Fitness Tracker in real Obsidian (isolated test data)', () => {
           !catalogRoot().querySelector('.fitness-catalog-issue details')?.open&&
           (await readCatalog()).fields.find(f=>f.id===customField.id).minimum===undefined;
         catalogClick('Cancel');catalogClick('Back');
-        const catalogChecks={catalogCancel,unitsGrouped,catalogScroll,assigned,dependencyPreview,dependencyBlocked,groupChoice,beltGroupSaved,beltFieldsVisible,unchangedDisabled,deletionBlocked,customVisible,customStored,incompatibleBlocked,stableId:stableField.id===customField.id};
+        const catalogChecks={menuInfo,sectionsInfo,catalogCancel,unitsGrouped,catalogScroll,additionalPicker,additionalSaved,assigned,dependencyPreview,dependencyBlocked,groupChoice,beltGroupSaved,beltFieldsVisible,unchangedDisabled,deletionBlocked,customVisible,customStored,incompatibleBlocked,stableId:stableField.id===customField.id};
         if(!Object.values(catalogChecks).every(Boolean))throw Error('Catalog editor checks: '+JSON.stringify(catalogChecks));
         pages.push(true);
         await back();

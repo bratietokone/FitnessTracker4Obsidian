@@ -9,9 +9,9 @@ import { identifier } from '../../../domain/types';
 import type { EquipmentSnapshot } from '../../../storage/equipment';
 import { decorativeIcon, surface } from '../../../views/components/controls';
 import { numericField } from '../characteristic-draft';
-import { catalogButton, catalogInput, catalogPicker, catalogSelect, type Choice } from './controls';
+import { catalogButton, catalogInfo, catalogInput, catalogSelect, type Choice } from './controls';
 import { mountFieldDefinition } from './field-editor';
-import { fieldAssignmentPicker, UNIT_DIMENSIONS, unitChoices } from './assignment-picker';
+import { fieldAssignmentPicker, UNIT_DIMENSIONS, unitAssignmentPicker } from './assignment-picker';
 import { fitCatalogForm } from './layout';
 
 const sections=['categories','types','fields','units','locationCategories','assignments','unitAssignments'] as const;
@@ -23,8 +23,9 @@ export function catalogSettings(tracker:FitnessTrackerPlugin,locale:UiLocale):Se
   return [{name:'',render:setting=>{
     setting.settingEl.addClass('fitness-equipment-editor-host');
     const root=setting.controlEl.createDiv({cls:'fitness-equipment-editor fitness-profile-editor fitness-secondary-page fitness-catalog-editor'});
+    const page=new CatalogPage(root,tracker,locale);
     fitCatalogForm(root);
-    void new CatalogPage(root,tracker,locale).load();
+    void page.load();
   }}];
 }
 
@@ -67,13 +68,18 @@ class CatalogPage {
     return entries.map(entry=>({id:entry.id,name:displayLabel(entry.label,this.locale)})).sort((a,b)=>a.name.localeCompare(b.name,this.locale));
   }
   private card(title:string,icon:string):HTMLElement{return surface(this.body,title,icon);}
+  private sectionInfo(section:Section,customOnly=false):void{
+    catalogInfo(this.body,this.txt[`${section}Help` as const],customOnly?this.txt.customOnly:undefined);
+  }
   private menu():void{
     this.reset();
-    this.body.createDiv({cls:'fitness-characteristic-help fitness-catalog-list-hint',text:this.txt.countHint});
+    catalogInfo(this.body,this.txt.catalogHelp,this.txt.countHint);
     for(const section of sections){
       const row=this.body.createEl('button',{cls:'fitness-catalog-nav fitness-action',attr:{type:'button','aria-label':this.txt[section]}});
       decorativeIcon(row,icons[section],'fitness-action-icon');
-      row.createSpan({text:this.txt[section]});
+      const copy=row.createSpan({cls:'fitness-catalog-nav-copy'});
+      copy.createSpan({text:this.txt[section]});
+      copy.createSpan({cls:'fitness-characteristic-help',text:this.txt[`${section}Summary` as const]});
       if(section!=='assignments'&&section!=='unitAssignments')row.createSpan({cls:'fitness-characteristic-help',text:String(this.custom[section].length)});
       decorativeIcon(row,'chevron-right','fitness-action-icon');
       row.addEventListener('click',()=>this.open(section));
@@ -87,7 +93,7 @@ class CatalogPage {
   private list(key:CatalogCollection,status=''):void{
     const txt=this.txt;
     this.reset(status);
-    this.body.createDiv({cls:'fitness-characteristic-help fitness-catalog-list-hint',text:txt.customOnly});
+    this.sectionInfo(key,true);
     const card=this.card(txt[key],icons[key]);
     const entries=this.choices(definitions(this.custom,key));
     if(!entries.length)card.createDiv({cls:'fitness-characteristic-help',text:txt[`${key}Empty` as const]});
@@ -114,6 +120,7 @@ class CatalogPage {
   private edit(key:CatalogCollection,entryId?:string):void{
     this.reset();
     const txt=this.txt,custom=this.custom,catalog=equipmentCatalog(custom);
+    this.sectionInfo(key);
     const original=definitions(custom,key).find(entry=>entry.id===entryId),id=entryId??identifier('custom-'+key.toLowerCase());
     const card=this.card(txt[key],icons[key]);
     let read:Candidate,refresh=()=>{};
@@ -156,6 +163,7 @@ class CatalogPage {
   }
   private chooseFieldTarget():void{
     this.reset();
+    this.sectionInfo('assignments');
     const txt=this.txt,catalog=equipmentCatalog(this.custom),card=this.card(txt.assignments,icons.assignments);
     const categories=new Map(catalog.categories.map(c=>[c.id,displayLabel(c.label,this.locale)]));
     const typeChoices=catalog.types.map(type=>({id:'type:'+type.id,name:(categories.get(type.categoryId)??'')+' · '+displayLabel(type.label,this.locale)})).sort((a,b)=>a.name.localeCompare(b.name,this.locale));
@@ -171,6 +179,7 @@ class CatalogPage {
   }
   private editFieldTarget(target:FieldTarget):void{
     this.reset();
+    this.sectionInfo('assignments');
     const custom=this.custom,txt=this.txt,catalog=equipmentCatalog(custom);
     const label=target.scope==='global'?txt.global:target.scope==='location'?txt.location:
       displayLabel(catalog.types.find(type=>type.id===target.typeId)?.label??target.typeId,this.locale);
@@ -183,6 +192,7 @@ class CatalogPage {
   }
   private chooseUnitTarget():void{
     this.reset();
+    this.sectionInfo('unitAssignments');
     const txt=this.txt,catalog=equipmentCatalog(this.custom),card=this.card(txt.unitAssignments,icons.unitAssignments);
     let choice='';
     catalogSelect(card,txt.field,[{id:'',name:txt.choose},...this.choices(catalog.fields.filter(numericField))],choice,value=>{choice=value;next.disabled=!choice;});
@@ -194,10 +204,11 @@ class CatalogPage {
     const custom=this.custom,catalog=equipmentCatalog(custom),txt=this.txt;
     const field=catalog.fields.find(field=>field.id===id);
     if(!field||!numericField(field)){this.chooseUnitTarget();return;}
+    this.sectionInfo('unitAssignments');
     const {fixed,selected}=additionalUnits(custom,id);
     const card=this.card(displayLabel(field.label,this.locale),icons.unitAssignments);
     let refresh=()=>{};
-    catalogPicker(card,txt.units,unitChoices(catalog.units,this.locale,txt),selected,fixed,txt,()=>refresh());
+    unitAssignmentPicker(card,catalog.units,selected,fixed,this.locale,txt,()=>refresh());
     refresh=this.formActions(()=>setAdditionalUnits(custom,id,selected),()=>this.chooseUnitTarget(),()=>this.chooseUnitTarget());
     refresh();
   }

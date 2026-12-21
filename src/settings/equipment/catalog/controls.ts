@@ -24,29 +24,27 @@ export function catalogSelect(parent:HTMLElement,label:string,choices:readonly C
 }
 function setOptions(input:HTMLSelectElement,choices:readonly Choice[],value:string):void {
   input.empty();
-  const groups=new Map<string,HTMLOptGroupElement>();
-  for(const entry of choices){
-    let parent:HTMLSelectElement|HTMLOptGroupElement=input;
-    if(entry.group){
-      let group=groups.get(entry.group);
-      if(!group){group=input.createEl('optgroup',{attr:{label:entry.group}});groups.set(entry.group,group);}
-      parent=group;
-    }
-    parent.createEl('option',{value:entry.id,text:entry.name});
-  }
+  for(const entry of choices)input.createEl('option',{value:entry.id,text:entry.name});
   input.value=value;
 }
+export function catalogInfo(parent:HTMLElement,text:string,note?:string):void {
+  const box=parent.createDiv({cls:'fitness-profile-notice fitness-catalog-info'});
+  decorativeIcon(box,'info','fitness-action-icon');
+  const content=box.createDiv({cls:'fitness-catalog-info-copy'});
+  content.createDiv({text});
+  if(note)content.createDiv({text:note});
+}
 /** Picker keeps order/IDs in the draft and only presents non-assigned choices. */
-export function catalogPicker(parent:HTMLElement,label:string,choices:readonly Choice[],selected:string[],fixed:readonly string[],txt:CatalogText,changed:()=>void):void {
+export function catalogPicker(parent:HTMLElement,label:string,choices:readonly Choice[],selected:string[],fixed:readonly string[],txt:CatalogText,changed:()=>void,groups?:readonly Choice[]):void {
   const names=new Map(choices.map(c=>[c.id,c.name]));
   const model:PickerModel={
     available:()=>choices.filter(choice=>!selected.includes(choice.id)&&!fixed.includes(choice.id)).map(choice=>({...choice,ids:[choice.id]})),
     rows:()=>selected.map(id=>({id,name:names.get(id)??id,ids:[id]}))
   };
-  mountPicker(parent,label,names,selected,fixed,txt,changed,model);
+  mountPicker(parent,label,names,selected,fixed,txt,changed,model,groups);
 }
 /** Display logical choices while saving only their underlying stable IDs. */
-export function mountPicker(parent:HTMLElement,label:string,names:ReadonlyMap<string,string>,selected:string[],fixed:readonly string[],txt:CatalogText,changed:()=>void,model:PickerModel):void {
+export function mountPicker(parent:HTMLElement,label:string,names:ReadonlyMap<string,string>,selected:string[],fixed:readonly string[],txt:CatalogText,changed:()=>void,model:PickerModel,groups?:readonly Choice[]):void {
   const root=parent.createDiv({cls:'fitness-catalog-picker'});
   root.createDiv({cls:'fitness-field-caption',text:label});
   if(fixed.length){
@@ -55,8 +53,10 @@ export function mountPicker(parent:HTMLElement,label:string,names:ReadonlyMap<st
     builtin.createDiv({cls:'fitness-characteristic-help',text:fixed.map(id=>names.get(id)??id).join(', ')});
   }
   const rows=root.createDiv({cls:'fitness-catalog-picked'});
-  const controls=root.createDiv({cls:'fitness-catalog-inline'});
-  const select=controls.createEl('select',{cls:'fitness-select',attr:{'aria-label':label}});
+  const controls=root.createDiv({cls:'fitness-catalog-inline'+(groups?' fitness-catalog-unit-controls':'')});
+  const groupSelect=groups?catalogSelect(controls,txt.dimension,[],'',()=>filterChoices()):undefined;
+  const select=groups?catalogSelect(controls,txt.unit,[],'',()=>updatePreview()):
+    controls.createEl('select',{cls:'fitness-select',attr:{'aria-label':label}});
   let available:PickerChoice[]=[];
   const add=catalogButton(controls,txt.add+' — '+label,()=>{
     const choice=available.find(choice=>choice.id===select.value);
@@ -70,7 +70,13 @@ export function mountPicker(parent:HTMLElement,label:string,names:ReadonlyMap<st
     add.disabled=!choice;
     preview.setText(choice&&(choice.ids.length>1||choice.ids[0]!==choice.id)?txt.willAdd+' '+choice.ids.map(id=>names.get(id)??id).join(', '):'');
   };
-  select.addEventListener('change',updatePreview);
+  if(!groups)select.addEventListener('change',updatePreview);
+  function filterChoices():void {
+    const choices=groupSelect?available.filter(choice=>choice.group===groupSelect.value):available;
+    setOptions(select,[{id:'',name:txt.choose},...choices],'');
+    select.disabled=!choices.length;
+    updatePreview();
+  }
   function render():void {
     rows.empty();
     const picked=model.rows();
@@ -86,8 +92,13 @@ export function mountPicker(parent:HTMLElement,label:string,names:ReadonlyMap<st
       },'x');
     }
     available=model.available();
-    setOptions(select,[{id:'',name:txt.choose},...available],'');
-    select.disabled=!available.length;updatePreview();
+    if(groupSelect&&groups){
+      const current=groupSelect.value;
+      const availableGroups=groups.filter(group=>available.some(choice=>choice.group===group.id));
+      setOptions(groupSelect,[{id:'',name:txt.choose},...availableGroups],availableGroups.some(group=>group.id===current)?current:'');
+      groupSelect.disabled=!availableGroups.length;
+    }
+    filterChoices();
   }
   render();
 }

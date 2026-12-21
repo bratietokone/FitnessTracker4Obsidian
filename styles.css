@@ -1422,7 +1422,6 @@
 .fitness-catalog-editor .fitness-profile-actions:has(.fitness-profile-message:empty):has(.fitness-profile-buttons:empty) { display:none; }
 .fitness-catalog-fixed summary { cursor:pointer; }
 .fitness-catalog-fixed > div { margin-top:4px; }
-.fitness-catalog-list-hint { margin:2px 10px 8px; }
 .fitness-catalog-editor .fitness-equipment-list-item {
   margin:0; padding:8px 0; border:0; border-radius:0; background:transparent;
 }
@@ -1461,3 +1460,26 @@
 .fitness-catalog-issue .fitness-equipment-list-name { margin-top:4px; }
 .fitness-catalog-add-preview:empty { display:none; }
 .fitness-catalog-picked-row > .fitness-equipment-list-info { min-width:0; flex:1; overflow-wrap:anywhere; }
+
+/* Catalog guidance uses the same informational surface and theme accent as
+   other settings notices, distinct from validation errors. */
+.fitness-catalog-info {
+  display:flex; align-items:flex-start; gap:9px;
+  margin:0 0 10px; padding:10px 12px;
+}
+.fitness-catalog-info > .fitness-action-icon { flex:none; color:var(--text-accent); margin-top:2px; }
+.fitness-catalog-info-copy { min-width:0; flex:1; display:grid; gap:5px; }
+.fitness-catalog-nav-copy { display:grid; gap:3px; flex:1; min-width:0; }
+.fitness-catalog-editor .fitness-catalog-nav { height:auto; min-height:44px; align-items:center; white-space:normal; }
+.fitness-catalog-editor .fitness-catalog-nav .fitness-catalog-nav-copy > span { white-space:normal; overflow-wrap:anywhere; }
+.fitness-catalog-editor .fitness-catalog-unit-controls {
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; gap:8px;
+}
+.fitness-catalog-editor .fitness-catalog-unit-controls > .fitness-field { margin:0; }
+@container fitness-equipment (max-width:440px) {
+  .fitness-catalog-editor .fitness-catalog-unit-controls { grid-template-columns:minmax(0,1fr) auto; }
+  .fitness-catalog-editor .fitness-catalog-unit-controls > .fitness-field:first-child { grid-column:1/-1; }
+}
+.fitness-catalog-editor .fitness-catalog-nav-copy > span:first-child {
+  font-size:var(--font-ui-small); font-weight:500; line-height:1.35;
+}

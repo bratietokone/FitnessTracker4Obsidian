@@ -4,8 +4,8 @@ import { identifier } from '../../../domain/types';
 import type { UiLocale } from '../../../locales';
 import type { CatalogText } from '../../../locales/equipment-catalog';
 import { numericField } from '../characteristic-draft';
-import { unitChoices } from './assignment-picker';
-import { catalogButton, catalogInput, catalogPicker, catalogSelect, decimal } from './controls';
+import { unitAssignmentPicker } from './assignment-picker';
+import { catalogButton, catalogInput, catalogSelect, decimal } from './controls';
 
 export const FIELD_KINDS=['text','multiline','boolean','number','integer','range','range-step','number-list','value-quantity','select','multi-select'] as const;
 type Kind=FieldDefinition['kind'];
@@ -90,7 +90,7 @@ export function mountFieldDefinition(parent:HTMLElement,id:string,original:Field
         const input=catalogInput(limits,label,value,v=>{set(v);changed();});
         if(input instanceof HTMLInputElement)input.inputMode='decimal';
       }
-      catalogPicker(specific,txt.units,unitChoices(catalog.units,locale,txt),units,addedUnits,txt,changed);
+      unitAssignmentPicker(specific,catalog.units,units,addedUnits,locale,txt,changed);
     }else if(isChoice(kind)){
       specific.createDiv({cls:'fitness-field-caption',text:txt.choices});
       const rows=specific.createDiv({cls:'fitness-catalog-choices'});
