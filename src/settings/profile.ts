@@ -1,5 +1,5 @@
 import { styleSelect } from '../views/components/styled-select';
-import { Setting, type SettingDefinitionItem, type DropdownComponent } from 'obsidian';
+import { Setting, type SettingDefinitionItem } from 'obsidian';
 import type FitnessTrackerPlugin from '../main';
 import { ageOn, PROFILE_SEXES, TRAINING_LEVELS, type FitnessProfile, type ProfileSex, type TrainingLevel } from '../domain/profile';
 import { localDateKey } from '../domain/types';
@@ -53,6 +53,16 @@ async function mountProfileEditor(root:HTMLElement,tracker:FitnessTrackerPlugin,
         return setting;
       };
       const heading=(name:string,icon:string)=>{group=surface(fields,name,icon);};
+      // Mount the actual native control directly, as in the other plugin
+      // editors. This also keeps the dynamic priority selector under the
+      // shared dropdown's ownership throughout option/disabled updates.
+      const dropdown=(name:string,desc:string,choices:readonly {value:string;label:string}[],value:string,changed:(value:string)=>void)=>{
+        const select=row(name,desc).controlEl.createEl('select',{cls:'dropdown',attr:{'aria-label':name}});
+        for(const choice of choices)select.createEl('option',{value:choice.value,text:choice.label});
+        select.value=value;
+        select.addEventListener('change',()=>changed(select.value));
+        return styleSelect(select);
+      };
       const text=(key:TextField,name:string,desc:string,example:string,multiline=false)=>{
         const setting=row(name,desc);
         if(multiline)setting.addTextArea(input=>{
@@ -75,10 +85,8 @@ async function mountProfileEditor(root:HTMLElement,tracker:FitnessTrackerPlugin,
         dateInput.addEventListener('input',()=>refreshActions());
       });
       const sexLabels:Record<ProfileSex,string>={'':txt.none,female:txt.female,male:txt.male,other:txt.other};
-      row(txt.sex,txt.sexDesc).addDropdown(input=>{
-        for(const value of PROFILE_SEXES)input.addOption(value,sexLabels[value]);
-        input.setValue(draft.sex).onChange(v=>{draft.sex=v as ProfileSex;refreshActions();});
-        input.selectEl.setAttribute('aria-label',txt.sex);styleSelect(input.selectEl);
+      dropdown(txt.sex,txt.sexDesc,PROFILE_SEXES.map(value=>({value,label:sexLabels[value]})),draft.sex,value=>{
+        draft.sex=value as ProfileSex;refreshActions();
       });
       let heightInput:HTMLInputElement|undefined;
       const originalHeight=draft.heightCm===null?'':String(draft.heightCm);
@@ -92,15 +100,15 @@ async function mountProfileEditor(root:HTMLElement,tracker:FitnessTrackerPlugin,
       });
 
       heading(txt.goalsSection,'target');
-      let priority:DropdownComponent|undefined;
+      let priority:HTMLSelectElement|undefined;
       const updatePriority=()=>{
         if(!priority)return;
         if(!draft.goals.includes(draft.priorityGoal))draft.priorityGoal='';
-        priority.selectEl.empty();
-        priority.addOption('',txt.none);
-        for(const goal of draft.goals)priority.addOption(goal,goal);
-        priority.setValue(draft.priorityGoal);
-        priority.setDisabled(draft.goals.length===0);
+        priority.empty();
+        priority.createEl('option',{value:'',text:txt.none});
+        for(const goal of draft.goals)priority.createEl('option',{value:goal,text:goal});
+        priority.value=draft.priorityGoal;
+        priority.disabled=draft.goals.length===0;
       };
       row(txt.goals,txt.goalsDesc).addTextArea(input=>{
         input.inputEl.setAttribute('aria-label',txt.goals);
@@ -111,20 +119,16 @@ async function mountProfileEditor(root:HTMLElement,tracker:FitnessTrackerPlugin,
           refreshActions();
         });
       });
-      row(txt.priority,txt.priorityDesc).addDropdown(input=>{
-        priority=input;
-        input.selectEl.setAttribute('aria-label',txt.priority);styleSelect(input.selectEl);
-        input.onChange(value=>{draft.priorityGoal=value;refreshActions();});
-        updatePriority();
+      priority=dropdown(txt.priority,txt.priorityDesc,[],draft.priorityGoal,value=>{
+        draft.priorityGoal=value;refreshActions();
       });
+      updatePriority();
       text('goalDetails',txt.details,txt.detailsDesc,txt.detailsExample,true);
 
       heading(txt.training,'dumbbell');
       const levelLabels:Record<TrainingLevel,string>={'':txt.none,beginner:txt.beginner,intermediate:txt.intermediate,advanced:txt.advanced};
-      row(txt.level,txt.levelDesc).addDropdown(input=>{
-        for(const level of TRAINING_LEVELS)input.addOption(level,levelLabels[level]);
-        input.setValue(draft.trainingLevel).onChange(v=>{draft.trainingLevel=v as TrainingLevel;refreshActions();});
-        input.selectEl.setAttribute('aria-label',txt.level);styleSelect(input.selectEl);
+      dropdown(txt.level,txt.levelDesc,TRAINING_LEVELS.map(value=>({value,label:levelLabels[value]})),draft.trainingLevel,value=>{
+        draft.trainingLevel=value as TrainingLevel;refreshActions();
       });
       text('experience',txt.experience,txt.experienceDesc,txt.experienceExample,true);
       heading(txt.organization,'calendar');

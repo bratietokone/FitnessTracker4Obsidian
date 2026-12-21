@@ -949,8 +949,46 @@ describe('Fitness Tracker in real Obsidian (isolated test data)', () => {
         const action=label=>[...document.querySelectorAll('.fitness-profile-form button')].find(button=>button.textContent.trim()===label&&visible(button));
         await waitUntil({message:'Empty profile editor missing',predicate:()=>!!field('Name')});
         const emptyForm=field('Name').closest('.fitness-profile-form');
-        const profileDropdowns=[...emptyForm.querySelectorAll('select')];
-        const initiallyClean=profileDropdowns.length>=3&&profileDropdowns.every(select=>select.classList.contains('fitness-styled-select'))&&action('Save').disabled&&action('Cancel').disabled&&field('Priority goal').disabled&&!emptyForm.querySelector('.fitness-profile-notice');
+        // Test the three profile fields by their accessible labels rather than
+        // assuming every incidental select in the native settings DOM is ours.
+        const dropdownLabels=['Sex','Priority goal','Training level'];
+        const profileDropdowns=dropdownLabels.map(name=>field(name));
+        const profileDropdownsStyled=profileDropdowns.every(select=>select?.tagName==='SELECT'&&select.classList.contains('fitness-styled-select'));
+        const initialState={
+          saveDisabled:action('Save').disabled,cancelDisabled:action('Cancel').disabled,
+          priorityDisabled:field('Priority goal').disabled,noticeAbsent:!emptyForm.querySelector('.fitness-profile-notice')
+        };
+        const initiallyClean=Object.values(initialState).every(Boolean);
+        if(!initiallyClean||!profileDropdownsStyled)throw Error('Initial profile state: '+JSON.stringify({
+          ...initialState,dropdowns:profileDropdowns.map((select,index)=>({
+            name:dropdownLabels[index],tag:select?.tagName,cls:select?.className,disabled:select?.disabled,options:select?.options?.length
+          })),allSelects:[...emptyForm.querySelectorAll('select')].map(select=>({label:select.getAttribute('aria-label'),cls:select.className}))
+        }));
+        const keyboardOpen=select=>select.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));
+        keyboardOpen(field('Priority goal'));
+        const disabledDropdownBlocked=!document.querySelector('.fitness-select-popup');
+        const openProfileDropdown=async name=>{
+          const select=field(name);
+          select.scrollIntoView({block:'center'});
+          await waitUntil({message:'Profile dropdown not reachable: '+name,predicate:()=>hittable(select)});
+          keyboardOpen(select);
+          const popup=document.querySelector('.fitness-select-popup');
+          if(!popup||select.getAttribute('aria-expanded')!=='true'||popup.id!==select.getAttribute('aria-controls'))
+            throw Error('Profile dropdown did not open: '+name+'; '+JSON.stringify(describe(select)));
+          return {select,popup};
+        };
+        const sexMenu=await openProfileDropdown('Sex');
+        const originalSex=sexMenu.select.value;
+        sexMenu.popup.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+        const profileDropdownCancelled=!document.querySelector('.fitness-select-popup')&&sexMenu.select.value===originalSex&&action('Save').disabled&&action('Cancel').disabled;
+        const chooseProfileValue=async(name,value)=>{
+          const {select,popup}=await openProfileDropdown(name);
+          const index=[...select.options].findIndex(option=>option.value===value);
+          const entry=popup.querySelectorAll('[role="option"]')[index];
+          if(!entry)throw Error('Missing profile dropdown option: '+name);
+          entry.click();
+          if(select.value!==value||document.querySelector('.fitness-select-popup'))throw Error('Profile dropdown selection not applied: '+name);
+        };
         change(field('Height (cm)'),'175');
         const heightDirty=!action('Save').disabled&&!action('Cancel').disabled;
         change(field('Height (cm)'),'');
@@ -986,19 +1024,19 @@ describe('Fitness Tracker in real Obsidian (isolated test data)', () => {
         const cancelled=!app.vault.getAbstractFileByPath(profilePath)&&action('Cancel').disabled;
         change(field('Name'),'E2E_LOCAL_NAME');
         change(field('Date of birth'),'1990-12-19');
-        change(field('Sex'),'female');
+        await chooseProfileValue('Sex','female');
         change(field('Height (cm)'),'172.5');
         change(field('Goals'),'Strength\nEndurance');
         if(field('Priority goal').disabled)throw Error('Priority goal not enabled');
-        change(field('Priority goal'),'Endurance');
-        change(field('Training level'),'intermediate');
+        await chooseProfileValue('Priority goal','Endurance');
+        await chooseProfileValue('Training level','intermediate');
         body.scrollTop=body.scrollHeight;
         const beforeSaveScroll=body.scrollTop;
         action('Save').click();
         await waitUntil({message:'Profile save not confirmed',predicate:()=>[...document.querySelectorAll('.fitness-profile-message')].some(el=>visible(el)&&el.textContent==='Profile saved.')});
         const cleanAfterSave=action('Save').disabled&&action('Cancel').disabled&&!profileForm.querySelector('.fitness-profile-notice')&&beforeSaveScroll>0&&body.scrollTop>0&&profileForm.querySelector('.fitness-profile-buttons button:first-child')===action('Save');
         const storedProfile=(await plugin.profileStore.read()).profile;
-        const persisted=plugin.settings.profileMigrated&&storedProfile.name==='E2E_LOCAL_NAME'&&storedProfile.sex==='female'&&storedProfile.heightCm===172.5&&storedProfile.priorityGoal==='Endurance'&&storedProfile.goals.join('|')==='Strength|Endurance'&&storedProfile.goalDetails==='E2E_LEGACY_GOAL'&&storedProfile.health==='E2E_HEALTH';
+        const persisted=plugin.settings.profileMigrated&&storedProfile.name==='E2E_LOCAL_NAME'&&storedProfile.sex==='female'&&storedProfile.heightCm===172.5&&storedProfile.priorityGoal==='Endurance'&&storedProfile.trainingLevel==='intermediate'&&storedProfile.goals.join('|')==='Strength|Endurance'&&storedProfile.goalDetails==='E2E_LEGACY_GOAL'&&storedProfile.health==='E2E_HEALTH';
         await back();
         await open('Profile');
         await waitUntil({message:'Saved profile not reloaded',predicate:()=>field('Name')?.value==='E2E_LOCAL_NAME'});
@@ -1008,7 +1046,7 @@ describe('Fitness Tracker in real Obsidian (isolated test data)', () => {
         await waitUntil({message:'Saved priority not restored',predicate:()=>field('Priority goal')?.value==='Endurance'});
         const cleanAfterCancel=action('Save').disabled&&action('Cancel').disabled;
         await back();
-        const profileChecks={initiallyClean,heightDirty,revertedHeight,layoutOk,descriptions,migratedDraft,dirtyActions,cancelled,persisted,cleanAfterSave,priorityCleared,cleanAfterCancel};
+        const profileChecks={initiallyClean,profileDropdownsStyled,disabledDropdownBlocked,profileDropdownCancelled,heightDirty,revertedHeight,layoutOk,descriptions,migratedDraft,dirtyActions,cancelled,persisted,cleanAfterSave,priorityCleared,cleanAfterCancel};
         const profileOk=Object.values(profileChecks).every(Boolean);
         if(!profileOk)throw Error('Profile editor checks: '+JSON.stringify(profileChecks));
         plugin.settings.equipmentFolder=fixtureRoot+'E2E-settings/equipment';
@@ -1205,6 +1243,8 @@ describe('Fitness Tracker in real Obsidian (isolated test data)', () => {
         const dependent=(await readCatalog()).fields.find(f=>f.label==='Dependent characteristic');
         catalogClick('Back');catalogClick('Assign characteristics');
         const target=catalogControl('Apply to');
+        target.scrollIntoView({block:'center'});
+        await waitUntil({message:'Catalog target dropdown not reachable',predicate:()=>hittable(target)});
         target.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));
         const targetPopup=document.querySelector('.fitness-select-popup');
         if(!targetPopup)throw Error('Long catalog dropdown not opened');
