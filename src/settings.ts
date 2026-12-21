@@ -7,6 +7,8 @@ import { generalSettings } from './settings/general';
 import { profileSettings } from './settings/profile';
 import { storageSettings } from './settings/storage';
 import { equipmentSettings } from './settings/equipment/page';
+import { catalogSettings } from './settings/equipment/catalog/page';
+import { catalogText } from './locales/equipment-catalog';
 import { DEFAULT_EQUIPMENT_FOLDER } from './storage/equipment';
 
 export interface TrackerSettings {
@@ -46,6 +48,7 @@ export class TrackerSettingTab extends PluginSettingTab {
   getSettingDefinitions():SettingDefinitionItem[] {
     const locale=resolveLocale(this.tracker.settings.language,getLanguage());
     const label=(key:import('./locales').TranslationKey)=>t(locale,key);
+    const catalog=catalogText(locale);
     return [
       {type:'page',name:label('sectionGeneral'),desc:label('sectionGeneralDesc'),
         items:generalSettings(this.tracker,label,()=>this.update())},
@@ -53,6 +56,7 @@ export class TrackerSettingTab extends PluginSettingTab {
         items:profileSettings(this.tracker,locale)},
       {type:'page',name:label('sectionEquipment'),desc:label('sectionEquipmentDesc'),
         items:equipmentSettings(this.tracker,locale)},
+      {type:'page',name:catalog.title,desc:catalog.description,items:catalogSettings(this.tracker,locale)},
       {type:'page',name:label('sectionAi'),desc:label('sectionAiDesc'),
         items:[{name:label('sectionPending'),desc:label('sectionAiPending')}]},
       {type:'page',name:label('sectionStorage'),desc:label('sectionStorageDesc'),

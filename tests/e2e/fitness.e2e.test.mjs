@@ -858,7 +858,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       const namedRows=name=>rows().filter(row=>row.querySelector('.setting-item-name')?.textContent.trim()===name);
       const named=name=>namedRows(name)[0];
       const inputRows=()=>rows().filter(row=>row.querySelector('input,select'));
-      const homeNames=['General','Profile','Equipment','AI settings','Storage'];
+      const homeNames=['General','Profile','Equipment','Equipment catalog','AI settings','Storage'];
       const hittable=el=>{
         if(!visible(el))return false;
         const rect=el.getBoundingClientRect();
@@ -1102,6 +1102,63 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         if(!Object.values(equipmentChecks).every(Boolean))throw Error('Equipment editor checks: '+JSON.stringify(equipmentChecks));
         pages.push(true);
         await back();
+        await open('Equipment catalog');
+        const catalogPath=plugin.settings.equipmentFolder+'/custom-catalog.md';
+        const catalogRoot=()=>[...document.querySelectorAll('.fitness-catalog-editor')].find(visible);
+        const catalogControl=label=>[...(catalogRoot()?.querySelectorAll('button,input,select')??[])].find(el=>el.getAttribute('aria-label')===label&&visible(el));
+        const catalogClick=label=>{
+          const el=catalogControl(label);
+          if(!el||el.disabled)throw Error('Missing or disabled catalog control: '+label);
+          el.click();
+        };
+        const catalogChange=(label,value)=>change(catalogControl(label),value);
+        const catalogSaved=async()=>await waitUntil({message:'Catalog save did not finish',predicate:()=>catalogRoot()?.querySelector('.fitness-profile-message').textContent==='Catalog saved.'});
+        const readCatalog=async()=>(await plugin.equipmentStore.read()).data.customCatalog;
+        await waitUntil({message:'Catalog page missing',predicate:()=>!!catalogControl('Equipment categories')});
+        catalogClick('Equipment categories');catalogClick('Add');catalogChange('Name','Discarded category');catalogClick('Cancel');
+        const catalogCancel=!app.vault.getAbstractFileByPath(catalogPath);
+        catalogClick('Add');catalogChange('Name','Custom equipment category');catalogClick('Save');await catalogSaved();
+        const category=(await readCatalog()).categories.find(c=>c.label==='Custom equipment category');
+        catalogClick('Back');catalogClick('Equipment types');catalogClick('Add');catalogChange('Name','Custom equipment type');
+        catalogChange('Category',category.id);catalogClick('Save');await catalogSaved();
+        const customType=(await readCatalog()).types.find(t=>t.label==='Custom equipment type');
+        catalogClick('Back');catalogClick('Units');catalogClick('Add');catalogChange('Name','test unit');catalogClick('Save');await catalogSaved();
+        const customUnit=(await readCatalog()).units.find(u=>u.label==='test unit');
+        catalogClick('Back');catalogClick('Characteristics');catalogClick('Add');catalogChange('Name','Custom measurement');
+        catalogChange('Value format','number');catalogChange('Units',customUnit.id);catalogClick('Add — Units');
+        catalogClick('Save');await catalogSaved();
+        const customField=(await readCatalog()).fields.find(f=>f.label==='Custom measurement');
+        catalogClick('Back');catalogClick('Assign characteristics');catalogChange('Apply to','type:'+customType.id);
+        catalogClick('Edit');catalogChange('Characteristics',customField.id);catalogClick('Add — Characteristics');catalogClick('Save');await catalogSaved();
+        const assigned=(await readCatalog()).types.find(t=>t.id===customType.id).fieldIds.includes(customField.id);
+        catalogClick('Back');catalogClick('Characteristics');catalogClick('Edit: Custom measurement');
+        const unchangedDisabled=catalogControl('Save').disabled;
+        catalogChange('Name','Renamed measurement');catalogClick('Save');await catalogSaved();
+        const stableField=(await readCatalog()).fields.find(f=>f.label==='Renamed measurement');
+        catalogClick('Edit: Renamed measurement');catalogClick('Delete');
+        const deletionBlocked=catalogControl('Delete').disabled&&!!catalogRoot().querySelector('.fitness-catalog-issue');
+        catalogClick('Cancel');catalogClick('Cancel');catalogClick('Back');
+        await back();
+        await open('Equipment');
+        await waitUntil({message:'Equipment page not reopened',predicate:()=>!!equipmentAction('Add equipment')});
+        await chooseEquipment(category.id,customType.id);
+        const resolvedCustom=equipmentField(customField.id);
+        const customVisible=!!resolvedCustom&&resolvedCustom.querySelector('.fitness-characteristic-fixed-unit')?.textContent==='test unit';
+        change(resolvedCustom.querySelector('input'),'12.5');equipmentAction('Save').click();
+        await waitUntil({message:'Custom item was not saved',predicate:()=>!!equipmentAction('Add equipment')});
+        const customItem=(await plugin.equipmentStore.read()).data.inventory.items.find(item=>item.typeId===customType.id);
+        const customStored=customItem?.properties?.[customField.id]?.unitId===customUnit.id&&customItem.properties[customField.id].value===12.5;
+        await back();await open('Equipment catalog');
+        await waitUntil({message:'Catalog page not reopened',predicate:()=>!!catalogControl('Characteristics')});
+        catalogClick('Characteristics');catalogClick('Edit: Renamed measurement');
+        catalogChange('Minimum (optional)','20');catalogClick('Save');
+        const incompatibleBlocked=!!catalogRoot().querySelector('.fitness-catalog-issue')&&
+          (await readCatalog()).fields.find(f=>f.id===customField.id).minimum===undefined;
+        catalogClick('Cancel');catalogClick('Back');
+        const catalogChecks={catalogCancel,assigned,unchangedDisabled,deletionBlocked,customVisible,customStored,incompatibleBlocked,stableId:stableField.id===customField.id};
+        if(!Object.values(catalogChecks).every(Boolean))throw Error('Catalog editor checks: '+JSON.stringify(catalogChecks));
+        pages.push(true);
+        await back();
         await open('AI settings');
         await waitUntil({message:'AI settings page missing',predicate:()=>!!named('Planned section')});
         pages.push(named('Planned section').querySelector('.setting-item-description')?.textContent.trim().length>0);
@@ -1129,12 +1186,12 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       }
     });
     expect(result.separated).toBe(true);
-    expect(result.pages).toEqual([true,true]);
+    expect(result.pages).toEqual([true,true,true]);
     expect(result.profileOk).toBe(true);
     expect(result.rejected).toBe(true);
     expect(result.path).toBe('E2E-settings/results');
     expect(result.policy).toBe(result.expectedPolicy);
-  },90000);
+  },120000);
 
   it('renders the secondary pages without horizontal overflow and preserves recorded outcome counts', async () => {
     const result=await run(async ({app,lib:{waitUntil}})=>{

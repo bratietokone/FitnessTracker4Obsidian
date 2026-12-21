@@ -109,3 +109,12 @@ At d2e3d91, CI 49405068976 and installed Obsidian 1.15.1 E2E (11/11, 5.26 s) pas
 - [ ] Choose range with step, fill 0.5 / 6 / 0.5 and select kg. Verify all numeric fields, units and labels remain visible. Switch configurations, verify hidden values are retained and invalid drafts block saving.
 - [ ] Save/Continue is followed by Cancel, aligned on the right, with a persistent status and action bar. Cancel does not write any data; Save persists the validated draft. Scroll to the last field and verify the footer stays in place, outside the content bounds; the complete notes input is reachable.
 - [ ] Check desktop light and dark themes, all four interface languages and native settings widths of 240, 300, 390 and 540 px. Stock/range rows reflow, touch controls remain usable, and there is no horizontal clipping or overflow. Actual mobile touch/keyboard/scrolling still requires real mobile acceptance.
+
+
+## Custom equipment catalog
+
+- [ ] Settings → Equipment catalog. Opening the page and cancelling a new entry does not create the catalog note. Create a custom category, type, unit, numeric field and choice field. Assign the fields to the type; save, reopen, confirm stable IDs and localized navigation.
+- [ ] Test all field value formats, optional description, numeric bounds (decimal comma or point), allowed units, option label changes, and conditions. Add definitions for the global scope and locations, and additional units to an existing numeric field. Check scope-specific field lists in the equipment editor.
+- [ ] Create an item of the new type and record a custom value. Renaming a definition preserves the stored value and ID. Tightening a bound beyond that value, removing its assigned field, removing a used choice/unit, deleting a referenced type/category, or changing an assigned unit dimension is blocked with no data loss. Confirm unused definition deletion separately.
+- [ ] Verify explicit Save/Cancel, clean drafts, failed validation retaining draft values, and stale saves requiring reload. Confirm only `custom-catalog.md` is written when editing definitions.
+- [ ] In both themes and all four locales (including narrow windows), compare with the equipment/profile editor: readable labels, large enough controls, compact unit picker, no horizontal overflow, and fixed nonoverlapping action bar. Verify keyboard/mobile behavior in actual Obsidian.
