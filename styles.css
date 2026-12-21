@@ -1447,3 +1447,17 @@
   .fitness-catalog-editor .fitness-catalog-grid { grid-template-columns:minmax(0,1fr); }
 }
 .is-mobile .fitness-catalog-editor :is(.fitness-catalog-nav,.fitness-catalog-inline button,.fitness-catalog-picked-row button,.fitness-catalog-choice-header button) { min-height:44px; }
+
+/* The native settings viewport can be smaller than the application window. */
+.fitness-catalog-editor .fitness-profile-form {
+  max-height:var(--fitness-catalog-form-height,calc(100dvh - 180px));
+}
+.fitness-catalog-editor .fitness-catalog-issue {
+  border-inline-start-color:var(--text-error,var(--color-red));
+  margin:8px 0 0;
+}
+.fitness-catalog-issue details { margin-top:6px; }
+.fitness-catalog-issue summary { cursor:pointer; }
+.fitness-catalog-issue .fitness-equipment-list-name { margin-top:4px; }
+.fitness-catalog-add-preview:empty { display:none; }
+.fitness-catalog-picked-row > .fitness-equipment-list-info { min-width:0; flex:1; overflow-wrap:anywhere; }

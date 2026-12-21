@@ -53,7 +53,8 @@ function referenceMap(value:unknown,path:string):void {
 }
 export function validateFieldScope(fields:readonly FieldDefinition[],path:string):void {
   const allowed=new Set(fields.map(f=>f.id));
-  for(const field of fields)references((field.visibleWhen??[]).map(c=>c.fieldId),allowed,path);
+  for(const field of fields)for(const condition of field.visibleWhen??[])
+    if(!allowed.has(condition.fieldId))fail(path,'missing controller '+condition.fieldId+' for '+field.id);
 }
 export function validateCustomCatalog(value:unknown):CustomCatalog {
   const raw=header(value,'fitness-custom-equipment-catalog',

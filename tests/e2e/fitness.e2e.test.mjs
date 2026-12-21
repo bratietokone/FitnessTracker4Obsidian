@@ -1128,12 +1128,48 @@ describe('Fitness Tracker in real Obsidian (isolated test data)', () => {
         catalogClick('Back');catalogClick('Units');catalogClick('Add');catalogChange('Name','test unit');catalogClick('Save');await catalogSaved();
         const customUnit=(await readCatalog()).units.find(u=>u.label==='test unit');
         catalogClick('Back');catalogClick('Characteristics');catalogClick('Add');catalogChange('Name','Custom measurement');
-        catalogChange('Value format','number');catalogChange('Units',customUnit.id);catalogClick('Add — Units');
+        catalogChange('Value format','number');
+        const unitsGrouped=catalogControl('Units').querySelector('optgroup[label="Mass"] option[value="kg"]')!==null&&
+          catalogControl('Units').querySelector('optgroup[label="Custom"] option[value="'+customUnit.id+'"]')!==null;
+        catalogChange('Units',customUnit.id);catalogClick('Add — Units');
+        const catalogForm=catalogRoot().querySelector('.fitness-profile-form');
+        const catalogBody=catalogForm.querySelector('.fitness-profile-fields');
+        const catalogFooter=catalogForm.querySelector('.fitness-profile-actions');
+        const oldCatalogHeight=catalogForm.style.maxHeight;
+        let catalogScroll;
+        try{
+          catalogForm.style.maxHeight='220px';catalogBody.scrollTop=0;
+          const beforeScroll=catalogFooter.getBoundingClientRect().top;
+          catalogBody.scrollTop=catalogBody.scrollHeight;
+          catalogScroll=catalogBody.scrollHeight>catalogBody.clientHeight&&catalogBody.scrollTop>0&&
+            Math.abs(catalogFooter.getBoundingClientRect().top-beforeScroll)<=1&&
+            catalogBody.getBoundingClientRect().bottom<=catalogFooter.getBoundingClientRect().top+1;
+        }finally{catalogForm.style.maxHeight=oldCatalogHeight;catalogBody.scrollTop=0;}
         catalogClick('Save');await catalogSaved();
         const customField=(await readCatalog()).fields.find(f=>f.label==='Custom measurement');
+        catalogClick('Add');catalogChange('Name','Dependent characteristic');
+        catalogRoot().querySelector('.fitness-catalog-advanced summary').click();
+        catalogChange('Characteristic',customField.id);catalogChange('Equals','25');
+        catalogClick('Save');await catalogSaved();
+        const dependent=(await readCatalog()).fields.find(f=>f.label==='Dependent characteristic');
         catalogClick('Back');catalogClick('Assign characteristics');catalogChange('Apply to','type:'+customType.id);
-        catalogClick('Edit');catalogChange('Characteristics',customField.id);catalogClick('Add — Characteristics');catalogClick('Save');await catalogSaved();
-        const assigned=(await readCatalog()).types.find(t=>t.id===customType.id).fieldIds.includes(customField.id);
+        catalogClick('Edit');catalogChange('Characteristics',dependent.id);
+        const dependencyPreview=catalogRoot().querySelector('.fitness-catalog-add-preview').textContent.includes('Custom measurement');
+        catalogClick('Add — Characteristics');catalogClick('Save');await catalogSaved();
+        const assignedFields=(await readCatalog()).types.find(t=>t.id===customType.id).fieldIds;
+        const assigned=assignedFields.includes(customField.id)&&assignedFields.includes(dependent.id);
+        catalogChange('Apply to','type:'+customType.id);catalogClick('Edit');catalogClick('Remove: Custom measurement');
+        const dependencyBlocked=catalogControl('Save').disabled&&
+          catalogRoot().querySelector('.fitness-catalog-issue')?.textContent.includes('Dependent characteristic')&&
+          !catalogRoot().querySelector('.fitness-catalog-issue details')?.open;
+        catalogClick('Cancel');
+        catalogChange('Apply to','type:lifting-belt');catalogClick('Edit');
+        const groupChoice=catalogControl('Characteristics').querySelector('option[value="weight-mode"]')!==null&&
+          catalogControl('Characteristics').querySelector('option[value="unit-weight"]')===null;
+        catalogChange('Characteristics','weight-mode');catalogClick('Add — Characteristics');
+        catalogChange('Characteristics','diameter');catalogClick('Add — Characteristics');catalogClick('Save');await catalogSaved();
+        const beltFields=(await readCatalog()).typeFields['lifting-belt'];
+        const beltGroupSaved=['weight-mode','unit-weight','weight-stock','weight-range','weight-steps','weight-list','diameter'].every(id=>beltFields.includes(id));
         catalogClick('Back');catalogClick('Characteristics');catalogClick('Edit: Custom measurement');
         const unchangedDisabled=catalogControl('Save').disabled;
         catalogChange('Name','Renamed measurement');catalogClick('Save');await catalogSaved();
@@ -1144,6 +1180,10 @@ describe('Fitness Tracker in real Obsidian (isolated test data)', () => {
         await back();
         await open('Equipment');
         await waitUntil({message:'Equipment page not reopened',predicate:()=>!!equipmentAction('Add equipment')});
+        await chooseEquipment('accessories','lifting-belt');
+        change(equipmentField('weight-mode').querySelector('select'),'fixed');
+        const beltFieldsVisible=!!equipmentField('unit-weight')&&!equipmentField('unit-weight').hidden&&!!equipmentField('diameter');
+        equipmentAction('Cancel').click();
         await chooseEquipment(category.id,customType.id);
         const resolvedCustom=equipmentField(customField.id);
         const customVisible=!!resolvedCustom&&resolvedCustom.querySelector('.fitness-characteristic-fixed-unit')?.textContent==='test unit';
@@ -1154,11 +1194,12 @@ describe('Fitness Tracker in real Obsidian (isolated test data)', () => {
         await back();await open('Equipment catalog');
         await waitUntil({message:'Catalog page not reopened',predicate:()=>!!catalogControl('Characteristics')});
         catalogClick('Characteristics');catalogClick('Edit: Renamed measurement');
-        catalogChange('Minimum (optional)','20');catalogClick('Save');
-        const incompatibleBlocked=!!catalogRoot().querySelector('.fitness-catalog-issue')&&
+        catalogChange('Minimum (optional)','20');
+        const incompatibleBlocked=catalogControl('Save').disabled&&!!catalogRoot().querySelector('.fitness-catalog-issue')&&
+          !catalogRoot().querySelector('.fitness-catalog-issue details')?.open&&
           (await readCatalog()).fields.find(f=>f.id===customField.id).minimum===undefined;
         catalogClick('Cancel');catalogClick('Back');
-        const catalogChecks={catalogCancel,assigned,unchangedDisabled,deletionBlocked,customVisible,customStored,incompatibleBlocked,stableId:stableField.id===customField.id};
+        const catalogChecks={catalogCancel,unitsGrouped,catalogScroll,assigned,dependencyPreview,dependencyBlocked,groupChoice,beltGroupSaved,beltFieldsVisible,unchangedDisabled,deletionBlocked,customVisible,customStored,incompatibleBlocked,stableId:stableField.id===customField.id};
         if(!Object.values(catalogChecks).every(Boolean))throw Error('Catalog editor checks: '+JSON.stringify(catalogChecks));
         pages.push(true);
         await back();

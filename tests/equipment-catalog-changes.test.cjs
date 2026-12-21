@@ -105,3 +105,50 @@ test('catalog UI translations cover every locale and format',()=>{
     for(const value of Object.values(txt))assert.ok(typeof value==='string'&&value.trim());
   }
 });
+const {FIELD_ASSIGNMENT_GROUPS,planFieldAssignment}=load('src/domain/equipment/assignment-groups.ts');
+test('mode groups assign complete configurations to a belt in every scope, not unrelated fields',()=>{
+  const data=initial(),catalog=equipmentCatalog(data.customCatalog);
+  for(const target of [{scope:'type',typeId:'lifting-belt'},{scope:'global'},{scope:'location'}]){
+    const {fixed,selected}=targetFields(data.customCatalog,target);
+    for(const group of FIELD_ASSIGNMENT_GROUPS){
+      const ids=planFieldAssignment(catalog,fixed,selected,group[0]);
+      assert.deepEqual(ids,group.filter(id=>!fixed.includes(id)));
+      assert.equal(validateCatalogChange(data,setTargetFields(data.customCatalog,target,[...selected,...ids])),null);
+    }
+  }
+  assert.ok(!FIELD_ASSIGNMENT_GROUPS[1].includes('adjustments'));
+  assert.ok(!FIELD_ASSIGNMENT_GROUPS[1].includes('resistance-mechanism'));
+});
+test('assignment planning completes partial groups and respects fixed and previously selected fields',()=>{
+  const catalog=equipmentCatalog(emptyCustomCatalog());
+  const group=FIELD_ASSIGNMENT_GROUPS[0];
+  assert.deepEqual(planFieldAssignment(catalog,['weight-mode'],['unit-weight','diameter'],'weight-mode'),group.slice(2));
+  assert.deepEqual(planFieldAssignment(catalog,group,[],'weight-mode'),[]);
+  const target={scope:'type',typeId:'lifting-belt'};
+  const data=initial(),custom=setTargetFields(data.customCatalog,target,['weight-mode','unit-weight','diameter']);
+  assert.equal(validateCatalogChange(data,custom),null);
+  const scope=targetFields(custom,target);
+  assert.deepEqual(planFieldAssignment(equipmentCatalog(custom),scope.fixed,scope.selected,'weight-mode'),group.slice(2));
+  assert.deepEqual(scope.selected,['weight-mode','unit-weight','diameter']);
+});
+test('custom dependencies are planned transitively; removing a controller or a stored group is blocked',()=>{
+  let custom=basic();
+  custom=putDefinition(custom,'fields',{id:'custom-switch',label:'Switch',kind:'boolean',visibleWhen:[{fieldId:'weight-mode',equals:'fixed'}]});
+  custom=putDefinition(custom,'fields',{id:'custom-dependent',label:'Detail',kind:'text',visibleWhen:[{fieldId:'custom-switch',equals:true}]});
+  const target={scope:'type',typeId:'lifting-belt'};
+  const catalog=equipmentCatalog(custom),{fixed,selected}=targetFields(custom,target);
+  const group=FIELD_ASSIGNMENT_GROUPS[0],planned=planFieldAssignment(catalog,fixed,selected,'custom-dependent');
+  assert.deepEqual(planned,[...group,'custom-switch','custom-dependent']);
+  const assigned=setTargetFields(custom,target,planned);
+  assert.equal(validateCatalogChange(initial(),assigned),null);
+  const missing=setTargetFields(assigned,target,planned.filter(id=>id!=='custom-switch'));
+  assert.match(validateCatalogChange({...initial(),customCatalog:assigned},missing),/missing controller custom-switch for custom-dependent/);
+  const data={...initial(),customCatalog:assigned,inventory:{...emptyInventory(),items:[
+    {id:'belt',name:'Belt',categoryId:'accessories',typeId:'lifting-belt',properties:{'weight-mode':{kind:'select',value:'fixed'},'unit-weight':{kind:'number',unitId:'kg',value:1}}}
+  ]}};
+  assert.equal(validateCatalogChange(data,assigned),null);
+  assert.ok(validateCatalogChange(data,setTargetFields(assigned,target,[])));
+  const withInherited=planFieldAssignment(catalog,[...group,'custom-switch'],[],'custom-dependent');
+  assert.deepEqual(withInherited,['custom-dependent']);
+  assert.deepEqual(selected,[]);
+});

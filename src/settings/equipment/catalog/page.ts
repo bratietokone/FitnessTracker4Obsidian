@@ -11,17 +11,19 @@ import { decorativeIcon, surface } from '../../../views/components/controls';
 import { numericField } from '../characteristic-draft';
 import { catalogButton, catalogInput, catalogPicker, catalogSelect, type Choice } from './controls';
 import { mountFieldDefinition } from './field-editor';
+import { fieldAssignmentPicker, UNIT_DIMENSIONS, unitChoices } from './assignment-picker';
+import { fitCatalogForm } from './layout';
 
 const sections=['categories','types','fields','units','locationCategories','assignments','unitAssignments'] as const;
 type Section=typeof sections[number];
 const icons:Record<Section,string>={categories:'folder',types:'dumbbell',fields:'sliders-horizontal',units:'ruler',locationCategories:'map-pin',assignments:'list-checks',unitAssignments:'ruler'};
-const dimensions=['mass','length','speed','force','angle','grade','power','time','count','resistance','custom'] as const;
 type Candidate=()=>CustomCatalog|null;
 
 export function catalogSettings(tracker:FitnessTrackerPlugin,locale:UiLocale):SettingDefinitionItem[] {
   return [{name:'',render:setting=>{
     setting.settingEl.addClass('fitness-equipment-editor-host');
     const root=setting.controlEl.createDiv({cls:'fitness-equipment-editor fitness-profile-editor fitness-secondary-page fitness-catalog-editor'});
+    fitCatalogForm(root);
     void new CatalogPage(root,tracker,locale).load();
   }}];
 }
@@ -67,6 +69,7 @@ class CatalogPage {
   private card(title:string,icon:string):HTMLElement{return surface(this.body,title,icon);}
   private menu():void{
     this.reset();
+    this.body.createDiv({cls:'fitness-characteristic-help fitness-catalog-list-hint',text:this.txt.countHint});
     for(const section of sections){
       const row=this.body.createEl('button',{cls:'fitness-catalog-nav fitness-action',attr:{type:'button','aria-label':this.txt[section]}});
       decorativeIcon(row,icons[section],'fitness-action-icon');
@@ -87,7 +90,7 @@ class CatalogPage {
     this.body.createDiv({cls:'fitness-characteristic-help fitness-catalog-list-hint',text:txt.customOnly});
     const card=this.card(txt[key],icons[key]);
     const entries=this.choices(definitions(this.custom,key));
-    if(!entries.length)card.createDiv({cls:'fitness-characteristic-help',text:txt.empty});
+    if(!entries.length)card.createDiv({cls:'fitness-characteristic-help',text:txt[`${key}Empty` as const]});
     for(const entry of entries){
       const row=card.createDiv({cls:'fitness-panel fitness-equipment-list-item'});
       const info=row.createDiv({cls:'fitness-equipment-list-info'});
@@ -128,7 +131,7 @@ class CatalogPage {
       }else if(key==='units'){
         const unit=custom.units.find(u=>u.id===entryId);
         let dimension:UnitDimension=unit?.dimension??'custom';
-        catalogSelect(card,txt.dimension,dimensions.map(dimension=>({id:dimension,name:txt[dimension]})),dimension,value=>{dimension=value as UnitDimension;refresh();});
+        catalogSelect(card,txt.dimension,UNIT_DIMENSIONS.map(dimension=>({id:dimension,name:txt[dimension]})),dimension,value=>{dimension=value as UnitDimension;refresh();});
         read=()=>name.trim()?putDefinition(custom,'units',{id,label:editedLabel(original?.label,name,this.locale),dimension}):null;
       }else read=()=>name.trim()?putDefinition(custom,key,{id,label:editedLabel(original?.label,name,this.locale)}):null;
     }
@@ -146,7 +149,7 @@ class CatalogPage {
     card.createDiv({cls:'fitness-equipment-list-name',text:displayLabel(entry.label,this.locale)});
     card.createDiv({cls:'fitness-characteristic-help',text:txt.deleteConfirm});
     const issue=validateCatalogChange(this.snapshot.data,candidate);
-    if(issue)this.showIssue(issue);
+    if(issue){this.showIssue(issue,candidate);this.message.setText(txt.blockedStatus);}
     const remove=this.action(txt.remove,()=>{void this.persist(candidate,()=>this.list(key),txt.deleted);},true);
     remove.addClass('fitness-danger-action');remove.disabled=!!issue;
     this.action(txt.cancel,()=>this.edit(key,id));
@@ -174,7 +177,7 @@ class CatalogPage {
     const {fixed,selected}=targetFields(custom,target);
     const card=this.card(label,icons.assignments);
     let refresh=()=>{};
-    catalogPicker(card,txt.fields,this.choices(catalog.fields),selected,fixed,txt,()=>refresh());
+    fieldAssignmentPicker(card,catalog,selected,fixed,this.locale,txt,()=>refresh());
     refresh=this.formActions(()=>setTargetFields(custom,target,selected),()=>this.chooseFieldTarget(),()=>this.chooseFieldTarget());
     refresh();
   }
@@ -194,7 +197,7 @@ class CatalogPage {
     const {fixed,selected}=additionalUnits(custom,id);
     const card=this.card(displayLabel(field.label,this.locale),icons.unitAssignments);
     let refresh=()=>{};
-    catalogPicker(card,txt.units,this.choices(catalog.units),selected,fixed,txt,()=>refresh());
+    catalogPicker(card,txt.units,unitChoices(catalog.units,this.locale,txt),selected,fixed,txt,()=>refresh());
     refresh=this.formActions(()=>setAdditionalUnits(custom,id,selected),()=>this.chooseUnitTarget(),()=>this.chooseUnitTarget());
     refresh();
   }
@@ -204,34 +207,46 @@ class CatalogPage {
     const save=this.action(txt.save,()=>{
       const candidate=read();if(!candidate)return;
       const issue=validateCatalogChange(this.snapshot.data,candidate);
-      if(issue){this.showIssue(issue);return;}
+      if(issue){this.showIssue(issue,candidate);this.message.setText(txt.blockedStatus);return;}
       void this.persist(candidate,savedAction,txt.saved,()=>{stale=true;refresh();this.message.setText(txt.failed);});
     },true);
     const cancel=this.action(txt.cancel,()=>{if(stale)void this.load('',cancelAction);else cancelAction();});
     const refresh=()=>{
       const candidate=read(),dirty=candidate===null||!sameCatalog(initial,candidate);
-      this.body.querySelector('.fitness-catalog-issue')?.remove();
-      save.disabled=this.busy||stale||candidate===null||!dirty;
+      const issue=candidate&&dirty&&!stale?validateCatalogChange(this.snapshot.data,candidate):null;
+      if(issue&&candidate)this.showIssue(issue,candidate);
+      else this.body.querySelector('.fitness-catalog-issue')?.remove();
+      save.disabled=this.busy||stale||candidate===null||!dirty||!!issue;
       if(remove)remove.disabled=this.busy||dirty||stale;
       cancel.disabled=this.busy;
-      this.message.setText(stale?txt.failed:!candidate?txt.invalid:dirty?txt.unsaved:'');
+      this.message.setText(stale?txt.failed:!candidate?txt.invalid:issue?txt.blockedStatus:dirty?txt.unsaved:'');
     };
     return refresh;
   }
-  private showIssue(reason:string):void{
-    this.body.querySelector('.fitness-catalog-issue')?.remove();
+  private showIssue(reason:string,candidate:CustomCatalog):void{
+    const previous=this.body.querySelector<HTMLElement>('.fitness-catalog-issue');
+    if(previous?.dataset.reason===reason)return;
+    previous?.remove();
+    const txt=this.txt;
     const issue=this.body.createDiv({cls:'fitness-profile-notice fitness-catalog-issue',attr:{role:'alert'}});
-    issue.createDiv({text:this.txt.blocked});
-    // Show familiar names alongside raw validation details when a stable ID is mentioned.
+    issue.dataset.reason=reason;
+    const description=reason.includes('missing controller ')?txt.dependencyBlocked:
+      reason.includes('outside field limits')?txt.limitsBlocked:
+      reason.startsWith('Unit dimension is in use:')?txt.dimensionBlocked:
+      /visibility controller|field visibility.*cyclic references/.test(reason)?txt.visibilityBlocked:txt.blocked;
+    issue.createDiv({text:description});
+    // Resolve familiar names even when the candidate itself is invalid.
     const catalog=equipmentCatalog(this.custom);
-    const entries=[...catalog.fields,...catalog.types,...catalog.categories,...catalog.units,...this.custom.locationCategories]
+    const entries=[...catalog.fields,...catalog.types,...catalog.categories,...catalog.units,...this.custom.locationCategories,
+      ...candidate.fields,...candidate.types,...candidate.categories,...candidate.units,...candidate.locationCategories]
       .map(entry=>({id:entry.id,name:displayLabel(entry.label,this.locale)}));
     entries.push(...this.snapshot.data.inventory.items,...this.snapshot.data.locations.locations);
     const mentioned=new Set(reason.match(/[a-z0-9][a-z0-9_-]*/g)??[]);
     const affected=[...new Set(entries.filter(entry=>mentioned.has(entry.id)).map(entry=>entry.name))];
     if(affected.length)issue.createDiv({cls:'fitness-equipment-list-name',text:affected.join(' · ')});
-    issue.createDiv({cls:'fitness-characteristic-help',text:reason});
-    this.message.setText(this.txt.blockedStatus);issue.scrollIntoView({block:'nearest'});
+    const details=issue.createEl('details');
+    details.createEl('summary',{text:txt.technicalDetails});
+    details.createDiv({cls:'fitness-characteristic-help',text:reason});
   }
   private async persist(candidate:CustomCatalog,destination:()=>void,status:string,onFailure?:()=>void):Promise<void>{
     if(this.busy)return;
