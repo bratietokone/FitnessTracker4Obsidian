@@ -921,6 +921,42 @@ describe('Fitness Tracker in real Obsidian (isolated test data)', () => {
         await waitForNavigation('Native settings home not restored; before click: '+beforeBack,atHome);
       };
       const change=(input,value)=>{input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));};
+      // Observe public keymap calls while exercising one dropdown at a time.
+      // Whether Escape on a *closed* native select navigates back is up to
+      // Obsidian and can depend on focus/version. The invariant is that the
+      // exact temporary scope is popped and native settings stay usable.
+      const withDropdownScope=async(name,interaction)=>{
+        const keymap=app.keymap;
+        const pushed=[],popped=[];
+        const originalPush=keymap.pushScope,originalPop=keymap.popScope;
+        const pushDescriptor=Object.getOwnPropertyDescriptor(keymap,'pushScope');
+        const popDescriptor=Object.getOwnPropertyDescriptor(keymap,'popScope');
+        let ownedScope;
+        const assertOpened=()=>{
+          const popup=document.querySelector('.fitness-select-popup');
+          // The dropdown pushes its scope after constructing the popup and
+          // before focusing it. Ignore unrelated host focus/navigation scopes.
+          ownedScope=popup&&pushed.find(entry=>entry.popupId===popup.id)?.scope;
+          if(!ownedScope||popped.includes(ownedScope))
+            throw Error(name+' dropdown scope was not active: '+JSON.stringify({pushed:pushed.length,popped:popped.length}));
+        };
+        try{
+          keymap.pushScope=function(scope){
+            const popupId=document.querySelector('.fitness-select-popup.is-positioned')?.id;
+            const result=originalPush.call(this,scope);pushed.push({scope,popupId});return result;
+          };
+          keymap.popScope=function(scope){const result=originalPop.call(this,scope);popped.push(scope);return result;};
+          const result=await interaction(assertOpened);
+          if(!ownedScope||popped.filter(scope=>scope===ownedScope).length!==1)
+            throw Error(name+' dropdown scope was not released: '+JSON.stringify({
+              pushed:pushed.length,popped:popped.length,ownedScopeReleased:popped.includes(ownedScope)
+            }));
+          return result;
+        }finally{
+          if(pushDescriptor)Object.defineProperty(keymap,'pushScope',pushDescriptor);else delete keymap.pushScope;
+          if(popDescriptor)Object.defineProperty(keymap,'popScope',popDescriptor);else delete keymap.popScope;
+        }
+      };
       try{
         app.setting.open();
         await app.setting.openTabById('fitness-tracker');
@@ -932,13 +968,16 @@ describe('Fitness Tracker in real Obsidian (isolated test data)', () => {
         if(!policy)throw Error('General controls not rendered');
         const nextPolicy=previousPolicy==='create'?'update':'create';
         if(!policy.classList.contains('fitness-styled-select'))throw Error('General dropdown not enhanced');
-        policy.dispatchEvent(new PointerEvent('pointerdown',{button:0,bubbles:true,cancelable:true}));
-        const policyPopup=document.querySelector('.fitness-select-popup');
-        const policyOption=[...policy.options].findIndex(option=>option.value===nextPolicy);
-        const policyRow=policyPopup?.querySelectorAll('[role="option"]')[policyOption];
-        if(!policyRow)throw Error('Styled general dropdown did not open');
-        policyRow.click();
-        await waitUntil({message:'Dropdown not saved',predicate:()=>plugin.settings.sameDayPolicy===nextPolicy&&!document.querySelector('.fitness-select-popup')});
+        await withDropdownScope('Same-day policy',async assertOpened=>{
+          policy.dispatchEvent(new PointerEvent('pointerdown',{button:0,bubbles:true,cancelable:true}));
+          const policyPopup=document.querySelector('.fitness-select-popup');
+          const policyOption=[...policy.options].findIndex(option=>option.value===nextPolicy);
+          const policyRow=policyPopup?.querySelectorAll('[role="option"]')[policyOption];
+          if(!policyRow)throw Error('Styled general dropdown did not open');
+          assertOpened();
+          policyRow.click();
+          await waitUntil({message:'Dropdown not saved',predicate:()=>plugin.settings.sameDayPolicy===nextPolicy&&!document.querySelector('.fitness-select-popup')});
+        });
         await back();
         const pages=[];
         if(hadProfile)throw Error('Profile test requires a fresh isolated vault');
@@ -977,28 +1016,39 @@ describe('Fitness Tracker in real Obsidian (isolated test data)', () => {
             throw Error('Profile dropdown did not open: '+name+'; '+JSON.stringify(describe(select)));
           return {select,popup};
         };
-        const sexMenu=await openProfileDropdown('Sex');
-        const originalSex=sexMenu.select.value;
-        sexMenu.popup.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true,cancelable:true}));
-        await waitForNavigation('First Escape must close the dropdown, not the profile page',()=>atSubpage()&&
-          sexMenu.select.isConnected&&field('Sex')===sexMenu.select&&!document.querySelector('.fitness-select-popup'));
-        const profileDropdownCancelled=sexMenu.select.value===originalSex&&action('Save').disabled&&action('Cancel').disabled&&document.activeElement===sexMenu.select;
-        const chooseProfileValue=async(name,value)=>{
+        const profileDropdownCancelled=await withDropdownScope('Profile Escape',async assertOpened=>{
+          const {select,popup}=await openProfileDropdown('Sex');
+          const originalSex=select.value;
+          assertOpened();
+          popup.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true,cancelable:true}));
+          await waitForNavigation('Escape must close the dropdown, not the profile page',()=>atSubpage()&&
+            select.isConnected&&field('Sex')===select&&!document.querySelector('.fitness-select-popup'));
+          return select.value===originalSex&&action('Save').disabled&&action('Cancel').disabled&&document.activeElement===select;
+        });
+        const profileOutsideClosed=await withDropdownScope('Profile outside click',async assertOpened=>{
+          const {select}=await openProfileDropdown('Sex');
+          const originalSex=select.value;
+          assertOpened();
+          field('Name').dispatchEvent(new PointerEvent('pointerdown',{button:0,bubbles:true,cancelable:true}));
+          await waitForNavigation('Outside click must close only the dropdown',()=>atSubpage()&&select.isConnected&&!document.querySelector('.fitness-select-popup'));
+          return select.value===originalSex&&action('Save').disabled&&action('Cancel').disabled;
+        });
+        const chooseProfileValue=(name,value)=>withDropdownScope('Profile '+name,async assertOpened=>{
           const {select,popup}=await openProfileDropdown(name);
+          assertOpened();
           const index=[...select.options].findIndex(option=>option.value===value);
           const entry=popup.querySelectorAll('[role="option"]')[index];
           if(!entry)throw Error('Missing profile dropdown option: '+name);
           entry.click();
           if(select.value!==value||document.querySelector('.fitness-select-popup'))throw Error('Profile dropdown selection not applied: '+name);
-        };
+        });
         change(field('Height (cm)'),'175');
         const heightDirty=!action('Save').disabled&&!action('Cancel').disabled;
         change(field('Height (cm)'),'');
         const revertedHeight=action('Save').disabled&&action('Cancel').disabled&&!app.vault.getAbstractFileByPath(profilePath);
-        // The temporary dropdown scope must have been popped: the next
-        // Escape is handled by native settings navigation as usual.
-        sexMenu.select.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true,cancelable:true}));
-        await waitForNavigation('Second Escape must restore native settings home',atHome);
+        // The scope was released above; use the actual native Back control,
+        // rather than asserting a particular closed-select Escape action.
+        await back();
         plugin.settings.aiContext={goal:'E2E_LEGACY_GOAL',experience:'E2E_EXPERIENCE',equipment:'E2E_EQUIPMENT',schedule:'',preferences:'',health:'E2E_HEALTH'};
         plugin.settings.profileMigrated=false;
         await open('Profile');
@@ -1051,7 +1101,7 @@ describe('Fitness Tracker in real Obsidian (isolated test data)', () => {
         await waitUntil({message:'Saved priority not restored',predicate:()=>field('Priority goal')?.value==='Endurance'});
         const cleanAfterCancel=action('Save').disabled&&action('Cancel').disabled;
         await back();
-        const profileChecks={initiallyClean,profileDropdownsStyled,disabledDropdownBlocked,profileDropdownCancelled,heightDirty,revertedHeight,layoutOk,descriptions,migratedDraft,dirtyActions,cancelled,persisted,cleanAfterSave,priorityCleared,cleanAfterCancel};
+        const profileChecks={initiallyClean,profileDropdownsStyled,disabledDropdownBlocked,profileDropdownCancelled,profileOutsideClosed,heightDirty,revertedHeight,layoutOk,descriptions,migratedDraft,dirtyActions,cancelled,persisted,cleanAfterSave,priorityCleared,cleanAfterCancel};
         const profileOk=Object.values(profileChecks).every(Boolean);
         if(!profileOk)throw Error('Profile editor checks: '+JSON.stringify(profileChecks));
         plugin.settings.equipmentFolder=fixtureRoot+'E2E-settings/equipment';
@@ -1250,17 +1300,21 @@ describe('Fitness Tracker in real Obsidian (isolated test data)', () => {
         const target=catalogControl('Apply to');
         target.scrollIntoView({block:'center'});
         await waitUntil({message:'Catalog target dropdown not reachable',predicate:()=>hittable(target)});
-        target.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',code:'ArrowDown',bubbles:true,cancelable:true}));
-        const targetPopup=document.querySelector('.fitness-select-popup');
-        if(!targetPopup)throw Error('Long catalog dropdown not opened');
-        const bounds=targetPopup.getBoundingClientRect();
-        const popupFits=bounds.left>=0&&bounds.top>=0&&bounds.right<=window.innerWidth+1&&bounds.bottom<=window.innerHeight+1&&
-          bounds.height<=301&&targetPopup.scrollHeight>targetPopup.clientHeight;
-        targetPopup.dispatchEvent(new KeyboardEvent('keydown',{key:'End',code:'End',bubbles:true,cancelable:true}));
-        const popupScroll=targetPopup.scrollTop>0&&!!targetPopup.querySelector('.is-active');
-        targetPopup.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true,cancelable:true}));
-        await waitForNavigation('Escape closed the catalog settings page',()=>atSubpage()&&target.isConnected&&!document.querySelector('.fitness-select-popup'));
-        const popupEscape=target.value===''&&target.getAttribute('aria-expanded')==='false'&&document.activeElement===target;
+        const {popupFits,popupScroll,popupEscape}=await withDropdownScope('Catalog target',async assertOpened=>{
+          target.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',code:'ArrowDown',bubbles:true,cancelable:true}));
+          const targetPopup=document.querySelector('.fitness-select-popup');
+          if(!targetPopup)throw Error('Long catalog dropdown not opened');
+          assertOpened();
+          const bounds=targetPopup.getBoundingClientRect();
+          const popupFits=bounds.left>=0&&bounds.top>=0&&bounds.right<=window.innerWidth+1&&bounds.bottom<=window.innerHeight+1&&
+            bounds.height<=301&&targetPopup.scrollHeight>targetPopup.clientHeight;
+          targetPopup.dispatchEvent(new KeyboardEvent('keydown',{key:'End',code:'End',bubbles:true,cancelable:true}));
+          const popupScroll=targetPopup.scrollTop>0&&!!targetPopup.querySelector('.is-active');
+          targetPopup.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true,cancelable:true}));
+          await waitForNavigation('Escape closed the catalog settings page',()=>atSubpage()&&target.isConnected&&!document.querySelector('.fitness-select-popup'));
+          const popupEscape=target.value===''&&target.getAttribute('aria-expanded')==='false'&&document.activeElement===target;
+          return {popupFits,popupScroll,popupEscape};
+        });
         catalogChange('Apply to','type:'+customType.id);
         catalogClick('Edit');catalogChange('Characteristics',dependent.id);
         const dependencyPreview=catalogRoot().querySelector('.fitness-catalog-add-preview').textContent.includes('Custom measurement');
