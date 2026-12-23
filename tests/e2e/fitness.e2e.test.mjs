@@ -1208,6 +1208,86 @@ describe('Fitness Tracker in real Obsidian (isolated test data)', () => {
         equipmentAction('Cancel').click();
         const equipmentChecks={cleanEquipment,equipmentCancelled,unitRequired,stockReady,stockMismatch,stockHidden,preserved,persistedEquipment,reopenedEquipment,narrow,rangeLayout,equipmentActionOrder,equipmentSeparateScroll,equipmentLabelsAligned,pullupFields,footerAnchored,notesReachable,pullupLayout};
         if(!Object.values(equipmentChecks).every(Boolean))throw Error('Equipment editor checks: '+JSON.stringify(equipmentChecks));
+        // Complete inventory management: raw drafts survive scope changes, references
+        // block deletion, and legacy review writes only on explicit batch confirmation.
+        const equipmentControl=label=>equipmentRoot().querySelector('[aria-label="'+label+'"]');
+        const openMetadata=()=>{equipmentRoot().querySelector('.fitness-inventory-advanced').open=true;};
+        const assign=(label,id)=>{
+          change(equipmentRoot().querySelector('select[aria-label="'+label+'"]'),id);
+          const add=equipmentControl('Add — '+label);
+          if(!add||add.disabled)throw Error('Missing inventory assignment: '+label+' '+id);
+          add.click();
+        };
+        const inventoryData=async()=>(await plugin.equipmentStore.read()).data.inventory;
+        const waitList=async(operation)=>{
+          try{
+            await waitUntil({message:'Inventory list missing after '+operation,predicate:()=>!!equipmentControl('Search equipment')});
+          }catch(error){
+            throw Error(error.message+'; visible status: '+equipmentRoot()?.querySelector('.fitness-profile-message')?.textContent);
+          }
+        };
+        const inventoryBefore=await inventoryData();
+        await chooseEquipment('accessories','lifting-belt');
+        change(equipmentRoot().querySelector('input[aria-label="Name"]'),'Stage 5 belt');
+        openMetadata();
+        assign('Individual characteristics','diameter');
+        const diameterInput=()=>equipmentField('diameter').querySelector('input');
+        change(diameterInput(),'12,5');change(equipmentField('diameter').querySelector('select'),'mm');
+        equipmentControl('Remove: Diameter').click();
+        const valueRemovalBlocked=!!equipmentField('diameter')&&diameterInput().value==='12,5'&&
+          equipmentRoot().querySelector('.fitness-profile-message').textContent.includes('Clear the affected');
+        assign('Additional equipment types','dumbbell');
+        const inputRetained=diameterInput().value==='12,5'&&!!equipmentField('weight-mode');
+        assign('Shared equipment',savedEquipment.id);
+        change(equipmentRoot().querySelector('select[aria-label="Availability"]'),'portable');
+        equipmentAction('Save').click();await waitList('save item');
+        const storedBelt=(await inventoryData()).items.find(item=>item.name==='Stage 5 belt');
+        const inventoryMetadata=storedBelt?.fieldIds?.includes('diameter')&&storedBelt.properties?.diameter?.value===12.5&&
+          storedBelt.capabilityTypeIds?.includes('dumbbell')&&storedBelt.sharedResourceIds?.includes(savedEquipment.id)&&storedBelt.availability==='portable';
+        change(equipmentControl('Search equipment'),'stage 5');
+        const searchWorks=!!equipmentControl('Edit equipment: Stage 5 belt')&&!equipmentControl('Edit equipment: Dumbbells');
+        change(equipmentControl('Search equipment'),'');
+        change(equipmentRoot().querySelector('select[aria-label="Category"]'),'free-weights');
+        const filterWorks=!!equipmentControl('Edit equipment: Dumbbells')&&!equipmentControl('Edit equipment: Stage 5 belt');
+        change(equipmentRoot().querySelector('select[aria-label="Category"]'),'');
+        equipmentControl('Delete: Dumbbells').click();
+        const deletionProtected=equipmentAction('Delete').disabled&&equipmentRoot().textContent.includes('Stage 5 belt');
+        equipmentAction('Cancel').click();
+        equipmentControl('Edit equipment: Dumbbells').click();openMetadata();
+        const cycleExcluded=!equipmentRoot().querySelector('select[aria-label="Shared equipment"]').querySelector('option[value="'+storedBelt.id+'"]');
+        equipmentAction('Cancel').click();
+        equipmentControl('Delete: Stage 5 belt').click();equipmentAction('Delete').click();await waitList('delete item');
+        const deletedSafely=JSON.stringify(await inventoryData())===JSON.stringify(inventoryBefore);
+        const startLegacyReview=async()=>{
+          equipmentAction('Review equipment from profile').click();
+          await waitUntil({message:'Legacy review not opened',predicate:()=>!!equipmentAction('Confirm review')});
+        };
+        const oldProfileMarkdown=await app.vault.read(app.vault.getAbstractFileByPath(profilePath));
+        await startLegacyReview();
+        const exactLegacy=equipmentRoot().querySelector('.fitness-inventory-legacy-text').textContent==='E2E_EQUIPMENT';
+        await chooseEquipment('bodyweight','pullup-bar');equipmentAction('Save').click();
+        const stagedOnly=!!equipmentAction('Confirm review')&&JSON.stringify(await inventoryData())===JSON.stringify(inventoryBefore);
+        equipmentAction('Cancel').click();await waitList('cancel review');
+        const reviewCancelled=JSON.stringify(await inventoryData())===JSON.stringify(inventoryBefore);
+        await startLegacyReview();
+        await chooseEquipment('bodyweight','pullup-bar');equipmentAction('Save').click();
+        // The review screen is immediately actionable after staging an item.
+        // Confirm in the same task as the draft Save, not after an artificial delay.
+        const confirmReview=equipmentAction('Confirm review');
+        if(!confirmReview||confirmReview.disabled)throw Error('Staged review cannot be confirmed immediately');
+        confirmReview.click();
+        if(!confirmReview.disabled)throw Error('Review confirmation did not lock controls during persistence');
+        confirmReview.click();
+        await waitList('confirm review');
+        const migratedInventory=await inventoryData();
+        const reviewConfirmed=migratedInventory.legacyEquipmentMigrations?.includes('E2E_EQUIPMENT')&&
+          migratedInventory.items.length===inventoryBefore.items.length+1&&
+          JSON.stringify(migratedInventory.items[0])===JSON.stringify(inventoryBefore.items[0])&&
+          await app.vault.read(app.vault.getAbstractFileByPath(profilePath))===oldProfileMarkdown;
+        equipmentAction('Review equipment from profile').click();
+        await waitUntil({message:'Reviewed source was offered a second time',predicate:()=>equipmentRoot().querySelector('.fitness-profile-message').textContent==='There is no new equipment text to review.'});
+        const inventoryChecks={valueRemovalBlocked,inputRetained,inventoryMetadata,searchWorks,filterWorks,deletionProtected,cycleExcluded,deletedSafely,exactLegacy,stagedOnly,reviewCancelled,reviewConfirmed};
+        if(!Object.values(inventoryChecks).every(Boolean))throw Error('Inventory management checks: '+JSON.stringify(inventoryChecks));
         pages.push(true);
         await back();
         await open('Equipment catalog');
