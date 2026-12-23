@@ -41,14 +41,14 @@ interface MountedField {
  * explicit save/cancel and the storage snapshot.
  */
 export function mountCharacteristics(parent:HTMLElement,definitions:readonly FieldDefinition[],
-  units:readonly UnitDefinition[],initial:FieldValues,locale:UiLocale,changed:()=>void):CharacteristicsEditor {
+  units:readonly UnitDefinition[],initial:FieldValues,locale:UiLocale,changed:()=>void,
+  drafts=new Map<string,CharacteristicDraft>()):CharacteristicsEditor {
   const txt=equipmentText(locale),root=parent.createDiv({cls:'fitness-characteristics'});
   const guidance=root.createDiv({cls:'fitness-characteristic-guidance'});
   guidance.createDiv({cls:'fitness-characteristic-help',text:txt.optional});
   if(definitions.some(field=>numericField(field)&&(field.unitIds?.length??0)>1))
     guidance.createDiv({cls:'fitness-characteristic-help',text:txt.unitHint});
   const mounted=new Map<string,MountedField>();
-  const drafts=new Map<string,CharacteristicDraft>();
   const state=()=>collectDrafts(definitions,initial,drafts);
   const refresh=(notify=true)=>{
     const current=state();
@@ -71,7 +71,7 @@ export function mountCharacteristics(parent:HTMLElement,definitions:readonly Fie
     if(notify)changed();
   };
   for(const field of definitions){
-    const draft=makeDraft(field,initial[field.id]);drafts.set(field.id,draft);
+    const draft=drafts.get(field.id)??makeDraft(field,initial[field.id]);drafts.set(field.id,draft);
     const name=displayLabel(field.label,locale);
     const row=root.createDiv({cls:'fitness-field fitness-characteristic-row'});
     row.dataset.fieldId=field.id;

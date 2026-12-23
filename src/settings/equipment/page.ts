@@ -3,12 +3,24 @@ import type { SettingDefinitionItem } from 'obsidian';
 import type FitnessTrackerPlugin from '../../main';
 import type { UiLocale } from '../../locales';
 import { equipmentText } from '../../locales/equipment';
-import { displayLabel, type Catalog, type EquipmentItem } from '../../domain/equipment/model';
+import { inventoryText } from '../../locales/equipment-inventory';
+import { displayLabel, type Catalog, type EquipmentInventory, type EquipmentItem } from '../../domain/equipment/model';
 import { equipmentCatalog, equipmentFields, suggestedEquipmentName } from '../../domain/equipment/catalog-view';
+import { equipmentReferences, equipmentScopeProblem, equipmentTypeLabel, filterInventory, putInventoryItem, removeInventoryItem } from '../../domain/equipment/inventory-changes';
+import { validateEquipmentData } from '../../domain/equipment/validation';
 import { identifier } from '../../domain/types';
-import type { EquipmentSnapshot } from '../../storage/equipment';
+import type { EquipmentSnapshot, EquipmentMigrationOffer } from '../../storage/equipment';
 import { decorativeIcon, surface } from '../../views/components/controls';
-import { mountCharacteristics } from './characteristics';
+import { catalogButton, catalogInfo, catalogInput, catalogSelect } from './catalog/controls';
+import { mountCharacteristics, type CharacteristicsEditor } from './characteristics';
+import type { CharacteristicDraft } from './characteristic-draft';
+import { mountInventoryMetadata } from './inventory-metadata';
+
+interface Context {
+  snapshot:EquipmentSnapshot;
+  catalog:Catalog;
+  review?:{offer:EquipmentMigrationOffer;inventory:EquipmentInventory};
+}
 
 export function equipmentSettings(tracker:FitnessTrackerPlugin,locale:UiLocale):SettingDefinitionItem[] {
   return [{name:'',render:setting=>{
@@ -17,67 +29,149 @@ export function equipmentSettings(tracker:FitnessTrackerPlugin,locale:UiLocale):
     void mountPage(root,tracker,locale);
   }}];
 }
-/** Minimal entry point for the generic editor: list, choose type, create/edit.
- * Full inventory management, custom definitions and location editing follow later.
- */
+
 async function mountPage(root:HTMLElement,tracker:FitnessTrackerPlugin,locale:UiLocale):Promise<void> {
-  const txt=equipmentText(locale),form=root.createDiv({cls:'fitness-profile-form fitness-equipment-form'});
+  const txt=equipmentText(locale),it=inventoryText(locale),form=root.createDiv({cls:'fitness-profile-form fitness-equipment-form'});
   const fields=form.createDiv({cls:'fitness-profile-fields'});
   const footer=form.createDiv({cls:'fitness-profile-actions'});
   const message=footer.createDiv({cls:'fitness-profile-message',attr:{role:'status','aria-live':'polite'}});
   const actions=footer.createDiv({cls:'fitness-profile-buttons'});
-  let revision=0;
-  let saving=false;
+  let revision=0,saving=false,query='',categoryFilter='';
+  const inventory=(ctx:Context)=>ctx.review?.inventory??ctx.snapshot.data.inventory;
+  const itemType=(ctx:Context,item:EquipmentItem)=>equipmentTypeLabel(ctx.catalog,item,locale);
   function reset(status=''):void {
     fields.empty();actions.empty();message.setText(status);
     fields.scrollTop=0;
   }
   function action(label:string,callback:()=>void,primary=false):HTMLButtonElement {
-    const button=actions.createEl('button',{text:label,cls:'fitness-action'+(primary?' fitness-primary':''),attr:{type:'button'}});
-    button.addEventListener('click',callback);return button;
+    return catalogButton(actions,label,callback,undefined,primary);
   }
   function field(parent:HTMLElement,name:string,desc?:string):HTMLLabelElement {
-    const field=parent.createEl('label',{cls:'fitness-field fitness-equipment-field'});
-    field.createSpan({cls:'fitness-field-caption',text:name});
-    if(desc)field.createSpan({cls:'fitness-characteristic-help',text:desc});
-    return field;
+    const holder=parent.createEl('label',{cls:'fitness-field fitness-equipment-field'});
+    holder.createSpan({cls:'fitness-field-caption',text:name});
+    if(desc)holder.createSpan({cls:'fitness-characteristic-help',text:desc});
+    return holder;
   }
-  function itemType(catalog:Catalog,item:EquipmentItem):string {
-    const category=catalog.categories.find(c=>c.id===item.categoryId);
-    const type=catalog.types.find(t=>t.id===item.typeId);
-    return [category?displayLabel(category.label,locale):item.categoryId,type?displayLabel(type.label,locale):item.typeId].join(' · ');
-  }
-  function list(snapshot:EquipmentSnapshot,catalog:Catalog,status=''):void {
-    revision++;reset(status);
-    if(!snapshot.data.inventory.items.length)fields.createDiv({text:txt.empty,cls:'fitness-characteristic-help'});
-    else for(const item of snapshot.data.inventory.items){
-      const card=fields.createDiv({cls:'fitness-panel fitness-equipment-list-item'});
-      const info=card.createDiv({cls:'fitness-equipment-list-info'});
-      info.createDiv({cls:'fitness-equipment-list-name',text:item.name});
-      info.createDiv({cls:'fitness-characteristic-help',text:itemType(catalog,item)});
-      const edit=card.createEl('button',{cls:'fitness-action fitness-icon-action',attr:{type:'button','aria-label':txt.edit+': '+item.name}});
-      decorativeIcon(edit,'pencil','fitness-action-icon');edit.title=txt.edit;
-      edit.addEventListener('click',()=>editItem(snapshot,catalog,item,false));
-    }
-    action(txt.add,()=>chooseType(snapshot,catalog),true);
+  function disableControls():()=>void {
+    const disabled=new Map(Array.from(form.querySelectorAll<HTMLInputElement|HTMLButtonElement|HTMLSelectElement|HTMLTextAreaElement>('input,button,select,textarea')).map(control=>[control,control.disabled]));
+    disabled.forEach((value,control)=>{control.disabled=true;});
+    return ()=>disabled.forEach((value,control)=>{control.disabled=value;});
   }
   async function load(status=txt.loading):Promise<void> {
     const current=++revision;reset(status);
     try{
       const snapshot=await tracker.equipmentStore.read();
       if(current!==revision)return;
-      list(snapshot,equipmentCatalog(snapshot.data.customCatalog),status===txt.loading?'':status);
+      list({snapshot,catalog:equipmentCatalog(snapshot.data.customCatalog)},status===txt.loading?'':status);
     }catch{
       if(current!==revision)return;
       message.setText(txt.failed);
       action(txt.retry,()=>{void load();});
     }
   }
-  function chooseType(snapshot:EquipmentSnapshot,catalog:Catalog):void {
+  function card(parent:HTMLElement,ctx:Context,item:EquipmentItem,editable=true):void {
+    const row=parent.createDiv({cls:'fitness-panel fitness-equipment-list-item'});
+    const info=row.createDiv({cls:'fitness-equipment-list-info'});
+    info.createDiv({cls:'fitness-equipment-list-name',text:item.name});
+    info.createDiv({cls:'fitness-characteristic-help',text:itemType(ctx,item)});
+    if(ctx.review)info.createDiv({cls:'fitness-characteristic-help',text:editable?it.pending:it.existing});
+    if(!editable)return;
+    const edit=cardButton(row,txt.edit,item.name,'pencil',()=>editItem(ctx,item,false));
+    edit.title=txt.edit;
+    cardButton(row,it.remove,item.name,'trash-2',()=>deleteItem(ctx,item));
+  }
+  function cardButton(parent:HTMLElement,label:string,name:string,icon:string,callback:()=>void):HTMLButtonElement {
+    const button=parent.createEl('button',{cls:'fitness-action fitness-icon-action',attr:{type:'button','aria-label':label+': '+name}});
+    decorativeIcon(button,icon,'fitness-action-icon');button.title=label;
+    button.addEventListener('click',callback);return button;
+  }
+  function list(ctx:Context,status=''):void {
+    revision++;reset(status);
+    if(ctx.review){reviewPage(ctx);return;}
+    const items=inventory(ctx).items;
+    if(items.length){
+      const filters=fields.createDiv({cls:'fitness-inventory-filters'});
+      const results=fields.createDiv({cls:'fitness-inventory-results'});
+      const update=()=>{
+        results.empty();
+        const filtered=filterInventory(items,ctx.catalog,locale,query,categoryFilter);
+        if(!filtered.length)results.createDiv({text:it.noMatches,cls:'fitness-characteristic-help'});
+        for(const item of filtered)card(results,ctx,item);
+      };
+      catalogInput(filters,it.search,query,value=>{query=value;update();});
+      catalogSelect(filters,txt.category,[{id:'',name:it.allCategories},...ctx.catalog.categories.map(entry=>({id:entry.id,name:displayLabel(entry.label,locale)}))],categoryFilter,value=>{categoryFilter=value;update();});
+      update();
+    }else fields.createDiv({text:txt.empty,cls:'fitness-characteristic-help'});
+    action(txt.add,()=>chooseType(ctx),true);
+    action(it.reviewLegacy,()=>{void startReview(ctx);});
+  }
+  async function startReview(ctx:Context):Promise<void> {
+    if(saving)return;
+    const current=revision,restore=disableControls();saving=true;message.setText(txt.loading);
+    try{
+      const offer=await tracker.equipmentStore.migrationOffer(ctx.snapshot);
+      if(current!==revision)return;
+      if(offer)list({...ctx,review:{offer,inventory:structuredClone(ctx.snapshot.data.inventory)}});
+      else message.setText(it.noLegacy);
+    }catch{if(current===revision)message.setText(txt.failed);}
+    finally{saving=false;restore();}
+  }
+  function reviewPage(ctx:Context):void {
+    const review=ctx.review!;
+    const original=new Set(ctx.snapshot.data.inventory.items.map(item=>item.id));
+    catalogInfo(fields,it.reviewHelp);
+    const text=surface(fields,it.reviewLegacy,'clipboard-list');
+    text.createDiv({cls:'fitness-inventory-legacy-text',text:review.offer.text});
+    for(const item of review.inventory.items)card(fields,ctx,item,!original.has(item.id));
+    if(review.inventory.items.length===original.size)fields.createDiv({cls:'fitness-characteristic-help',text:it.reviewNone});
+    catalogButton(fields,txt.add,()=>chooseType(ctx),undefined,true);
+    const back=()=>{void load();};
+    action(it.reviewConfirm,()=>{void confirmReview(ctx);},true);
+    action(txt.cancel,back);
+  }
+  async function confirmReview(ctx:Context):Promise<void> {
+    if(saving||!ctx.review)return;
+    const current=revision,restore=disableControls();saving=true;message.setText(txt.saving);
+    try{
+      await tracker.equipmentStore.confirmLegacyMigration(ctx.review.offer,ctx.review.inventory);
+      if(current===revision)await load(it.reviewSaved);
+    }catch{if(current===revision)message.setText(it.reviewFailed);}
+    finally{saving=false;restore();}
+  }
+  async function persistInventory(ctx:Context,next:EquipmentInventory,status:string):Promise<void> {
+    validateEquipmentData({...ctx.snapshot.data,inventory:next});
+    if(ctx.review){
+      ctx.review.inventory=next;list(ctx,status);return;
+    }
+    await tracker.equipmentStore.save(ctx.snapshot,'inventory',next);
+    await load(status);
+  }
+  function deleteItem(ctx:Context,item:EquipmentItem):void {
+    const current=++revision;reset();
+    const panel=surface(fields,it.remove,'trash-2');
+    panel.createDiv({cls:'fitness-equipment-list-name',text:item.name});
+    panel.createDiv({cls:'fitness-characteristic-help',text:itemType(ctx,item)});
+    const refs=equipmentReferences(inventory(ctx).items,item.id);
+    catalogInfo(panel,refs.length?it.usedBy:it.confirmDelete);
+    for(const ref of refs)panel.createDiv({cls:'fitness-equipment-list-name',text:ref.name});
+    let reloadOnCancel=false;
+    const remove=action(it.remove,()=>{void commit();},true);
+    remove.addClass('fitness-danger-action');
+    remove.disabled=refs.length>0;
+    action(txt.cancel,()=>{if(!saving){if(reloadOnCancel&&!ctx.review)void load();else list(ctx);}});
+    async function commit():Promise<void> {
+      if(saving||current!==revision||remove.disabled)return;
+      const restore=disableControls();saving=true;message.setText(txt.saving);
+      try{await persistInventory(ctx,removeInventoryItem(inventory(ctx),item.id),it.deleted);}
+      catch{message.setText(txt.failed);reloadOnCancel=true;}
+      finally{saving=false;restore();}
+    }
+  }
+  function chooseType(ctx:Context):void {
     revision++;reset();
-    const card=surface(fields,txt.add,'dumbbell');
-    const category=styleSelect(field(card,txt.category).createEl('select',{cls:'fitness-select',attr:{'aria-label':txt.category}}));
-    const typeInput=styleSelect(field(card,txt.type).createEl('select',{cls:'fitness-select',attr:{'aria-label':txt.type}}));
+    const catalog=ctx.catalog,panel=surface(fields,txt.add,'dumbbell');
+    const category=styleSelect(field(panel,txt.category).createEl('select',{cls:'fitness-select',attr:{'aria-label':txt.category}}));
+    const typeInput=styleSelect(field(panel,txt.type).createEl('select',{cls:'fitness-select',attr:{'aria-label':txt.type}}));
     let categoryId='',typeId='';
     category.createEl('option',{value:'',text:txt.choose});
     for(const entry of catalog.categories)category.createEl('option',{value:entry.id,text:displayLabel(entry.label,locale)});
@@ -92,62 +186,66 @@ async function mountPage(root:HTMLElement,tracker:FitnessTrackerPlugin,locale:Ui
     updateTypes();
     const next=action(txt.next,()=>{
       if(!categoryId||!typeId)return;
-      editItem(snapshot,catalog,{id:identifier('equipment'),categoryId,typeId,name:suggestedEquipmentName(catalog,typeId,locale)},true);
+      editItem(ctx,{id:identifier('equipment'),categoryId,typeId,name:suggestedEquipmentName(catalog,typeId,locale)},true);
     },true);
-    next.disabled=true;
-    action(txt.cancel,()=>list(snapshot,catalog));
+    next.disabled=true;action(txt.cancel,()=>list(ctx));
   }
-  function editItem(snapshot:EquipmentSnapshot,catalog:Catalog,item:EquipmentItem,isNew:boolean):void {
+  function editItem(ctx:Context,item:EquipmentItem,isNew:boolean):void {
     const current=++revision;reset();
-    const details=surface(fields,isNew?txt.add:txt.edit,'dumbbell');
-    details.createDiv({cls:'fitness-characteristic-help fitness-equipment-type',text:itemType(catalog,item)});
-    let name=item.name;
+    const catalog=ctx.catalog,details=surface(fields,isNew?txt.add:txt.edit,'dumbbell');
+    details.createDiv({cls:'fitness-characteristic-help fitness-equipment-type',text:itemType(ctx,item)});
+    let name=item.name,draft=structuredClone(item),editor:CharacteristicsEditor;
+    const rawDrafts=new Map<string,CharacteristicDraft>();
     const nameInput=field(details,txt.name,txt.nameDesc).createEl('input',{attr:{type:'text','aria-label':txt.name}});
     nameInput.value=name;
     nameInput.addEventListener('input',()=>{name=nameInput.value;refresh();});
+    const metadata=details.createDiv();
     const characteristics=surface(fields,txt.characteristics,'sliders-horizontal');
-    const definitions=equipmentFields(catalog,item);
-    // Keep the optional general notes at the end of the editor, after the
-    // item's concrete configuration, without changing catalog or stored order.
-    const ordered=[...definitions.filter(field=>field.id!=='notes'),...definitions.filter(field=>field.id==='notes')];
-    const editor=mountCharacteristics(characteristics,ordered,catalog.units,item.properties??{},locale,()=>refresh());
-    let reloadOnCancel=false;
+    const body=characteristics.createDiv();
+    let reloadOnCancel=false,definitionsKey='';
     const save=action(txt.save,()=>{void persist();},true);
     const cancel=action(txt.cancel,()=>{
       if(saving||current!==revision)return;
-      if(reloadOnCancel)void load();else list(snapshot,catalog);
+      if(reloadOnCancel&&!ctx.review)void load();else list(ctx);
     });
-    const refresh=()=>{
-      const state=editor.read(),dirty=isNew||name!==item.name||state.dirty;
+    function mountEditor():void {
+      const definitions=equipmentFields(catalog,draft);
+      const key=definitions.map(field=>field.id).join('|');
+      if(key===definitionsKey&&editor)return;
+      definitionsKey=key;body.empty();
+      const ordered=[...definitions.filter(field=>field.id!=='notes'),...definitions.filter(field=>field.id==='notes')];
+      editor=mountCharacteristics(body,ordered,catalog.units,item.properties??{},locale,refresh,rawDrafts);
+    }
+    function refresh():void {
+      const state=editor.read(),dirty=isNew||name!==item.name||state.dirty||JSON.stringify(draft)!==JSON.stringify(item);
       save.disabled=saving||!dirty||!name.trim()||!state.valid;
       cancel.disabled=saving;
       message.setText(!name.trim()?txt.invalidName:!state.valid?txt.checkFields:dirty?txt.unsaved:'');
-    };
-    const persist=async()=>{
+    }
+    mountEditor();
+    mountInventoryMetadata(metadata,catalog,inventory(ctx).items,ctx.snapshot.data.locations.locations,locale,()=>draft,next=>{
+      const state=editor.read(),problem=equipmentScopeProblem(catalog,next,state.values,Object.keys(state.issues));
+      if(problem){
+        const labels=problem.ids.map(id=>{const definition=catalog.fields.find(field=>field.id===id);return definition?displayLabel(definition.label,locale):id;});
+        message.setText((problem.kind==='values'?it.clearValues:it.dependentFields)+' '+labels.join(', '));
+        return false;
+      }
+      draft=next;mountEditor();refresh();return true;
+    });
+    async function persist():Promise<void> {
       if(saving||current!==revision||save.disabled)return;
       const state=editor.read();
       if(!state.valid||!name.trim())return;
-      const updated:EquipmentItem={...item,name:name===item.name?item.name:name.trim()};
+      const updated:EquipmentItem={...draft,name:name===item.name?item.name:name.trim()};
       if(Object.keys(state.values).length||item.properties!==undefined)updated.properties=state.values;
-      // Preserve links, capabilities, availability and individual fields;
-      // this screen does not edit those yet.
-      const existing=snapshot.data.inventory.items;
-      const items=isNew?[...existing,updated]:existing.map(entry=>entry.id===item.id?updated:entry);
-      saving=true;editor.setDisabled(true);
-      nameInput.disabled=true;
-      save.disabled=true;cancel.disabled=true;message.setText(txt.saving);
+      const restore=disableControls();saving=true;message.setText(txt.saving);
       try{
-        await tracker.equipmentStore.save(snapshot,'inventory',{...snapshot.data.inventory,items});
-        if(current===revision){saving=false;await load(txt.saved);}
-      }catch{
-        if(current===revision){
-          saving=false;reloadOnCancel=true;editor.setDisabled(false);
-          nameInput.disabled=false;
-          refresh();message.setText(txt.failed);
-          // Keep the draft intact. Cancel and reopen to obtain a fresh snapshot.
-        }
-      }finally{saving=false;}
-    };
+        const next=putInventoryItem(inventory(ctx),updated,isNew);
+        if(isNew&&!ctx.review){query='';categoryFilter='';}
+        await persistInventory(ctx,next,ctx.review?it.pendingSaved:txt.saved);
+      }catch{if(current===revision){reloadOnCancel=true;message.setText(txt.failed);}}
+      finally{saving=false;restore();}
+    }
     refresh();
   }
   await load();
