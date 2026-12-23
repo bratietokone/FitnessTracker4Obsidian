@@ -57,6 +57,13 @@ async function mountPage(root:HTMLElement,tracker:FitnessTrackerPlugin,locale:Ui
     disabled.forEach((value,control)=>{control.disabled=true;});
     return ()=>disabled.forEach((value,control)=>{control.disabled=value;});
   }
+  /** Lock only during actual asynchronous storage operations. Unlock before
+   * rendering the next actionable screen; in-memory review edits need no lock. */
+  async function withSaving<T>(status:string,operation:()=>Promise<T>):Promise<T> {
+    const restore=disableControls();saving=true;message.setText(status);
+    try{return await operation();}
+    finally{saving=false;restore();}
+  }
   async function load(status=txt.loading):Promise<void> {
     const current=++revision;reset(status);
     try{
@@ -107,14 +114,13 @@ async function mountPage(root:HTMLElement,tracker:FitnessTrackerPlugin,locale:Ui
   }
   async function startReview(ctx:Context):Promise<void> {
     if(saving)return;
-    const current=revision,restore=disableControls();saving=true;message.setText(txt.loading);
+    const current=revision;
     try{
-      const offer=await tracker.equipmentStore.migrationOffer(ctx.snapshot);
+      const offer=await withSaving(txt.loading,()=>tracker.equipmentStore.migrationOffer(ctx.snapshot));
       if(current!==revision)return;
       if(offer)list({...ctx,review:{offer,inventory:structuredClone(ctx.snapshot.data.inventory)}});
       else message.setText(it.noLegacy);
     }catch{if(current===revision)message.setText(txt.failed);}
-    finally{saving=false;restore();}
   }
   function reviewPage(ctx:Context):void {
     const review=ctx.review!;
@@ -131,19 +137,18 @@ async function mountPage(root:HTMLElement,tracker:FitnessTrackerPlugin,locale:Ui
   }
   async function confirmReview(ctx:Context):Promise<void> {
     if(saving||!ctx.review)return;
-    const current=revision,restore=disableControls();saving=true;message.setText(txt.saving);
+    const current=revision,review=ctx.review;
     try{
-      await tracker.equipmentStore.confirmLegacyMigration(ctx.review.offer,ctx.review.inventory);
+      await withSaving(txt.saving,()=>tracker.equipmentStore.confirmLegacyMigration(review.offer,review.inventory));
       if(current===revision)await load(it.reviewSaved);
     }catch{if(current===revision)message.setText(it.reviewFailed);}
-    finally{saving=false;restore();}
   }
   async function persistInventory(ctx:Context,next:EquipmentInventory,status:string):Promise<void> {
     validateEquipmentData({...ctx.snapshot.data,inventory:next});
     if(ctx.review){
       ctx.review.inventory=next;list(ctx,status);return;
     }
-    await tracker.equipmentStore.save(ctx.snapshot,'inventory',next);
+    await withSaving(txt.saving,()=>tracker.equipmentStore.save(ctx.snapshot,'inventory',next));
     await load(status);
   }
   function deleteItem(ctx:Context,item:EquipmentItem):void {
@@ -161,10 +166,8 @@ async function mountPage(root:HTMLElement,tracker:FitnessTrackerPlugin,locale:Ui
     action(txt.cancel,()=>{if(!saving){if(reloadOnCancel&&!ctx.review)void load();else list(ctx);}});
     async function commit():Promise<void> {
       if(saving||current!==revision||remove.disabled)return;
-      const restore=disableControls();saving=true;message.setText(txt.saving);
       try{await persistInventory(ctx,removeInventoryItem(inventory(ctx),item.id),it.deleted);}
-      catch{message.setText(txt.failed);reloadOnCancel=true;}
-      finally{saving=false;restore();}
+      catch{if(current===revision){message.setText(txt.failed);reloadOnCancel=true;}}
     }
   }
   function chooseType(ctx:Context):void {
@@ -238,13 +241,11 @@ async function mountPage(root:HTMLElement,tracker:FitnessTrackerPlugin,locale:Ui
       if(!state.valid||!name.trim())return;
       const updated:EquipmentItem={...draft,name:name===item.name?item.name:name.trim()};
       if(Object.keys(state.values).length||item.properties!==undefined)updated.properties=state.values;
-      const restore=disableControls();saving=true;message.setText(txt.saving);
       try{
         const next=putInventoryItem(inventory(ctx),updated,isNew);
         if(isNew&&!ctx.review){query='';categoryFilter='';}
         await persistInventory(ctx,next,ctx.review?it.pendingSaved:txt.saved);
       }catch{if(current===revision){reloadOnCancel=true;message.setText(txt.failed);}}
-      finally{saving=false;restore();}
     }
     refresh();
   }

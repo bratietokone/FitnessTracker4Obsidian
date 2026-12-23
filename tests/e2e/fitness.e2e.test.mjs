@@ -1219,7 +1219,13 @@ describe('Fitness Tracker in real Obsidian (isolated test data)', () => {
           add.click();
         };
         const inventoryData=async()=>(await plugin.equipmentStore.read()).data.inventory;
-        const waitList=async()=>await waitUntil({message:'Inventory list missing',predicate:()=>!!equipmentControl('Search equipment')});
+        const waitList=async(operation)=>{
+          try{
+            await waitUntil({message:'Inventory list missing after '+operation,predicate:()=>!!equipmentControl('Search equipment')});
+          }catch(error){
+            throw Error(error.message+'; visible status: '+equipmentRoot()?.querySelector('.fitness-profile-message')?.textContent);
+          }
+        };
         const inventoryBefore=await inventoryData();
         await chooseEquipment('accessories','lifting-belt');
         change(equipmentRoot().querySelector('input[aria-label="Name"]'),'Stage 5 belt');
@@ -1234,7 +1240,7 @@ describe('Fitness Tracker in real Obsidian (isolated test data)', () => {
         const inputRetained=diameterInput().value==='12,5'&&!!equipmentField('weight-mode');
         assign('Shared equipment',savedEquipment.id);
         change(equipmentRoot().querySelector('select[aria-label="Availability"]'),'portable');
-        equipmentAction('Save').click();await waitList();
+        equipmentAction('Save').click();await waitList('save item');
         const storedBelt=(await inventoryData()).items.find(item=>item.name==='Stage 5 belt');
         const inventoryMetadata=storedBelt?.fieldIds?.includes('diameter')&&storedBelt.properties?.diameter?.value===12.5&&
           storedBelt.capabilityTypeIds?.includes('dumbbell')&&storedBelt.sharedResourceIds?.includes(savedEquipment.id)&&storedBelt.availability==='portable';
@@ -1250,7 +1256,7 @@ describe('Fitness Tracker in real Obsidian (isolated test data)', () => {
         equipmentControl('Edit equipment: Dumbbells').click();openMetadata();
         const cycleExcluded=!equipmentRoot().querySelector('select[aria-label="Shared equipment"]').querySelector('option[value="'+storedBelt.id+'"]');
         equipmentAction('Cancel').click();
-        equipmentControl('Delete: Stage 5 belt').click();equipmentAction('Delete').click();await waitList();
+        equipmentControl('Delete: Stage 5 belt').click();equipmentAction('Delete').click();await waitList('delete item');
         const deletedSafely=JSON.stringify(await inventoryData())===JSON.stringify(inventoryBefore);
         const startLegacyReview=async()=>{
           equipmentAction('Review equipment from profile').click();
@@ -1261,11 +1267,18 @@ describe('Fitness Tracker in real Obsidian (isolated test data)', () => {
         const exactLegacy=equipmentRoot().querySelector('.fitness-inventory-legacy-text').textContent==='E2E_EQUIPMENT';
         await chooseEquipment('bodyweight','pullup-bar');equipmentAction('Save').click();
         const stagedOnly=!!equipmentAction('Confirm review')&&JSON.stringify(await inventoryData())===JSON.stringify(inventoryBefore);
-        equipmentAction('Cancel').click();await waitList();
+        equipmentAction('Cancel').click();await waitList('cancel review');
         const reviewCancelled=JSON.stringify(await inventoryData())===JSON.stringify(inventoryBefore);
         await startLegacyReview();
         await chooseEquipment('bodyweight','pullup-bar');equipmentAction('Save').click();
-        equipmentAction('Confirm review').click();await waitList();
+        // The review screen is immediately actionable after staging an item.
+        // Confirm in the same task as the draft Save, not after an artificial delay.
+        const confirmReview=equipmentAction('Confirm review');
+        if(!confirmReview||confirmReview.disabled)throw Error('Staged review cannot be confirmed immediately');
+        confirmReview.click();
+        if(!confirmReview.disabled)throw Error('Review confirmation did not lock controls during persistence');
+        confirmReview.click();
+        await waitList('confirm review');
         const migratedInventory=await inventoryData();
         const reviewConfirmed=migratedInventory.legacyEquipmentMigrations?.includes('E2E_EQUIPMENT')&&
           migratedInventory.items.length===inventoryBefore.items.length+1&&
