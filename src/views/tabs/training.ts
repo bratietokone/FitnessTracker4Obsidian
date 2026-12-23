@@ -177,7 +177,7 @@ export class TrainingTab {
     parent.querySelector('.fitness-deviation-form')?.remove();
     const form=parent.createDiv({cls:'fitness-deviation-form'});
     choose(form,['partial','skipped','modified'].map(v=>({value:v,label:this.host.t(v)})),this.host.session.deviation||'partial',
-      value=>{this.host.session.deviation=value as 'partial'|'skipped'|'modified';});
+      value=>{this.host.session.deviation=value as 'partial'|'skipped'|'modified';}).setAttribute('aria-label',this.host.t('status'));
     const predefined=['time','fatigue','unwell','pain','equipment','changed'] as const;
     const reasons=[
       {value:'',label:this.host.t('reasonSelect')},

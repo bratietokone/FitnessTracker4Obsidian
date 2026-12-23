@@ -1412,3 +1412,102 @@
 .is-mobile .fitness-equipment-form .fitness-field :is(input:not([type=checkbox]),select,textarea) { min-height:44px; font-size:max(16px,1rem); }
 .is-mobile .fitness-characteristic-choices label { min-height:44px; }
 .is-mobile .fitness-characteristic-value-row button { min-width:44px; min-height:44px; }
+
+/* Custom catalog follows the same bounded settings form and field language. */
+.fitness-catalog-editor .fitness-profile-fields > button.fitness-catalog-nav {
+  display:flex; width:100%; min-width:0; justify-content:flex-start; text-align:start;
+  gap:10px; padding:12px; margin:0 0 6px; background:var(--background-secondary);
+}
+.fitness-catalog-nav > span:nth-child(2) { flex:1; min-width:0; overflow-wrap:anywhere; }
+.fitness-catalog-editor .fitness-profile-actions:has(.fitness-profile-message:empty):has(.fitness-profile-buttons:empty) { display:none; }
+.fitness-catalog-fixed summary { cursor:pointer; }
+.fitness-catalog-fixed > div { margin-top:4px; }
+.fitness-catalog-editor .fitness-equipment-list-item {
+  margin:0; padding:8px 0; border:0; border-radius:0; background:transparent;
+}
+.fitness-catalog-editor .fitness-equipment-list-item + .fitness-equipment-list-item { border-top:1px solid var(--background-modifier-border); }
+.fitness-catalog-editor .fitness-field + .fitness-field { margin-top:10px; }
+.fitness-catalog-editor .fitness-catalog-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 14px; }
+.fitness-catalog-editor .fitness-catalog-grid > .fitness-field { margin:0; }
+.fitness-catalog-specific,.fitness-catalog-advanced,.fitness-catalog-picker { display:grid; gap:8px; min-width:0; margin-top:12px; }
+.fitness-catalog-advanced > summary { cursor:pointer; font-size:var(--font-ui-small); font-weight:500; color:var(--text-normal); }
+.fitness-catalog-picked,.fitness-catalog-choices { display:grid; gap:6px; min-width:0; }
+.fitness-catalog-picked-row,.fitness-catalog-choice-header { display:flex; min-width:0; gap:8px; justify-content:space-between; align-items:center; }
+.fitness-catalog-picked-row > span,.fitness-catalog-choice-header > span { flex:1; overflow-wrap:anywhere; min-width:0; }
+.fitness-catalog-picked-row { padding:4px 8px; border-radius:8px; background:var(--background-primary); }
+.fitness-catalog-inline { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:6px; min-width:0; }
+.fitness-catalog-inline > .fitness-field { margin:0; }
+.fitness-catalog-inline > select { min-width:0; width:100%; min-height:36px; border-radius:8px; }
+.fitness-catalog-choice { border-radius:8px; padding:8px; background:var(--background-primary); }
+.fitness-catalog-editor .fitness-profile-buttons .fitness-danger-action { color:var(--text-error); }
+.fitness-catalog-editor .fitness-profile-buttons button.fitness-primary.fitness-danger-action { background:var(--text-error); color:var(--text-on-accent); }
+.fitness-catalog-editor .fitness-profile-buttons button:disabled { background:var(--background-secondary); color:var(--text-faint); }
+@container fitness-equipment (max-width:320px) {
+  .fitness-catalog-editor .fitness-catalog-grid { grid-template-columns:minmax(0,1fr); }
+}
+.is-mobile .fitness-catalog-editor :is(.fitness-catalog-nav,.fitness-catalog-inline button,.fitness-catalog-picked-row button,.fitness-catalog-choice-header button) { min-height:44px; }
+
+/* The native settings viewport can be smaller than the application window. */
+.fitness-catalog-editor .fitness-profile-form {
+  max-height:var(--fitness-catalog-form-height,calc(100dvh - 180px));
+}
+.fitness-catalog-editor .fitness-catalog-issue {
+  border-inline-start-color:var(--text-error,var(--color-red));
+  margin:8px 0 0;
+}
+.fitness-catalog-issue details { margin-top:6px; }
+.fitness-catalog-issue summary { cursor:pointer; }
+.fitness-catalog-issue .fitness-equipment-list-name { margin-top:4px; }
+.fitness-catalog-add-preview:empty { display:none; }
+.fitness-catalog-picked-row > .fitness-equipment-list-info { min-width:0; flex:1; overflow-wrap:anywhere; }
+
+/* Catalog guidance uses the same informational surface and theme accent as
+   other settings notices, distinct from validation errors. */
+.fitness-catalog-info {
+  display:flex; align-items:flex-start; gap:9px;
+  margin:0 0 10px; padding:10px 12px;
+}
+.fitness-catalog-info > .fitness-action-icon { flex:none; color:var(--text-accent); margin-top:2px; }
+.fitness-catalog-info-copy { min-width:0; flex:1; }
+.fitness-catalog-note { margin:10px 0 2px; padding-inline:10px; }
+.fitness-catalog-nav-copy { display:grid; gap:3px; flex:1; min-width:0; }
+.fitness-catalog-editor .fitness-catalog-nav { height:auto; min-height:44px; align-items:center; white-space:normal; }
+.fitness-catalog-editor .fitness-catalog-nav .fitness-catalog-nav-copy > span { white-space:normal; overflow-wrap:anywhere; }
+.fitness-catalog-editor .fitness-catalog-unit-controls {
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; gap:8px;
+}
+.fitness-catalog-editor .fitness-catalog-unit-controls > .fitness-field { margin:0; }
+@container fitness-equipment (max-width:440px) {
+  .fitness-catalog-editor .fitness-catalog-unit-controls { grid-template-columns:minmax(0,1fr) auto; }
+  .fitness-catalog-editor .fitness-catalog-unit-controls > .fitness-field:first-child { grid-column:1/-1; }
+}
+.fitness-catalog-editor .fitness-catalog-nav-copy > span:first-child {
+  font-size:var(--font-ui-small); font-weight:500; line-height:1.35;
+}
+
+/* One themed opened list for every Fitness Tracker single-select. */
+.fitness-styled-select.is-fitness-select-open {
+  outline:2px solid var(--interactive-accent); outline-offset:1px;
+}
+.fitness-select-popup {
+  position:fixed; z-index:var(--layer-menu, 1000);
+  inset:auto; margin:0; left:var(--fitness-popup-left,8px); top:var(--fitness-popup-top,8px);
+  width:var(--fitness-popup-width,180px); max-width:calc(100vw - 16px);
+  max-height:var(--fitness-popup-height,300px); overflow:auto; overscroll-behavior:contain;
+  box-sizing:border-box; padding:4px; border:1px solid var(--background-modifier-border);
+  border-radius:9px; background:var(--background-primary); color:var(--text-normal);
+  font-family:var(--font-interface); font-size:var(--font-ui-small); line-height:1.35;
+  box-shadow:0 6px 20px rgb(0 0 0 / 22%); outline:none;
+}
+.fitness-select-popup:not(.is-positioned) { visibility:hidden; }
+.fitness-select-option {
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+  min-height:32px; padding:7px 9px; border-radius:6px; cursor:pointer;
+}
+.fitness-select-option-label { min-width:0; flex:1; overflow-wrap:anywhere; }
+.fitness-select-option-mark { flex:none; width:15px; color:var(--text-accent); text-align:center; }
+.fitness-select-option.is-active { background:var(--background-modifier-hover); }
+.fitness-select-option[aria-selected="true"] { color:var(--text-accent); font-weight:500; }
+.fitness-select-option[aria-disabled="true"] { color:var(--text-faint); cursor:default; }
+.fitness-select-group { color:var(--text-muted); font-size:var(--font-ui-smaller); padding:7px 9px 3px; }
+.is-mobile .fitness-select-option { min-height:44px; font-size:max(16px,1rem); }

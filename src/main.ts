@@ -7,6 +7,7 @@ import type { FitnessProfile } from './domain/profile';
 import { EquipmentStore } from './storage/equipment';
 import { localDateKey } from './domain/types';
 import { FitnessView, FITNESS_VIEW_TYPE } from './views/fitness-view';
+import { installStyledSelectKeymap } from './views/components/styled-select';
 
 export default class FitnessTrackerPlugin extends Plugin {
   settings: TrackerSettings = { ...DEFAULT_SETTINGS };
@@ -33,6 +34,7 @@ export default class FitnessTrackerPlugin extends Plugin {
       journalPageSize:normalizePageSize(stored.journalPageSize),
       libraryPageSize:normalizePageSize(stored.libraryPageSize),
       aiContext:{...DEFAULT_SETTINGS.aiContext,...(stored.aiContext||{})} };
+    this.register(installStyledSelectKeymap(this.app.keymap));
     this.registerView(FITNESS_VIEW_TYPE, (leaf: WorkspaceLeaf) => new FitnessView(leaf, this));
     this.addRibbonIcon('dumbbell','Fitness Tracker',() => {void this.openFitnessView();});
     this.addCommand({

@@ -1,6 +1,7 @@
 import { TFile, TFolder, type Vault } from 'obsidian';
 import { emptyCustomCatalog, emptyInventory, emptyLocations, type EquipmentInventory } from '../domain/equipment/model';
 import { validateEquipmentData, type EquipmentData } from '../domain/equipment/validation';
+import { assertCompatibleCatalogChange } from '../domain/equipment/catalog-changes';
 import { EQUIPMENT_DOCUMENTS, equipmentMarkdown, parseEquipmentMarkdown, updateEquipmentMarkdown, type EquipmentDocumentKey } from '../domain/equipment/markdown';
 import { isValidVaultFolder } from './paths';
 
@@ -109,6 +110,7 @@ export class EquipmentStore {
     const latest=await this.assertCurrent(snapshot);
     const before=latest.data.inventory.legacyEquipmentMigrations??[];
     const candidate=validateEquipmentData({...latest.data,[key]:value});
+    if(key==='customCatalog')assertCompatibleCatalogChange(latest.data.customCatalog,candidate.customCatalog);
     const after=candidate.inventory.legacyEquipmentMigrations??[];
     const expected=confirmedText===undefined?before:[...before,confirmedText];
     if(JSON.stringify(after)!==JSON.stringify(expected))throw new Error('Legacy equipment migration history must be preserved');

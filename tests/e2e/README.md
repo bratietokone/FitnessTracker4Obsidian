@@ -2,6 +2,17 @@
 
 Adapted from Linker4Obsidian's MIT-licensed test infrastructure. These are opt-in tests of **real Obsidian**, not API mocks.
 
+## Permanent VM test workspace
+
+For routine VM verification use [the permanent test workspace](../manual-vault/README.md):
+
+    OBSIDIAN_E2E_VISIBLE=1 npm run test:workspace:run
+
+This runs all ordinary E2E against the persistent FitnessTracker-Test vault on
+both supported desktop versions, with isolated configuration and fixtures.
+For an existing unmarked synthetic vault use the documented one-time
+`--adopt` option. Standalone `npm run test:e2e` remains disposable.
+
 ## Run on a disposable VM
 
 Use a normal unprivileged graphical session with a trusted Obsidian executable, Node 22.13+ and npm 10.9.9. Do not mount personal vaults, share the home directory or clipboard, or run with sudo. The harness launches a separate Obsidian instance with a temporary profile and temporary vault; that is application isolation, not a filesystem sandbox. Use synthetic data only. See the [harness getting-started guide](https://mnaoumov.dev/obsidian-integration-testing/guides/getting-started/).

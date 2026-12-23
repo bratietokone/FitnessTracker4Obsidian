@@ -59,6 +59,20 @@ test('legacy identification values on simple equipment survive validation and pe
   assert.throws(()=>validateEquipmentData(withItem({...item,properties:{brand:{kind:'number',value:1}}})));
   assert.throws(()=>validateEquipmentData(withItem({...item,properties:{'speed-list':{kind:'number-list',unitId:'km-h',values:[1]}}})));
 });
+test('catalog saves reject changing the dimension of an assigned unit and preserve all notes',async()=>{
+  const fixture=setup(),initial=await fixture.store.read();
+  const custom=initial.data.customCatalog;
+  custom.units.push({id:'custom-unit',label:'Custom unit',dimension:'custom'});
+  custom.fieldUnits['unit-weight']=['custom-unit'];
+  await fixture.store.save(initial,'customCatalog',custom);
+  const snapshot=await fixture.store.read();
+  const changed={...snapshot.data.customCatalog,units:[{...snapshot.data.customCatalog.units[0],dimension:'mass'}]};
+  const before=JSON.stringify([...fixture.notes]);
+  await assert.rejects(()=>fixture.store.save(snapshot,'customCatalog',changed),/Unit dimension is in use/);
+  assert.equal(JSON.stringify([...fixture.notes]),before);
+  assert.deepEqual((await fixture.store.read()).data.customCatalog,custom);
+  assert.equal(fixture.notes.size,1);
+});
 test('all numeric kinds validate units, limits, quantity, grid and hidden values',()=>{
   const custom=emptyCustomCatalog();
   custom.fields.push({id:'number',label:'Number',kind:'number',minimum:-2,maximum:5},

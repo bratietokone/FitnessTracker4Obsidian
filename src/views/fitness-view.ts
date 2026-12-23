@@ -129,7 +129,7 @@ export class FitnessView extends ItemView {
   private choosePrograms(parent:HTMLElement,programs:{program:TrainingProgram;file:TFile}[],chosen:string|undefined):void {
     choose(parent,programs.map(p=>({value:p.program.id,label:p.program.title})),chosen||'',
       id=>{this.chosenProgramId=id;this.session.resetSelection(true);this.plugin.settings.activeProgramId=id;
-        void this.plugin.saveSettings().then(()=>this.draw());});
+        void this.plugin.saveSettings().then(()=>this.draw());}).setAttribute('aria-label',this.t('programs'));
   }
   private async renderProgress(root:HTMLElement):Promise<void> {
     const controller=new AbortController();

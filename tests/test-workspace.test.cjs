@@ -1,0 +1,150 @@
+'use strict';
+
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const os=require('node:os');
+const path=require('node:path');
+const {test}=require('node:test');
+const {prepare,reset,openWorkspace,createSession}=require('../scripts/test-workspace.cjs');
+const {snapshotVault}=require('../scripts/workspace/files.cjs');
+
+function sandbox(t){
+  const temp=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'fitness-workspace-test-'));
+  t.after(()=>fs.rmSync(temp,{recursive:true,force:true}));
+  const root=path.join(temp,'FitnessTracker-Test'),vault=path.join(root,'FitnessTracker-Test'),source=path.join(temp,'build');
+  fs.mkdirSync(source);
+  fs.writeFileSync(path.join(source,'manifest.json'),JSON.stringify({id:'fitness-tracker',version:'0.0.1'}));
+  fs.writeFileSync(path.join(source,'main.js'),'original build');
+  fs.writeFileSync(path.join(source,'styles.css'),'/* fixture */');
+  const get=relative=>fs.readFileSync(path.join(vault,relative),'utf8');
+  function put(relative,value){const target=path.join(vault,relative);fs.mkdirSync(path.dirname(target),{recursive:true});fs.writeFileSync(target,value);}
+  return {temp,root,vault,source,get,put};
+}
+const plugin='.obsidian/plugins/fitness-tracker/';
+test('prepare installs only managed artifacts and preserves settings and manual notes',t=>{
+  const {root,source,get,put}=sandbox(t);
+  const first=prepare(root,source,'first');
+  assert.match(first.sha256['main.js'],/^[0-9a-f]{64}$/);
+  put(plugin+'data.json','real settings');
+  put('.obsidian/community-plugins.json','[]');
+  put('Examples/Fitness Tracker.md','edited example');
+  put('Fitness/profile/profile.md','synthetic manual profile');
+  fs.writeFileSync(path.join(source,'main.js'),'candidate build');
+  prepare(root,source,'second');
+  assert.equal(get(plugin+'main.js'),'candidate build');
+  assert.equal(get(plugin+'data.json'),'real settings');
+  assert.equal(get('.obsidian/community-plugins.json'),'[]');
+  assert.equal(get('Examples/Fitness Tracker.md'),'edited example');
+  assert.equal(get('Fitness/profile/profile.md'),'synthetic manual profile');
+});
+test('existing workspace requires explicit adoption and expected plugin ID',t=>{
+  const {root,vault,put,get}=sandbox(t);
+  fs.mkdirSync(vault,{recursive:true});
+  put('Manual.md','keep');
+  assert.throws(()=>openWorkspace(root),/unmarked/);
+  assert.throws(()=>openWorkspace(root,{adopt:true}),/expected installed plugin/);
+  put(plugin+'manifest.json','{"id":"other"}');
+  assert.throws(()=>openWorkspace(root,{adopt:true}),/expected installed plugin/);
+  put(plugin+'manifest.json','{"id":"fitness-tracker"}');
+  openWorkspace(root,{adopt:true});
+  assert.equal(get('Manual.md'),'keep');
+  assert.equal(openWorkspace(root),root);
+});
+test('permanent run parks fixed profile and trash, isolates settings, and restores exact originals',t=>{
+  const {root,vault,source,get,put}=sandbox(t);
+  prepare(root,source,'first');
+  put(plugin+'data.json','manual settings');
+  put('Fitness/profile/profile.md','manual profile');
+  put('Fitness/programs/manual.md','manual program');
+  put('.trash/old.md','manual trash');
+  put('Manual.md','keep');
+  put('E2E-history/manual.md','existing fixture outside new namespace');
+  const before=snapshotVault(vault);
+  fs.writeFileSync(path.join(source,'main.js'),'new build');
+  const session=createSession(root,source);
+  assert.equal(session.vault,vault);
+  assert.equal(get(session.configDirectory+'/plugins/fitness-tracker/main.js'),'new build');
+  assert.equal(get(plugin+'main.js'),'original build');
+  assert.ok(!fs.existsSync(path.join(vault,session.configDirectory,'plugins/fitness-tracker/data.json')));
+  assert.ok(!fs.existsSync(path.join(vault,'Fitness')));
+  assert.ok(!fs.existsSync(path.join(vault,'.trash')));
+  assert.equal(fs.readFileSync(path.join(session.backup,'parked','Fitness/profile/profile.md'),'utf8'),'manual profile');
+  put(session.fixturePrefix+'E2E-history/test.md','generated');
+  put(session.configDirectory+'/plugins/fitness-tracker/data.json','generated');
+  put('Fitness/profile/profile.md','test profile');
+  put('.trash/test.md','test trash');
+  session.cleanup();
+  assert.equal(snapshotVault(vault),before);
+  assert.equal(get('Fitness/profile/profile.md'),'manual profile');
+  assert.ok(!fs.existsSync(session.backup));
+  const next=createSession(root,source);next.cleanup();
+  assert.equal(snapshotVault(vault),before);
+});
+test('cleanup retains backup and generated output on test failure',t=>{
+  const {root,source,vault,put}=sandbox(t);
+  prepare(root,source,'first');
+  put('Fitness/profile/profile.md','original');
+  const before=snapshotVault(vault);
+  const session=createSession(root,source);
+  put('Fitness/profile/profile.md','fixture');
+  session.cleanup({keep:true});
+  assert.equal(snapshotVault(vault),before);
+  assert.equal(fs.readFileSync(path.join(session.backup,'generated/Fitness/profile/profile.md'),'utf8'),'fixture');
+});
+test('out-of-scope change fails closed, retains original copy, never overwrites changed notes',t=>{
+  const {root,source,get,put}=sandbox(t);
+  prepare(root,source,'first');put('Manual.md','before');put('Fitness/profile/profile.md','manual');
+  const session=createSession(root,source);put('Manual.md','changed');
+  assert.throws(()=>session.cleanup(),/changed outside E2E fixtures/);
+  assert.equal(get('Manual.md'),'changed');
+  assert.equal(get('Fitness/profile/profile.md'),'manual');
+  assert.equal(fs.readFileSync(path.join(session.backup,'original/Manual.md'),'utf8'),'before');
+  assert.throws(()=>prepare(root,source,'next'),/Previous E2E session/);
+  assert.throws(()=>reset(root),/Previous E2E session/);
+});
+test('rejects concurrent sessions, symlink content and case-colliding reserved storage',t=>{
+  const {root,source,vault,temp,put}=sandbox(t);
+  prepare(root,source,'first');
+  const session=createSession(root,source);
+  assert.throws(()=>createSession(root,source),/Previous E2E/);
+  session.cleanup();
+  put('fitness/sentinel.md','keep');
+  assert.throws(()=>createSession(root,source),/Case-colliding/);
+  fs.rmSync(path.join(vault,'fitness'),{recursive:true});
+  const external=path.join(temp,'outside.md');
+  fs.writeFileSync(external,'keep');
+  fs.symlinkSync(external,path.join(vault,'Unsafe.md'));
+  assert.throws(()=>createSession(root,source),/Unsupported file/);
+  assert.equal(fs.readFileSync(external,'utf8'),'keep');
+});
+test('reset backs up the managed example only; leaves profile, other notes and settings untouched',t=>{
+  const {root,source,put,get}=sandbox(t);
+  prepare(root,source,'first');
+  put('Examples/Fitness Tracker.md','edited example');
+  put('Examples/Other.md','other');
+  put('Fitness/profile/profile.md','profile');
+  put(plugin+'data.json','settings');
+  const backup=reset(root);
+  assert.equal(fs.readFileSync(path.join(backup,'FitnessTracker-Test/Examples/Fitness Tracker.md'),'utf8'),'edited example');
+  assert.equal(get('Examples/Other.md'),'other');
+  assert.equal(get('Fitness/profile/profile.md'),'profile');
+  assert.equal(get(plugin+'data.json'),'settings');
+});
+test('invalid build refuses to create any workspace',t=>{
+  const {root,source}=sandbox(t);
+  fs.writeFileSync(path.join(source,'manifest.json'),'{"id":"other"}');
+  assert.throws(()=>prepare(root,source,'first'),/Unexpected plugin ID/);
+  assert.equal(fs.existsSync(root),false);
+});
+test('installation uses atomic replacement rather than following hard links',t=>{
+  const {root,source,temp,vault,get}=sandbox(t);
+  prepare(root,source,'first');
+  const exterior=path.join(temp,'other.js');
+  fs.writeFileSync(exterior,'untouched');
+  const target=path.join(vault,plugin,'main.js');
+  fs.unlinkSync(target);fs.linkSync(exterior,target);
+  fs.writeFileSync(path.join(source,'main.js'),'new build');
+  prepare(root,source,'second');
+  assert.equal(fs.readFileSync(exterior,'utf8'),'untouched');
+  assert.equal(get(plugin+'main.js'),'new build');
+});

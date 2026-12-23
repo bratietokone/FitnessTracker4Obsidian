@@ -11,7 +11,10 @@
     "lint": "eslint .",
     "test:e2e:setup": "node scripts/check-e2e-lockfile.cjs && npm --prefix tests/e2e ci --include=dev --include=optional --no-audit --no-fund",
     "test:e2e:check": "node scripts/check-e2e-lockfile.cjs && node --check scripts/prepare-e2e.cjs && node --check scripts/check-e2e-dependencies.cjs && node --check scripts/check-e2e-tests.cjs && node --check tests/e2e/vitest.config.mjs && node scripts/check-e2e-tests.cjs && node scripts/prepare-e2e.cjs",
-    "test:e2e": "npm run build && node scripts/prepare-e2e.cjs && node scripts/check-e2e-dependencies.cjs && npm --prefix tests/e2e test"
+    "test:e2e": "npm run build && node scripts/prepare-e2e.cjs && node scripts/check-e2e-dependencies.cjs && npm --prefix tests/e2e test",
+    "test:workspace:prepare": "npm run build && node scripts/test-workspace.cjs prepare",
+    "test:workspace:run": "node scripts/test-workspace.cjs run",
+    "test:workspace:reset": "node scripts/test-workspace.cjs reset"
   },
   "dependencies": {
     "fflate": "0.8.3"

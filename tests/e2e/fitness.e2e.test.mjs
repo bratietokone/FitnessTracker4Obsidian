@@ -1,11 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, inject } from 'vitest';
 import { evalInObsidian } from 'obsidian-integration-testing';
 import { getTemporaryVault } from 'obsidian-integration-testing/vitest-global-setup-plugin';
 import { withOwnedDownloads, readExportedZip } from './owned-downloads.mjs';
 
-describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
+describe('Fitness Tracker in real Obsidian (isolated test data)', () => {
   const vault = getTemporaryVault();
-  const run = (callback, input = {}) => evalInObsidian({vaultPath: vault.path, callback, input});
+  const fixtureRoot = process.env.FITNESS_E2E_VAULT ? inject('fitnessFixturePrefix') : '';
+  if (process.env.FITNESS_E2E_VAULT && !/^Fitness-E2E-[a-zA-Z0-9]+\/$/.test(fixtureRoot))
+    throw Error('Permanent fixture directory missing');
+  const run = (callback, input = {}) => evalInObsidian({vaultPath: vault.path, callback, input:{...input,fixtureRoot}});
 
   it('loads the plugin and registers its command', async () => {
     const {version,...status} = await run(({app,obsidianModule}) => ({
@@ -21,13 +24,13 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
   });
 
   it('creates a sample program, selects the scheduled day and records a workout', async () => {
-    const result = await run(async ({app, lib:{waitUntil}}) => {
+    const result = await run(async ({app, lib:{waitUntil},fixtureRoot}) => {
       const plugin=app.plugins.plugins['fitness-tracker'];
       if(!plugin) throw new Error('Fitness Tracker is not enabled');
-      // These paths are synthetic and belong only to the harness-owned temporary vault.
+      // These paths are synthetic and belong only to the isolated fixture namespace.
       Object.assign(plugin.settings, {
-        language:'en', programsFolder:'E2E/programs', resultsFolder:'E2E/results',
-        exercisesFolder:'E2E/exercises', activeProgramId:'', programCycleStartDates:{},
+        language:'en', programsFolder:fixtureRoot+'E2E/programs', resultsFolder:fixtureRoot+'E2E/results',
+        exercisesFolder:fixtureRoot+'E2E/exercises', activeProgramId:'', programCycleStartDates:{},
         sameDayPolicy:'update'
       });
       await plugin.saveSettings();
@@ -52,7 +55,12 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       const dayIcons=tiles().every(b=>Boolean(b.querySelector('.fitness-day-icon svg')));
       const programSelect=root().querySelector('.fitness-training-selector > select');
       const programSelectorStyle=getComputedStyle(programSelect);
-      const integratedSelector=programSelectorStyle.borderTopWidth==='0px'&&programSelectorStyle.boxShadow==='none'&&Boolean(programSelect.getAttribute('aria-label'))&&Boolean(root().querySelector('.fitness-cycle-length')?.textContent.includes('2'));
+      const oldProgram=programSelect.value;
+      programSelect.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',code:'ArrowDown',bubbles:true,cancelable:true}));
+      const programPopup=document.querySelector('.fitness-select-popup');
+      const programPopupOpened=programSelect.classList.contains('fitness-styled-select')&&!!programPopup&&programPopup.getAttribute('role')==='listbox';
+      programPopup?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true,cancelable:true}));
+      const integratedSelector=programPopupOpened&&!document.querySelector('.fitness-select-popup')&&programSelect.value===oldProgram&&programSelectorStyle.borderTopWidth==='0px'&&programSelectorStyle.boxShadow==='none'&&Boolean(programSelect.getAttribute('aria-label'))&&Boolean(root().querySelector('.fitness-cycle-length')?.textContent.includes('2'));
       const unrecorded=root().querySelector('.fitness-result-status')?.textContent.trim()==='Not recorded';
       const requiredOpen=root().querySelector('.fitness-required')?.open===true;
       const exerciseRows=Boolean(root().querySelector('.fitness-exercise-link .fitness-exercise-name'))&&Boolean(root().querySelector('.fitness-exercise-link .fitness-muted'))&&Boolean(root().querySelector('.fitness-exercise-link .fitness-exercise-info svg'))&&!root().querySelector('.fitness-exercise-link-icon')&&!root().querySelector('.fitness-block-inner .fitness-hint');
@@ -77,7 +85,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       await waitUntil({message:'Manual choice not applied',predicate:()=>selected()?.querySelector('.fitness-day-index')?.textContent==='1' && Boolean(byText('All done'))});
       const manual=selected().querySelector('.fitness-day-index').textContent;
       byText('All done').click();
-      const results=()=>app.vault.getMarkdownFiles().filter(f=>f.path.startsWith('E2E/results/'));
+      const results=()=>app.vault.getMarkdownFiles().filter(f=>f.path.startsWith(fixtureRoot+'E2E/results/'));
       await waitUntil({message:'Result not saved',predicate:()=>results().length===1 && Boolean(root().querySelector('.fitness-result-button.fitness-done'))});
       const completeButton=root().querySelector('.fitness-result-button.fitness-done');
       const otherButton=root().querySelectorAll('.fitness-result-button')[1];
@@ -131,10 +139,10 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
   });
 
   it('preserves a recorded plan and notes after program edits and creates a separate new session', async () => {
-    const result=await run(async ({app,lib:{waitUntil}})=>{
+    const result=await run(async ({app,lib:{waitUntil},fixtureRoot})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];
-      const dirs={programsFolder:'E2E-history/programs',resultsFolder:'E2E-history/results',exercisesFolder:'E2E-history/exercises'};
-      for(const path of ['E2E-history',dirs.programsFolder,dirs.resultsFolder]) await app.vault.createFolder(path);
+      const dirs={programsFolder:fixtureRoot+'E2E-history/programs',resultsFolder:fixtureRoot+'E2E-history/results',exercisesFolder:fixtureRoot+'E2E-history/exercises'};
+      for(const path of [fixtureRoot+'E2E-history',dirs.programsFolder,dirs.resultsFolder]) await app.vault.createFolder(path);
       const oldWorkout={id:'day-1',title:'Original workout',blocks:[{id:'main',title:'Main',required:true,exercises:[{id:'push',name:'Push-ups',sets:2,reps:'5'}]}]};
       const newWorkout=JSON.parse(JSON.stringify(oldWorkout));
       newWorkout.title='Revised workout';
@@ -185,7 +193,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
   });
 
   it('blocks invalid persisted storage paths and rejects files moved outside their configured folder', async () => {
-    const result=await run(async ({app,lib:{waitUntil}})=>{
+    const result=await run(async ({app,lib:{waitUntil},fixtureRoot})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];
       const saved={programsFolder:plugin.settings.programsFolder,resultsFolder:plugin.settings.resultsFolder,exercisesFolder:plugin.settings.exercisesFolder};
       await plugin.openFitnessView();
@@ -206,7 +214,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         Object.assign(plugin.settings,saved);
         await plugin.saveSettings();
         await view.refresh();
-        const fixture=await app.vault.create('E2E-unrelated-note.md','Unrelated fixture');
+        const fixture=await app.vault.create(fixtureRoot+'E2E-unrelated-note.md','Unrelated fixture');
         const blockedFile=await rejected(()=>view.repo.assertFileInFolder(fixture,'resultsFolder'));
         const blockedWrite=await rejected(()=>view.repo.saveResult({id:'fixture'},fixture));
         const intact=await app.vault.read(fixture)==='Unrelated fixture';
@@ -221,10 +229,10 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
   });
 
   it('edits and archives a program without changing saved results, and protects the active program from deletion', async () => {
-    const result=await run(async ({app,lib:{waitUntil}})=>{
+    const result=await run(async ({app,lib:{waitUntil},fixtureRoot})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];
-      const dirs={programsFolder:'E2E-editor/programs',resultsFolder:'E2E-editor/results',exercisesFolder:'E2E-editor/exercises'};
-      for(const path of ['E2E-editor',dirs.programsFolder,dirs.resultsFolder]) await app.vault.createFolder(path);
+      const dirs={programsFolder:fixtureRoot+'E2E-editor/programs',resultsFolder:fixtureRoot+'E2E-editor/results',exercisesFolder:fixtureRoot+'E2E-editor/exercises'};
+      for(const path of [fixtureRoot+'E2E-editor',dirs.programsFolder,dirs.resultsFolder]) await app.vault.createFolder(path);
       const workout={id:'day-1',title:'Original day',kind:'recovery',blocks:[]};
       const make=(id,title)=>({format:'fitness-plan',schemaVersion:1,id,version:1,title,days:[workout]});
       const original=make('editor-original','Editor original');
@@ -296,9 +304,9 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
   });
 
   it('reviews AI Markdown before importing and never writes an unconfirmed draft', async () => {
-    const result=await run(async ({app,lib:{waitUntil}})=>{
+    const result=await run(async ({app,lib:{waitUntil},fixtureRoot})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];
-      const dirs={programsFolder:'E2E-import/programs',resultsFolder:'E2E-import/results',exercisesFolder:'E2E-import/exercises',reportsFolder:'E2E-import/reports'};
+      const dirs={programsFolder:fixtureRoot+'E2E-import/programs',resultsFolder:fixtureRoot+'E2E-import/results',exercisesFolder:fixtureRoot+'E2E-import/exercises',reportsFolder:fixtureRoot+'E2E-import/reports'};
       Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:'',programCycleStartDates:{}});
       await plugin.saveSettings();
       await plugin.openFitnessView();
@@ -366,9 +374,9 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
 
 
   it('saves an explicitly confirmed AI report and opens the resulting Markdown note', async () => {
-    const result=await run(async ({app,lib:{waitUntil}})=>{
+    const result=await run(async ({app,lib:{waitUntil},fixtureRoot})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];
-      const dirs={programsFolder:'E2E-reports/programs',resultsFolder:'E2E-reports/results',exercisesFolder:'E2E-reports/exercises',reportsFolder:'E2E-reports/reports'};
+      const dirs={programsFolder:fixtureRoot+'E2E-reports/programs',resultsFolder:fixtureRoot+'E2E-reports/results',exercisesFolder:fixtureRoot+'E2E-reports/exercises',reportsFolder:fixtureRoot+'E2E-reports/reports'};
       Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:'',programCycleStartDates:{}});
       await plugin.saveSettings();
       await plugin.openFitnessView();
@@ -428,9 +436,9 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
 
 
   it('reviews a real PNG and animated GIF from ZIP, cancels and imports deduplicated local images',async()=>{
-    const result=await run(async ({app,lib:{waitUntil}})=>{
+    const result=await run(async ({app,lib:{waitUntil},fixtureRoot})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];
-      const dirs={programsFolder:'E2E-media/programs',resultsFolder:'E2E-media/results',exercisesFolder:'E2E-media/exercises',reportsFolder:'E2E-media/reports'};
+      const dirs={programsFolder:fixtureRoot+'E2E-media/programs',resultsFolder:fixtureRoot+'E2E-media/results',exercisesFolder:fixtureRoot+'E2E-media/exercises',reportsFolder:fixtureRoot+'E2E-media/reports'};
       Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:'',programCycleStartDates:{}});
       await plugin.saveSettings();await plugin.openFitnessView();
       const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0].view;await view.refresh();
@@ -589,11 +597,11 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
 
   it('downloads actual AI ZIPs locally and consumes health consent once', async () => {
     await withOwnedDownloads(async download=>{
-      await run(async ({app,lib:{waitUntil}})=>{
+      await run(async ({app,lib:{waitUntil},fixtureRoot})=>{
         const plugin=app.plugins.plugins['fitness-tracker'];
         Object.assign(plugin.settings,{
-          language:'en',programsFolder:'E2E-export/programs',resultsFolder:'E2E-export/results',
-          exercisesFolder:'E2E-export/exercises',activeProgramId:'',programCycleStartDates:{},
+          language:'en',programsFolder:fixtureRoot+'E2E-export/programs',resultsFolder:fixtureRoot+'E2E-export/results',
+          exercisesFolder:fixtureRoot+'E2E-export/exercises',activeProgramId:'',programCycleStartDates:{},
           aiContext:{goal:'SYNTHETIC_E2E_GOAL',experience:'',equipment:'',schedule:'',preferences:'',health:'SYNTHETIC_E2E_HEALTH'}
         });
         await plugin.saveSettings();
@@ -715,7 +723,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
   it('exports opted-in exercise images in actual downloaded ZIPs without modifying the vault',async()=>{
     const png64='iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAEElEQVR4nGP8zwAFTDAGAwATKQED8NgHhAAAAABJRU5ErkJggg==';
     const gif64='R0lGODlhAwACAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAAwACAAAIBgABCBwYEAAh+QQBCgABACwAAAAAAwACAIEAAP8AAAAAAAAAAAAIBgABCBwYEAA7';
-    const base='E2E-media-export';
+    const base=fixtureRoot+'E2E-media-export';
     const markdown=[
       '---','type: fitness-exercise','schema_version: 1','exercise_id: export-media',
       'title: Export fixture','image: "[['+base+'/exercises/attachments/cover.png]]"','---','',
@@ -839,7 +847,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
   },90000);
 
   it('navigates native settings pages and preserves validation and persistence', async () => {
-    const result=await run(async ({app,lib:{waitUntil}})=>{
+    const result=await run(async ({app,lib:{waitUntil},fixtureRoot})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];
       plugin.settings.language='en';
       await plugin.saveSettings();
@@ -858,7 +866,7 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       const namedRows=name=>rows().filter(row=>row.querySelector('.setting-item-name')?.textContent.trim()===name);
       const named=name=>namedRows(name)[0];
       const inputRows=()=>rows().filter(row=>row.querySelector('input,select'));
-      const homeNames=['General','Profile','Equipment','AI settings','Storage'];
+      const homeNames=['General','Profile','Equipment','Equipment catalog','AI settings','Storage'];
       const hittable=el=>{
         if(!visible(el))return false;
         const rect=el.getBoundingClientRect();
@@ -913,6 +921,42 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         await waitForNavigation('Native settings home not restored; before click: '+beforeBack,atHome);
       };
       const change=(input,value)=>{input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));};
+      // Observe public keymap calls while exercising one dropdown at a time.
+      // Whether Escape on a *closed* native select navigates back is up to
+      // Obsidian and can depend on focus/version. The invariant is that the
+      // exact temporary scope is popped and native settings stay usable.
+      const withDropdownScope=async(name,interaction)=>{
+        const keymap=app.keymap;
+        const pushed=[],popped=[];
+        const originalPush=keymap.pushScope,originalPop=keymap.popScope;
+        const pushDescriptor=Object.getOwnPropertyDescriptor(keymap,'pushScope');
+        const popDescriptor=Object.getOwnPropertyDescriptor(keymap,'popScope');
+        let ownedScope;
+        const assertOpened=()=>{
+          const popup=document.querySelector('.fitness-select-popup');
+          // The dropdown pushes its scope after constructing the popup and
+          // before focusing it. Ignore unrelated host focus/navigation scopes.
+          ownedScope=popup&&pushed.find(entry=>entry.popupId===popup.id)?.scope;
+          if(!ownedScope||popped.includes(ownedScope))
+            throw Error(name+' dropdown scope was not active: '+JSON.stringify({pushed:pushed.length,popped:popped.length}));
+        };
+        try{
+          keymap.pushScope=function(scope){
+            const popupId=document.querySelector('.fitness-select-popup.is-positioned')?.id;
+            const result=originalPush.call(this,scope);pushed.push({scope,popupId});return result;
+          };
+          keymap.popScope=function(scope){const result=originalPop.call(this,scope);popped.push(scope);return result;};
+          const result=await interaction(assertOpened);
+          if(!ownedScope||popped.filter(scope=>scope===ownedScope).length!==1)
+            throw Error(name+' dropdown scope was not released: '+JSON.stringify({
+              pushed:pushed.length,popped:popped.length,ownedScopeReleased:popped.includes(ownedScope)
+            }));
+          return result;
+        }finally{
+          if(pushDescriptor)Object.defineProperty(keymap,'pushScope',pushDescriptor);else delete keymap.pushScope;
+          if(popDescriptor)Object.defineProperty(keymap,'popScope',popDescriptor);else delete keymap.popScope;
+        }
+      };
       try{
         app.setting.open();
         await app.setting.openTabById('fitness-tracker');
@@ -923,8 +967,17 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         const policy=inputRows().map(row=>row.querySelector('select')).find(select=>select&&[...select.options].some(option=>option.value==='update')&&[...select.options].some(option=>option.value==='create'));
         if(!policy)throw Error('General controls not rendered');
         const nextPolicy=previousPolicy==='create'?'update':'create';
-        change(policy,nextPolicy);
-        await waitUntil({message:'Declarative dropdown not saved',predicate:()=>plugin.settings.sameDayPolicy===nextPolicy});
+        if(!policy.classList.contains('fitness-styled-select'))throw Error('General dropdown not enhanced');
+        await withDropdownScope('Same-day policy',async assertOpened=>{
+          policy.dispatchEvent(new PointerEvent('pointerdown',{button:0,bubbles:true,cancelable:true}));
+          const policyPopup=document.querySelector('.fitness-select-popup');
+          const policyOption=[...policy.options].findIndex(option=>option.value===nextPolicy);
+          const policyRow=policyPopup?.querySelectorAll('[role="option"]')[policyOption];
+          if(!policyRow)throw Error('Styled general dropdown did not open');
+          assertOpened();
+          policyRow.click();
+          await waitUntil({message:'Dropdown not saved',predicate:()=>plugin.settings.sameDayPolicy===nextPolicy&&!document.querySelector('.fitness-select-popup')});
+        });
         await back();
         const pages=[];
         if(hadProfile)throw Error('Profile test requires a fresh isolated vault');
@@ -935,11 +988,66 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         const action=label=>[...document.querySelectorAll('.fitness-profile-form button')].find(button=>button.textContent.trim()===label&&visible(button));
         await waitUntil({message:'Empty profile editor missing',predicate:()=>!!field('Name')});
         const emptyForm=field('Name').closest('.fitness-profile-form');
-        const initiallyClean=action('Save').disabled&&action('Cancel').disabled&&field('Priority goal').disabled&&!emptyForm.querySelector('.fitness-profile-notice');
+        // Test the three profile fields by their accessible labels rather than
+        // assuming every incidental select in the native settings DOM is ours.
+        const dropdownLabels=['Sex','Priority goal','Training level'];
+        const profileDropdowns=dropdownLabels.map(name=>field(name));
+        const profileDropdownsStyled=profileDropdowns.every(select=>select?.tagName==='SELECT'&&select.classList.contains('fitness-styled-select'));
+        const initialState={
+          saveDisabled:action('Save').disabled,cancelDisabled:action('Cancel').disabled,
+          priorityDisabled:field('Priority goal').disabled,noticeAbsent:!emptyForm.querySelector('.fitness-profile-notice')
+        };
+        const initiallyClean=Object.values(initialState).every(Boolean);
+        if(!initiallyClean||!profileDropdownsStyled)throw Error('Initial profile state: '+JSON.stringify({
+          ...initialState,dropdowns:profileDropdowns.map((select,index)=>({
+            name:dropdownLabels[index],tag:select?.tagName,cls:select?.className,disabled:select?.disabled,options:select?.options?.length
+          })),allSelects:[...emptyForm.querySelectorAll('select')].map(select=>({label:select.getAttribute('aria-label'),cls:select.className}))
+        }));
+        const keyboardOpen=select=>select.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',code:'ArrowDown',bubbles:true,cancelable:true}));
+        keyboardOpen(field('Priority goal'));
+        const disabledDropdownBlocked=!document.querySelector('.fitness-select-popup');
+        const openProfileDropdown=async name=>{
+          const select=field(name);
+          select.scrollIntoView({block:'center'});
+          await waitUntil({message:'Profile dropdown not reachable: '+name,predicate:()=>hittable(select)});
+          keyboardOpen(select);
+          const popup=document.querySelector('.fitness-select-popup');
+          if(!popup||select.getAttribute('aria-expanded')!=='true'||popup.id!==select.getAttribute('aria-controls'))
+            throw Error('Profile dropdown did not open: '+name+'; '+JSON.stringify(describe(select)));
+          return {select,popup};
+        };
+        const profileDropdownCancelled=await withDropdownScope('Profile Escape',async assertOpened=>{
+          const {select,popup}=await openProfileDropdown('Sex');
+          const originalSex=select.value;
+          assertOpened();
+          popup.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true,cancelable:true}));
+          await waitForNavigation('Escape must close the dropdown, not the profile page',()=>atSubpage()&&
+            select.isConnected&&field('Sex')===select&&!document.querySelector('.fitness-select-popup'));
+          return select.value===originalSex&&action('Save').disabled&&action('Cancel').disabled&&document.activeElement===select;
+        });
+        const profileOutsideClosed=await withDropdownScope('Profile outside click',async assertOpened=>{
+          const {select}=await openProfileDropdown('Sex');
+          const originalSex=select.value;
+          assertOpened();
+          field('Name').dispatchEvent(new PointerEvent('pointerdown',{button:0,bubbles:true,cancelable:true}));
+          await waitForNavigation('Outside click must close only the dropdown',()=>atSubpage()&&select.isConnected&&!document.querySelector('.fitness-select-popup'));
+          return select.value===originalSex&&action('Save').disabled&&action('Cancel').disabled;
+        });
+        const chooseProfileValue=(name,value)=>withDropdownScope('Profile '+name,async assertOpened=>{
+          const {select,popup}=await openProfileDropdown(name);
+          assertOpened();
+          const index=[...select.options].findIndex(option=>option.value===value);
+          const entry=popup.querySelectorAll('[role="option"]')[index];
+          if(!entry)throw Error('Missing profile dropdown option: '+name);
+          entry.click();
+          if(select.value!==value||document.querySelector('.fitness-select-popup'))throw Error('Profile dropdown selection not applied: '+name);
+        });
         change(field('Height (cm)'),'175');
         const heightDirty=!action('Save').disabled&&!action('Cancel').disabled;
         change(field('Height (cm)'),'');
         const revertedHeight=action('Save').disabled&&action('Cancel').disabled&&!app.vault.getAbstractFileByPath(profilePath);
+        // The scope was released above; use the actual native Back control,
+        // rather than asserting a particular closed-select Escape action.
         await back();
         plugin.settings.aiContext={goal:'E2E_LEGACY_GOAL',experience:'E2E_EXPERIENCE',equipment:'E2E_EQUIPMENT',schedule:'',preferences:'',health:'E2E_HEALTH'};
         plugin.settings.profileMigrated=false;
@@ -971,19 +1079,19 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         const cancelled=!app.vault.getAbstractFileByPath(profilePath)&&action('Cancel').disabled;
         change(field('Name'),'E2E_LOCAL_NAME');
         change(field('Date of birth'),'1990-12-19');
-        change(field('Sex'),'female');
+        await chooseProfileValue('Sex','female');
         change(field('Height (cm)'),'172.5');
         change(field('Goals'),'Strength\nEndurance');
         if(field('Priority goal').disabled)throw Error('Priority goal not enabled');
-        change(field('Priority goal'),'Endurance');
-        change(field('Training level'),'intermediate');
+        await chooseProfileValue('Priority goal','Endurance');
+        await chooseProfileValue('Training level','intermediate');
         body.scrollTop=body.scrollHeight;
         const beforeSaveScroll=body.scrollTop;
         action('Save').click();
         await waitUntil({message:'Profile save not confirmed',predicate:()=>[...document.querySelectorAll('.fitness-profile-message')].some(el=>visible(el)&&el.textContent==='Profile saved.')});
         const cleanAfterSave=action('Save').disabled&&action('Cancel').disabled&&!profileForm.querySelector('.fitness-profile-notice')&&beforeSaveScroll>0&&body.scrollTop>0&&profileForm.querySelector('.fitness-profile-buttons button:first-child')===action('Save');
         const storedProfile=(await plugin.profileStore.read()).profile;
-        const persisted=plugin.settings.profileMigrated&&storedProfile.name==='E2E_LOCAL_NAME'&&storedProfile.sex==='female'&&storedProfile.heightCm===172.5&&storedProfile.priorityGoal==='Endurance'&&storedProfile.goals.join('|')==='Strength|Endurance'&&storedProfile.goalDetails==='E2E_LEGACY_GOAL'&&storedProfile.health==='E2E_HEALTH';
+        const persisted=plugin.settings.profileMigrated&&storedProfile.name==='E2E_LOCAL_NAME'&&storedProfile.sex==='female'&&storedProfile.heightCm===172.5&&storedProfile.priorityGoal==='Endurance'&&storedProfile.trainingLevel==='intermediate'&&storedProfile.goals.join('|')==='Strength|Endurance'&&storedProfile.goalDetails==='E2E_LEGACY_GOAL'&&storedProfile.health==='E2E_HEALTH';
         await back();
         await open('Profile');
         await waitUntil({message:'Saved profile not reloaded',predicate:()=>field('Name')?.value==='E2E_LOCAL_NAME'});
@@ -993,10 +1101,10 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         await waitUntil({message:'Saved priority not restored',predicate:()=>field('Priority goal')?.value==='Endurance'});
         const cleanAfterCancel=action('Save').disabled&&action('Cancel').disabled;
         await back();
-        const profileChecks={initiallyClean,heightDirty,revertedHeight,layoutOk,descriptions,migratedDraft,dirtyActions,cancelled,persisted,cleanAfterSave,priorityCleared,cleanAfterCancel};
+        const profileChecks={initiallyClean,profileDropdownsStyled,disabledDropdownBlocked,profileDropdownCancelled,profileOutsideClosed,heightDirty,revertedHeight,layoutOk,descriptions,migratedDraft,dirtyActions,cancelled,persisted,cleanAfterSave,priorityCleared,cleanAfterCancel};
         const profileOk=Object.values(profileChecks).every(Boolean);
         if(!profileOk)throw Error('Profile editor checks: '+JSON.stringify(profileChecks));
-        plugin.settings.equipmentFolder='E2E-settings/equipment';
+        plugin.settings.equipmentFolder=fixtureRoot+'E2E-settings/equipment';
         const equipmentPath=plugin.settings.equipmentFolder+'/inventory.md';
         await open('Equipment');
         const equipmentRoot=()=>[...document.querySelectorAll('.fitness-equipment-editor')].find(visible);
@@ -1102,6 +1210,168 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         if(!Object.values(equipmentChecks).every(Boolean))throw Error('Equipment editor checks: '+JSON.stringify(equipmentChecks));
         pages.push(true);
         await back();
+        await open('Equipment catalog');
+        const catalogPath=plugin.settings.equipmentFolder+'/custom-catalog.md';
+        const catalogRoot=()=>[...document.querySelectorAll('.fitness-catalog-editor')].find(visible);
+        const catalogControl=label=>[...(catalogRoot()?.querySelectorAll('button,input,select')??[])].find(el=>el.getAttribute('aria-label')===label&&visible(el));
+        const catalogClick=label=>{
+          const el=catalogControl(label);
+          if(!el||el.disabled)throw Error('Missing or disabled catalog control: '+label);
+          el.click();
+        };
+        const catalogChange=(label,value)=>change(catalogControl(label),value);
+        const catalogSaved=async()=>await waitUntil({message:'Catalog save did not finish',predicate:()=>catalogRoot()?.querySelector('.fitness-profile-message').textContent==='Catalog saved.'});
+        const readCatalog=async()=>(await plugin.equipmentStore.read()).data.customCatalog;
+        await waitUntil({message:'Catalog page missing',predicate:()=>!!catalogControl('Equipment categories')});
+        const bottomNote=()=>{
+          const body=catalogRoot().querySelector('.fitness-profile-fields');
+          const info=body.querySelector('.fitness-catalog-info'),note=body.querySelector('.fitness-catalog-note');
+          return !!info?.textContent.trim()&&!!note?.textContent.trim()&&
+            body.firstElementChild===info&&body.lastElementChild===note&&!info.textContent.includes(note.textContent);
+        };
+        const menuInfo=bottomNote()&&
+          [...catalogRoot().querySelectorAll('.fitness-catalog-nav-copy')].length===7&&
+          [...catalogRoot().querySelectorAll('.fitness-catalog-nav-copy')].every(row=>row.children[1]?.textContent.trim());
+        let sectionsInfo=true;
+        for(const label of ['Equipment categories','Equipment types','Characteristics','Units','Training location categories','Assign characteristics','Additional units']){
+          catalogClick(label);
+          sectionsInfo=sectionsInfo&&!!catalogRoot().querySelector('.fitness-catalog-info .fitness-catalog-info-copy')?.textContent.trim()&&
+            (['Assign characteristics','Additional units'].includes(label)?!catalogRoot().querySelector('.fitness-catalog-note'):bottomNote());
+          catalogClick('Back');
+        }
+        catalogClick('Equipment categories');catalogClick('Add');catalogChange('Name','Discarded category');catalogClick('Cancel');
+        const catalogCancel=!app.vault.getAbstractFileByPath(catalogPath);
+        catalogClick('Add');catalogChange('Name','Custom equipment category');catalogClick('Save');await catalogSaved();
+        const category=(await readCatalog()).categories.find(c=>c.label==='Custom equipment category');
+        catalogClick('Back');catalogClick('Equipment types');catalogClick('Add');catalogChange('Name','Custom equipment type');
+        catalogChange('Category',category.id);catalogClick('Save');await catalogSaved();
+        const customType=(await readCatalog()).types.find(t=>t.label==='Custom equipment type');
+        catalogClick('Back');catalogClick('Units');catalogClick('Add');catalogChange('Name','test unit');catalogClick('Save');await catalogSaved();
+        const customUnit=(await readCatalog()).units.find(u=>u.label==='test unit');
+        catalogClick('Back');catalogClick('Characteristics');catalogClick('Add');catalogChange('Name','Custom measurement');
+        catalogChange('Value format','number');
+        const unitControl=()=>catalogControl('Unit');
+        const unitInitial=unitControl().disabled&&catalogControl('Add — Units').disabled;
+        catalogChange('Unit dimension','mass');
+        const massOnly=!!unitControl().querySelector('option[value="kg"]')&&!unitControl().querySelector('option[value="cm"]')&&!unitControl().querySelector('optgroup');
+        catalogChange('Unit','kg');
+        catalogChange('Unit dimension','length');
+        const resetUnit=unitControl().value===''&&catalogControl('Add — Units').disabled&&
+          !!unitControl().querySelector('option[value="cm"]')&&!unitControl().querySelector('option[value="kg"]');
+        catalogChange('Unit dimension','custom');catalogChange('Unit',customUnit.id);catalogClick('Add — Units');
+        const excludedAssigned=!catalogControl('Unit dimension').querySelector('option[value="custom"]')&&unitControl().disabled;
+        catalogClick('Remove: test unit');
+        const restoredGroup=!!catalogControl('Unit dimension').querySelector('option[value="custom"]');
+        catalogChange('Unit dimension','custom');catalogChange('Unit',customUnit.id);catalogClick('Add — Units');
+        const unitsGrouped=[...catalogRoot().querySelectorAll('select')].every(select=>select.classList.contains('fitness-styled-select'))&&unitInitial&&massOnly&&resetUnit&&excludedAssigned&&restoredGroup;
+        // Exercise the real native settings viewport, not only an artificial form size.
+        await waitUntil({message:'Catalog form did not fit the native settings viewport',predicate:()=>{
+          const root=catalogRoot();
+          if(!root?.style.getPropertyValue('--fitness-catalog-form-height'))return false;
+          const footer=root.querySelector('.fitness-profile-actions');
+          for(let node=root.parentElement;node;node=node.parentElement){
+            if(!['auto','scroll'].includes(getComputedStyle(node).overflowY)||node.clientHeight<240)continue;
+            if(footer.getBoundingClientRect().bottom>node.getBoundingClientRect().top+node.clientTop+node.clientHeight+2)return false;
+            if(node.scrollHeight>node.clientHeight+3)return false;
+          }
+          return true;
+        }});
+        const catalogForm=catalogRoot().querySelector('.fitness-profile-form');
+        const catalogBody=catalogForm.querySelector('.fitness-profile-fields');
+        const catalogFooter=catalogForm.querySelector('.fitness-profile-actions');
+        const oldCatalogHeight=catalogForm.style.maxHeight;
+        let catalogScroll;
+        try{
+          catalogForm.style.maxHeight='220px';catalogBody.scrollTop=0;
+          const beforeScroll=catalogFooter.getBoundingClientRect().top;
+          catalogBody.scrollTop=catalogBody.scrollHeight;
+          catalogScroll=catalogBody.scrollHeight>catalogBody.clientHeight&&catalogBody.scrollTop>0&&
+            Math.abs(catalogFooter.getBoundingClientRect().top-beforeScroll)<=1&&
+            catalogBody.getBoundingClientRect().bottom<=catalogFooter.getBoundingClientRect().top+1;
+        }finally{catalogForm.style.maxHeight=oldCatalogHeight;catalogBody.scrollTop=0;}
+        catalogClick('Save');await catalogSaved();
+        const customField=(await readCatalog()).fields.find(f=>f.label==='Custom measurement');
+        catalogClick('Add');catalogChange('Name','Dependent characteristic');
+        catalogRoot().querySelector('.fitness-catalog-advanced summary').click();
+        catalogChange('Characteristic',customField.id);catalogChange('Equals','25');
+        catalogClick('Save');await catalogSaved();
+        const dependent=(await readCatalog()).fields.find(f=>f.label==='Dependent characteristic');
+        catalogClick('Back');catalogClick('Assign characteristics');
+        const target=catalogControl('Apply to');
+        target.scrollIntoView({block:'center'});
+        await waitUntil({message:'Catalog target dropdown not reachable',predicate:()=>hittable(target)});
+        const {popupFits,popupScroll,popupEscape}=await withDropdownScope('Catalog target',async assertOpened=>{
+          target.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',code:'ArrowDown',bubbles:true,cancelable:true}));
+          const targetPopup=document.querySelector('.fitness-select-popup');
+          if(!targetPopup)throw Error('Long catalog dropdown not opened');
+          assertOpened();
+          const bounds=targetPopup.getBoundingClientRect();
+          const popupFits=bounds.left>=0&&bounds.top>=0&&bounds.right<=window.innerWidth+1&&bounds.bottom<=window.innerHeight+1&&
+            bounds.height<=301&&targetPopup.scrollHeight>targetPopup.clientHeight;
+          targetPopup.dispatchEvent(new KeyboardEvent('keydown',{key:'End',code:'End',bubbles:true,cancelable:true}));
+          const popupScroll=targetPopup.scrollTop>0&&!!targetPopup.querySelector('.is-active');
+          targetPopup.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true,cancelable:true}));
+          await waitForNavigation('Escape closed the catalog settings page',()=>atSubpage()&&target.isConnected&&!document.querySelector('.fitness-select-popup'));
+          const popupEscape=target.value===''&&target.getAttribute('aria-expanded')==='false'&&document.activeElement===target;
+          return {popupFits,popupScroll,popupEscape};
+        });
+        catalogChange('Apply to','type:'+customType.id);
+        catalogClick('Edit');catalogChange('Characteristics',dependent.id);
+        const dependencyPreview=catalogRoot().querySelector('.fitness-catalog-add-preview').textContent.includes('Custom measurement');
+        catalogClick('Add — Characteristics');catalogClick('Save');await catalogSaved();
+        const assignedFields=(await readCatalog()).types.find(t=>t.id===customType.id).fieldIds;
+        const assigned=assignedFields.includes(customField.id)&&assignedFields.includes(dependent.id);
+        catalogChange('Apply to','type:'+customType.id);catalogClick('Edit');catalogClick('Remove: Custom measurement');
+        const dependencyBlocked=catalogControl('Save').disabled&&
+          catalogRoot().querySelector('.fitness-catalog-issue')?.textContent.includes('Dependent characteristic')&&
+          !catalogRoot().querySelector('.fitness-catalog-issue details')?.open;
+        catalogClick('Cancel');
+        catalogChange('Apply to','type:lifting-belt');catalogClick('Edit');
+        const groupChoice=catalogControl('Characteristics').querySelector('option[value="weight-mode"]')!==null&&
+          catalogControl('Characteristics').querySelector('option[value="unit-weight"]')===null;
+        catalogChange('Characteristics','weight-mode');catalogClick('Add — Characteristics');
+        catalogChange('Characteristics','diameter');catalogClick('Add — Characteristics');catalogClick('Save');await catalogSaved();
+        const beltFields=(await readCatalog()).typeFields['lifting-belt'];
+        const beltGroupSaved=['weight-mode','unit-weight','weight-stock','weight-range','weight-steps','weight-list','diameter'].every(id=>beltFields.includes(id));
+        catalogClick('Back');catalogClick('Characteristics');catalogClick('Edit: Custom measurement');
+        const unchangedDisabled=catalogControl('Save').disabled;
+        catalogChange('Name','Renamed measurement');catalogClick('Save');await catalogSaved();
+        const stableField=(await readCatalog()).fields.find(f=>f.label==='Renamed measurement');
+        catalogClick('Edit: Renamed measurement');catalogClick('Delete');
+        const deletionBlocked=catalogControl('Delete').disabled&&!!catalogRoot().querySelector('.fitness-catalog-issue');
+        catalogClick('Cancel');catalogClick('Cancel');catalogClick('Back');
+        catalogClick('Additional units');catalogChange('Characteristic','unit-weight');catalogClick('Edit');
+        const additionalPicker=!!catalogRoot().querySelector('.fitness-catalog-unit-controls')&&
+          !catalogControl('Unit dimension').querySelector('option[value="mass"]');
+        catalogChange('Unit dimension','custom');catalogChange('Unit',customUnit.id);catalogClick('Add — Units');catalogClick('Save');await catalogSaved();
+        const additionalSaved=(await readCatalog()).fieldUnits['unit-weight']?.includes(customUnit.id);
+        catalogClick('Back');
+        await back();
+        await open('Equipment');
+        await waitUntil({message:'Equipment page not reopened',predicate:()=>!!equipmentAction('Add equipment')});
+        await chooseEquipment('accessories','lifting-belt');
+        change(equipmentField('weight-mode').querySelector('select'),'fixed');
+        const beltFieldsVisible=!!equipmentField('unit-weight')&&!equipmentField('unit-weight').hidden&&!!equipmentField('diameter');
+        equipmentAction('Cancel').click();
+        await chooseEquipment(category.id,customType.id);
+        const resolvedCustom=equipmentField(customField.id);
+        const customVisible=!!resolvedCustom&&resolvedCustom.querySelector('.fitness-characteristic-fixed-unit')?.textContent==='test unit';
+        change(resolvedCustom.querySelector('input'),'12.5');equipmentAction('Save').click();
+        await waitUntil({message:'Custom item was not saved',predicate:()=>!!equipmentAction('Add equipment')});
+        const customItem=(await plugin.equipmentStore.read()).data.inventory.items.find(item=>item.typeId===customType.id);
+        const customStored=customItem?.properties?.[customField.id]?.unitId===customUnit.id&&customItem.properties[customField.id].value===12.5;
+        await back();await open('Equipment catalog');
+        await waitUntil({message:'Catalog page not reopened',predicate:()=>!!catalogControl('Characteristics')});
+        catalogClick('Characteristics');catalogClick('Edit: Renamed measurement');
+        catalogChange('Minimum (optional)','20');
+        const incompatibleBlocked=catalogControl('Save').disabled&&!!catalogRoot().querySelector('.fitness-catalog-issue')&&
+          !catalogRoot().querySelector('.fitness-catalog-issue details')?.open&&
+          (await readCatalog()).fields.find(f=>f.id===customField.id).minimum===undefined;
+        catalogClick('Cancel');catalogClick('Back');
+        const catalogChecks={menuInfo,sectionsInfo,popupFits,popupScroll,popupEscape,catalogCancel,unitsGrouped,catalogScroll,additionalPicker,additionalSaved,assigned,dependencyPreview,dependencyBlocked,groupChoice,beltGroupSaved,beltFieldsVisible,unchangedDisabled,deletionBlocked,customVisible,customStored,incompatibleBlocked,stableId:stableField.id===customField.id};
+        if(!Object.values(catalogChecks).every(Boolean))throw Error('Catalog editor checks: '+JSON.stringify(catalogChecks));
+        pages.push(true);
+        await back();
         await open('AI settings');
         await waitUntil({message:'AI settings page missing',predicate:()=>!!named('Planned section')});
         pages.push(named('Planned section').querySelector('.setting-item-description')?.textContent.trim().length>0);
@@ -1112,10 +1382,10 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
         if(!folder)throw Error('Storage folder input not rendered');
         change(folder,'../outside');
         const rejected=plugin.settings.resultsFolder===before;
-        change(folder,'E2E-settings/results');
-        await waitUntil({message:'Valid path not saved',predicate:()=>plugin.settings.resultsFolder==='E2E-settings/results'});
+        change(folder,fixtureRoot+'E2E-settings/results');
+        await waitUntil({message:'Valid path not saved',predicate:()=>plugin.settings.resultsFolder===(fixtureRoot+'E2E-settings/results')});
         let data;
-        await waitUntil({message:'Settings persistence not yet reflected',predicate:async()=>{data=await plugin.loadData();return data&&data.resultsFolder==='E2E-settings/results'&&data.sameDayPolicy===nextPolicy;}});
+        await waitUntil({message:'Settings persistence not yet reflected',predicate:async()=>{data=await plugin.loadData();return data&&data.resultsFolder===(fixtureRoot+'E2E-settings/results')&&data.sameDayPolicy===nextPolicy;}});
         await back();
         return {separated,pages,profileOk,rejected,path:data.resultsFolder,policy:data.sameDayPolicy,expectedPolicy:nextPolicy};
       }finally{
@@ -1129,18 +1399,18 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
       }
     });
     expect(result.separated).toBe(true);
-    expect(result.pages).toEqual([true,true]);
+    expect(result.pages).toEqual([true,true,true]);
     expect(result.profileOk).toBe(true);
     expect(result.rejected).toBe(true);
-    expect(result.path).toBe('E2E-settings/results');
+    expect(result.path).toBe(fixtureRoot+'E2E-settings/results');
     expect(result.policy).toBe(result.expectedPolicy);
-  },90000);
+  },120000);
 
   it('renders the secondary pages without horizontal overflow and preserves recorded outcome counts', async () => {
-    const result=await run(async ({app,lib:{waitUntil}})=>{
+    const result=await run(async ({app,lib:{waitUntil},fixtureRoot})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];
-      const dirs={programsFolder:'E2E-layout/programs',resultsFolder:'E2E-layout/results',exercisesFolder:'E2E-layout/exercises'};
-      for(const path of ['E2E-layout',dirs.programsFolder,dirs.resultsFolder])await app.vault.createFolder(path);
+      const dirs={programsFolder:fixtureRoot+'E2E-layout/programs',resultsFolder:fixtureRoot+'E2E-layout/results',exercisesFolder:fixtureRoot+'E2E-layout/exercises'};
+      for(const path of [fixtureRoot+'E2E-layout',dirs.programsFolder,dirs.resultsFolder])await app.vault.createFolder(path);
       const workout={id:'day-1',title:'Long workout title for the narrow pane',blocks:[{id:'main',title:'Main',required:true,exercises:[{id:'push',name:'Push-ups',sets:2,reps:'5'}]}]};
       const program={format:'fitness-plan',schemaVersion:1,id:'layout-program',version:1,title:'Long program title for narrow pane verification',days:[workout]};
       const fence=String.fromCharCode(96).repeat(3);
@@ -1383,10 +1653,10 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
   });
 
   it('filters the entire journal and mounts at most the selected page of records', async () => {
-    const result=await run(async ({app,lib:{waitUntil}})=>{
+    const result=await run(async ({app,lib:{waitUntil},fixtureRoot})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];
-      const dirs={programsFolder:'E2E-journal/programs',resultsFolder:'E2E-journal/results',exercisesFolder:'E2E-journal/exercises'};
-      for(const path of ['E2E-journal',dirs.programsFolder,dirs.resultsFolder])await app.vault.createFolder(path);
+      const dirs={programsFolder:fixtureRoot+'E2E-journal/programs',resultsFolder:fixtureRoot+'E2E-journal/results',exercisesFolder:fixtureRoot+'E2E-journal/exercises'};
+      for(const path of [fixtureRoot+'E2E-journal',dirs.programsFolder,dirs.resultsFolder])await app.vault.createFolder(path);
       const workout={id:'day-1',title:'Regular workout',blocks:[{id:'main',title:'Main',required:true,exercises:[{id:'push',name:'Push-ups',sets:2,reps:'5'}]}]};
       const rare={...workout,id:'day-2',title:'Rare older workout'};
       const program={format:'fitness-plan',schemaVersion:1,id:'journal-program',version:1,title:'Journal program',days:[workout,rare]};
@@ -1481,10 +1751,10 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
   });
 
   it('browses the exercise library and shares the renamed card with training', async () => {
-    const result=await run(async ({app,lib:{waitUntil}})=>{
+    const result=await run(async ({app,lib:{waitUntil},fixtureRoot})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];
-      const dirs={programsFolder:'E2E-library/programs',resultsFolder:'E2E-library/results',exercisesFolder:'E2E-library/exercises'};
-      for(const path of ['E2E-library',dirs.programsFolder,dirs.resultsFolder,dirs.exercisesFolder,dirs.exercisesFolder+'/nested'])await app.vault.createFolder(path);
+      const dirs={programsFolder:fixtureRoot+'E2E-library/programs',resultsFolder:fixtureRoot+'E2E-library/results',exercisesFolder:fixtureRoot+'E2E-library/exercises'};
+      for(const path of [fixtureRoot+'E2E-library',dirs.programsFolder,dirs.resultsFolder,dirs.exercisesFolder,dirs.exercisesFolder+'/nested'])await app.vault.createFolder(path);
       const imagePath=dirs.exercisesFolder+'/demo.png';
       await app.vault.createBinary(imagePath,Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0U8AAAAASUVORK5CYII='),c=>c.charCodeAt(0)).buffer);
       const cardPath=dirs.exercisesFolder+'/nested/renamed.md';
@@ -1565,10 +1835,10 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
   });
 
   it('creates, edits and removes an unused exercise without losing user properties',async()=>{
-    const result=await run(async ({app,lib:{waitUntil}})=>{
+    const result=await run(async ({app,lib:{waitUntil},fixtureRoot})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];
-      const dirs={programsFolder:'E2E-exercise-edit/programs',resultsFolder:'E2E-exercise-edit/results',exercisesFolder:'E2E-exercise-edit/exercises'};
-      for(const path of ['E2E-exercise-edit',dirs.programsFolder,dirs.resultsFolder,dirs.exercisesFolder])await app.vault.createFolder(path);
+      const dirs={programsFolder:fixtureRoot+'E2E-exercise-edit/programs',resultsFolder:fixtureRoot+'E2E-exercise-edit/results',exercisesFolder:fixtureRoot+'E2E-exercise-edit/exercises'};
+      for(const path of [fixtureRoot+'E2E-exercise-edit',dirs.programsFolder,dirs.resultsFolder,dirs.exercisesFolder])await app.vault.createFolder(path);
       Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:'',libraryPageSize:25});
       await plugin.saveSettings();await plugin.openFitnessView();
       const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0].view;
@@ -1677,14 +1947,14 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
   });
 
   it('inserts existing and staged images into exercise descriptions and writes only on save',async()=>{
-    const result=await run(async ({app,lib:{waitUntil}})=>{
+    const result=await run(async ({app,lib:{waitUntil},fixtureRoot})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];
-      const dirs={programsFolder:'E2E-inline/programs',resultsFolder:'E2E-inline/results',exercisesFolder:'E2E-inline/exercises'};
-      for(const path of ['E2E-inline',dirs.programsFolder,dirs.resultsFolder,dirs.exercisesFolder,'E2E-inline/shared'])await app.vault.createFolder(path);
+      const dirs={programsFolder:fixtureRoot+'E2E-inline/programs',resultsFolder:fixtureRoot+'E2E-inline/results',exercisesFolder:fixtureRoot+'E2E-inline/exercises'};
+      for(const path of [fixtureRoot+'E2E-inline',dirs.programsFolder,dirs.resultsFolder,dirs.exercisesFolder,fixtureRoot+'E2E-inline/shared'])await app.vault.createFolder(path);
       const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
       const png=bytes('iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAEElEQVR4nGP8zwAFTDAGAwATKQED8NgHhAAAAABJRU5ErkJggg==');
       const gif=bytes('R0lGODlhAwACAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAAwACAAAIBgABCBwYEAAh+QQBCgABACwAAAAAAwACAIEAAP8AAAAAAAAAAAAIBgABCBwYEAA7');
-      const shared=await app.vault.createBinary('E2E-inline/shared/local.png',png.buffer);
+      const shared=await app.vault.createBinary(fixtureRoot+'E2E-inline/shared/local.png',png.buffer);
       Object.assign(plugin.settings,dirs,{language:'en',activeProgramId:'',libraryPageSize:25});
       await plugin.saveSettings();await plugin.openFitnessView();
       const view=app.workspace.getLeavesOfType('fitness-tracker-view')[0].view;
@@ -1832,10 +2102,10 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
   },60000);
 
   it('links shared library exercises to programs and snapshots current titles without rewriting history',async()=>{
-    const result=await run(async ({app,lib:{waitUntil}})=>{
+    const result=await run(async ({app,lib:{waitUntil},fixtureRoot})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];
-      const dirs={programsFolder:'E2E-linked/programs',resultsFolder:'E2E-linked/results',exercisesFolder:'E2E-linked/exercises'};
-      for(const path of ['E2E-linked',dirs.programsFolder,dirs.resultsFolder,dirs.exercisesFolder])await app.vault.createFolder(path);
+      const dirs={programsFolder:fixtureRoot+'E2E-linked/programs',resultsFolder:fixtureRoot+'E2E-linked/results',exercisesFolder:fixtureRoot+'E2E-linked/exercises'};
+      for(const path of [fixtureRoot+'E2E-linked',dirs.programsFolder,dirs.resultsFolder,dirs.exercisesFolder])await app.vault.createFolder(path);
       const card=await app.vault.create(dirs.exercisesFolder+'/renamed.md','---\ntype: fitness-exercise\nexercise_id: shared-link\ntitle: Shared exercise\naliases: [Rare shared]\n---\n\nTechnique.\n');
       const workout={id:'day-1',title:'Day',blocks:[{id:'main',title:'Main',required:true,exercises:[{id:'legacy',name:'Legacy exercise',sets:2,reps:'5'}]}]};
       const p={format:'fitness-plan',schemaVersion:1,id:'linked-program',version:1,title:'Linked program',days:[workout,{id:'day-2',title:'Rest',kind:'recovery',blocks:[]}]};
@@ -2021,10 +2291,10 @@ describe('Fitness Tracker in real Obsidian (isolated vault)', () => {
   });
 
   it('reorders days, blocks and exercises through native menus without changing identities or history',async()=>{
-    const result=await run(async ({app,lib:{waitUntil}})=>{
+    const result=await run(async ({app,lib:{waitUntil},fixtureRoot})=>{
       const plugin=app.plugins.plugins['fitness-tracker'];
-      const dirs={programsFolder:'E2E-order/programs',resultsFolder:'E2E-order/results',exercisesFolder:'E2E-order/exercises'};
-      for(const path of ['E2E-order',dirs.programsFolder,dirs.resultsFolder,dirs.exercisesFolder])await app.vault.createFolder(path);
+      const dirs={programsFolder:fixtureRoot+'E2E-order/programs',resultsFolder:fixtureRoot+'E2E-order/results',exercisesFolder:fixtureRoot+'E2E-order/exercises'};
+      for(const path of [fixtureRoot+'E2E-order',dirs.programsFolder,dirs.resultsFolder,dirs.exercisesFolder])await app.vault.createFolder(path);
       const main={id:'main',title:'Strength',required:true,exercises:[{id:'one',name:'First',sets:2,reps:'8'},{id:'two',name:'Second',durationMinutes:5}]};
       const optional={id:'optional',title:'Mobility',required:false,exercises:[{id:'three',name:'Third'}]};
       const day={id:'day-a',title:'Alpha',blocks:[main,optional]};

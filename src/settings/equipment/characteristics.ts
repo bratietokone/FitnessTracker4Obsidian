@@ -2,6 +2,7 @@ import { displayLabel, isFieldVisible, type FieldDefinition, type FieldValues, t
 import type { UiLocale } from '../../locales';
 import { equipmentText, type EquipmentText } from '../../locales/equipment';
 import { collectDrafts, makeDraft, numericField, type CharacteristicDraft, type CharacteristicState } from './characteristic-draft';
+import { styleSelect } from '../../views/components/styled-select';
 import { decorativeIcon } from '../../views/components/controls';
 
 export interface CharacteristicsEditor {
@@ -18,7 +19,7 @@ function button(parent:HTMLElement,label:string,callback:()=>void,icon?:string):
 function select(parent:HTMLElement,aria:string,options:readonly {id:string;name:string}[],value:string,changed:(v:string)=>void):HTMLSelectElement {
   const el=parent.createEl('select',{cls:'fitness-select',attr:{'aria-label':aria}});
   for(const opt of options)el.createEl('option',{value:opt.id,text:opt.name});
-  el.value=value;el.addEventListener('change',()=>changed(el.value));return el;
+  el.value=value;el.addEventListener('change',()=>changed(el.value));return styleSelect(el);
 }
 function input(parent:HTMLElement,label:string,value:string,changed:(v:string)=>void,numeric=false,caption=false):HTMLInputElement {
   const holder=caption?parent.createEl('label',{cls:'fitness-characteristic-subfield'}):parent;
